@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.mcpscanner.mcp.McpObjectMapper;
 import com.mcpscanner.mcp.McpPromptDefinition;
 import com.mcpscanner.mcp.PromptArgument;
+import com.mcpscanner.testutil.HtmlViews;
 import com.mcpscanner.ui.detail.Chip;
 import com.mcpscanner.ui.detail.ChipVariant;
 import com.mcpscanner.ui.detail.IconStrip;
@@ -146,7 +147,7 @@ class PromptDetailViewsTest {
         assertThat(row.description().getText()).isEqualTo(HOSTILE);
         assertThat(labelTexts(row.argument())).containsExactly(HOSTILE, HOSTILE);
         assertThat(within(detail.argumentsView(), JLabel.class))
-                .allSatisfy(label -> assertThat(label.getClientProperty("html.disable")).isEqualTo(Boolean.TRUE));
+                .allSatisfy(label -> assertThat(HtmlViews.rendersLiterally(label)).isTrue());
     }
 
     @Test

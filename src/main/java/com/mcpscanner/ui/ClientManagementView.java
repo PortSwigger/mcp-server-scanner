@@ -1,5 +1,7 @@
 package com.mcpscanner.ui;
 
+import com.mcpscanner.ui.widgets.SwingHtmlGuard;
+import com.mcpscanner.ui.widgets.Tooltips;
 import com.mcpscanner.ui.widgets.UiStyle;
 
 import javax.swing.JButton;
@@ -15,7 +17,7 @@ final class ClientManagementView extends JPanel {
 
     private final Supplier<Clipboard> clipboard;
     private final JTextField clientUri = new JTextField();
-    private final JButton copyToken = new JButton("Copy management token");
+    private final JButton copyToken = SwingHtmlGuard.button("Copy management token");
     private Optional<DcrRegistrations.Registration> registration = Optional.empty();
 
     ClientManagementView(Supplier<Clipboard> clipboard) {
@@ -26,9 +28,8 @@ final class ClientManagementView extends JPanel {
         clientUri.setBorder(null);
         clientUri.setOpaque(false);
         UiStyle.monospaced(clientUri);
-        clientUri.setToolTipText("RFC 7592 registration_client_uri: where this registered client is read, "
-                + "updated or deleted");
-        copyToken.setToolTipText("Copy the RFC 7592 registration access token to the clipboard");
+        Tooltips.set(clientUri, "Where this registered client is read, updated or deleted (RFC 7592)");
+        Tooltips.set(copyToken, "Copy the RFC 7592 registration access token to the clipboard");
         copyToken.addActionListener(event -> registration.ifPresent(found ->
                 this.clipboard.get().setContents(new StringSelection(found.managementToken()), null)));
         add(clientUri, BorderLayout.CENTER);

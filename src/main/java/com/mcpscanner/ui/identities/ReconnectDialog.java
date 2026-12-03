@@ -1,32 +1,19 @@
 package com.mcpscanner.ui.identities;
 
-import javax.swing.JComponent;
-import javax.swing.JDialog;
-import javax.swing.KeyStroke;
-import java.awt.Dialog;
-import java.awt.Window;
-import java.awt.event.KeyEvent;
-import java.util.concurrent.atomic.AtomicBoolean;
+import com.mcpscanner.ui.widgets.dialog.DialogAction;
+import com.mcpscanner.ui.widgets.dialog.DialogShell;
 
 final class ReconnectDialog {
 
     private ReconnectDialog() {
     }
 
-    static boolean confirm(Window owner, String user, String previousUser) {
-        AtomicBoolean accepted = new AtomicBoolean();
-        JDialog dialog = new JDialog(owner, "Reconnect", Dialog.ModalityType.APPLICATION_MODAL);
-        ReconnectConfirmation content = new ReconnectConfirmation(user, previousUser, choice -> {
-            accepted.set(choice);
-            dialog.dispose();
-        });
-        dialog.setContentPane(content);
-        dialog.getRootPane().setDefaultButton(content.reconnectButton());
-        dialog.getRootPane().registerKeyboardAction(event -> dialog.dispose(),
-                KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0), JComponent.WHEN_IN_FOCUSED_WINDOW);
-        dialog.pack();
-        dialog.setLocationRelativeTo(owner);
-        dialog.setVisible(true);
-        return accepted.get();
+    static DialogShell<Boolean> shell(String user, String previousUser) {
+        return DialogShell.asking("Reconnect as " + user + "?", false)
+                .saying("The scanner session will be restarted as " + user + ".")
+                .note(user.equals(previousUser) ? null
+                        : previousUser + " becomes a compared user, replayed like any other ticked user.")
+                .action(DialogAction.answering("Cancel", false))
+                .enterAction(DialogAction.answering("Reconnect", true));
     }
 }

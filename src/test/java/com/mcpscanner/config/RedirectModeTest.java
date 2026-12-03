@@ -14,11 +14,9 @@ class RedirectModeTest {
     @Test
     void eachModeDescribesWhatItFollows() {
         assertThat(RedirectMode.METHOD_PRESERVING_SAME_ORIGIN.description()).isEqualTo(
-                "Same origin, 307/308 only: follows a 307 or 308 redirect to the same scheme, host and port, "
-                        + "which keeps the method and body; other redirects are not followed.");
-        assertThat(RedirectMode.SAME_ORIGIN.description()).isEqualTo(
-                "Same origin, any status: follows any redirect to the same scheme, host and port.");
+                "Follows only 307 and 308 redirects within the same origin, which keep the method and body.");
+        assertThat(RedirectMode.SAME_ORIGIN.description()).isEqualTo("Follows any redirect within the same origin.");
         assertThat(RedirectMode.ALWAYS.description()).isEqualTo(
-                "Always: follows redirects to any origin, which may send credentials to a different origin.");
+                "Follows redirects to any origin, which can send your credentials to another site.");
     }
 }

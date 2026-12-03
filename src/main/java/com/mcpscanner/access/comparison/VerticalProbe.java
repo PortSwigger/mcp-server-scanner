@@ -4,7 +4,9 @@ import burp.api.montoya.http.message.HttpRequestResponse;
 import com.mcpscanner.checks.api.PrincipalListings;
 import com.mcpscanner.checks.api.crossidentity.OperationReply;
 
+import java.util.EnumSet;
 import java.util.List;
+import java.util.Set;
 import java.util.Optional;
 import java.util.stream.Stream;
 
@@ -33,15 +35,26 @@ final class VerticalProbe {
         if (!reach.ownerResultReached()) {
             return false;
         }
-        if (!probe.anonymous().refused()) {
-            return probe.rejected("operation_level:anonymous_not_refused");
+        if (probe.owner().sameResult(probe.anonymous().reply())) {
+            return probe.rejected("operation_level:anonymous_reached_owner_result");
         }
         boolean hidden = listings.lists(probe.principal().id(), probe.kit().seed().item()).equals(Optional.of(false));
         boolean marker = probe.ownerMarkerConfirms(reach.finalReply());
         probe.decide(decision);
-        probe.report(FindingKind.OPERATION_AVAILABLE, "operation", hidden || marker,
+        probe.report(FindingKind.OPERATION_AVAILABLE, "operation", confirmations(hidden, marker),
                 observation.describe(reach, hidden, marker), evidence(identityReplies));
         return true;
+    }
+
+    private static Set<Confirmation> confirmations(boolean hidden, boolean marker) {
+        EnumSet<Confirmation> confirmations = EnumSet.noneOf(Confirmation.class);
+        if (hidden) {
+            confirmations.add(Confirmation.ABSENT_FROM_OWN_LIST);
+        }
+        if (marker) {
+            confirmations.add(Confirmation.PRIVATE_MARKER);
+        }
+        return confirmations;
     }
 
     private List<HttpRequestResponse> evidence(List<OperationReply> identityReplies) {
@@ -54,7 +67,8 @@ final class VerticalProbe {
         StringBuilder text = new StringBuilder(identity + "'s credentials" + reach.variant().retryNote()
                 + " returned exactly the owner's result for " + probe.kit().seed().label()
                 + ", although the same call is refused at the captured protocol version, while the anonymous "
-                + "request was refused. The server enforces access differently depending on the protocol version.");
+                + "request " + anonymousAnswer() + ". The server enforces access differently depending on the "
+                + "protocol version.");
         appendConfirmations(text, identity, hidden, marker);
         return text.toString();
     }
@@ -64,13 +78,17 @@ final class VerticalProbe {
         StringBuilder text = new StringBuilder(identity + "'s credentials" + reach.variant().retryNote()
                 + " returned exactly the owner's result for "
                 + probe.kit().seed().label() + ", which the access expectation for this item does not allow for "
-                + "that identity, while the anonymous request was refused.");
+                + "that identity, while the anonymous request " + anonymousAnswer() + ".");
         appendConfirmations(text, identity, hidden, marker);
         if (!hidden && !marker) {
             text.append(" The item is listed for that identity and no private marker confirmed the result: review "
                     + "whether the expectation is right.");
         }
         return text.toString();
+    }
+
+    private String anonymousAnswer() {
+        return probe.anonymous().refused() ? "was refused" : "got a different result";
     }
 
     private static void appendConfirmations(StringBuilder text, String identity, boolean hidden, boolean marker) {

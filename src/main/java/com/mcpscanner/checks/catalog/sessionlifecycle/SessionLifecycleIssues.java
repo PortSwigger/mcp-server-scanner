@@ -33,33 +33,75 @@ final class SessionLifecycleIssues {
                     + "without those credentials may not be able to learn the ID.");
         }
         guessable.bareUse().ifPresentOrElse(
-                bare -> detail.paragraph("The server also answered a ping that carried only one of these session "
-                        + "IDs, without credentials, while the same ping without a session ID was refused with HTTP "
-                        + bare.refusedWithoutSession().response().statusCode() + " (not attached) and an "
-                        + "initialize without credentials was refused with HTTP "
-                        + bare.anonymousInitializeRefused().response().statusCode()
-                        + ", so an anonymous client cannot open a session of its own. The session ID alone "
-                        + "authenticates a request, so a guessed ID acts as another client's credential. A ping with a "
-                        + "never-issued session ID and no credentials was refused with HTTP "
-                        + bare.unissuedIdRefused().response().statusCode() + ", so the server checks which ID "
-                        + "it is given. The unauthenticated request execution check reports the same root cause "
-                        + "on the scanner's own session as \"MCP session id accepted as credential\"; this issue "
-                        + "adds that the IDs can be guessed, which lets an attacker reach other clients' sessions. "
-                        + "The refused initialize, the refused never-issued ID and the answered ping are attached"
-                        + (guessable.handshakes().isEmpty() ? "." : " after the handshakes.")),
+                bare -> detail.paragraph(bareUse(bare, guessable)),
                 () -> detail.paragraph("The scanner did not show that a session ID alone authenticates a request; "
                         + "the impact depends on what else the server binds to a session."));
-        List<HttpRequestResponse> evidence = new ArrayList<>(guessable.handshakes());
-        guessable.bareUse().ifPresent(bare -> {
-            evidence.add(bare.anonymousInitializeRefused());
-            evidence.add(bare.unissuedIdRefused());
-            evidence.add(bare.answeredWithSessionOnly());
-        });
+        guessable.bareUse().flatMap(BareSessionUse::toolCall)
+                .ifPresent(call -> detail.paragraph(sessionOnlyToolCall(call)));
         IssueRating rating = guessable.bareUse().isPresent()
                 ? new IssueRating(AuditIssueSeverity.HIGH, AuditIssueConfidence.FIRM)
                 : new IssueRating(AuditIssueSeverity.LOW, onlyTheLiveSession(guessable)
                         ? AuditIssueConfidence.TENTATIVE : AuditIssueConfidence.FIRM);
-        return issue(GUESSABLE, detail.build(), guessableRemediation(), rating, base, evidence);
+        return issue(GUESSABLE, detail.build(), guessableRemediation(), rating, base, guessableEvidence(guessable));
+    }
+
+    private static List<HttpRequestResponse> guessableEvidence(GuessableIds guessable) {
+        List<HttpRequestResponse> evidence = new ArrayList<>(guessable.handshakes());
+        guessable.bareUse().ifPresent(bare -> {
+            evidence.addAll(List.of(bare.anonymousInitializeRefused(), bare.unissuedIdRefused(),
+                    bare.answeredWithSessionOnly()));
+            bare.toolCall().ifPresent(call -> evidence.addAll(List.of(call.withCredentials(),
+                    call.withSessionOnly(), call.unissuedIdRefused())));
+        });
+        return evidence;
+    }
+
+    private static String bareUse(BareSessionUse bare, GuessableIds guessable) {
+        return "The server also answered a ping that carried only one of these session "
+                + "IDs, without credentials, while the same ping without a session ID was refused "
+                + refusedWith(bare.refusedWithoutSession()) + " (not attached) and an "
+                + "initialize without credentials was refused with HTTP "
+                + bare.anonymousInitializeRefused().response().statusCode()
+                + ", so an anonymous client cannot open a session of its own. The session ID alone "
+                + "authenticates a request, so a guessed ID acts as another client's credential. A ping with a "
+                + "never-issued session ID and no credentials was refused "
+                + refusedWith(bare.unissuedIdRefused()) + ", so the server checks which ID "
+                + "it is given. The unauthenticated request execution check reports the same root cause "
+                + "on the scanner's own session as \"MCP session id accepted as credential\"; this issue "
+                + "adds that the IDs can be guessed, which lets an attacker reach other clients' sessions. "
+                + "The refused initialize, the refused never-issued ID and the answered ping are attached"
+                + (guessable.handshakes().isEmpty() ? "." : " after the handshakes.");
+    }
+
+    private static String sessionOnlyToolCall(SessionOnlyToolCall call) {
+        return "The session ID alone also authenticates tool calls: in that session the scanner called "
+                + call.tool().name() + ", a tool selected for this scan, with the arguments "
+                + call.tool().arguments() + " (tools/call) and its credentials, then again with only the session ID "
+                + "and no credentials, and the server returned " + sameResult(call.tool()) + ", while the same call "
+                + "with a never-issued session ID and no credentials was refused "
+                + refusedWith(call.unissuedIdRefused()) + ". " + callCount(call) + " Whoever holds a session ID "
+                + "can call tools with the authority of the client that opened the session, without its "
+                + "credentials. The credentialed call, the call with only the session ID and the refused call are "
+                + "attached last.";
+    }
+
+    private static String sameResult(ChosenTool tool) {
+        return tool.mayWrite() ? "exactly the same result"
+                : "the same result (ignoring any field that also changed when the credentialed call was repeated)";
+    }
+
+    private static String callCount(SessionOnlyToolCall call) {
+        String times = call.calls() == 1 ? "once" : call.calls() + " times";
+        return call.tool().mayWrite()
+                ? call.tool().name() + " may write: the scanner called it exactly " + times + ", each time with the "
+                        + "arguments " + call.tool().arguments() + "; it resends a call only after an HTTP 401 or 403, "
+                        + "which shows the call never ran, and never resends one Burp refused as streamed."
+                : call.tool().name() + " reads only: the scanner called it " + times + ".";
+    }
+
+    private static String refusedWith(HttpRequestResponse refusal) {
+        int status = refusal.response().statusCode();
+        return status / 100 == 2 ? "with a JSON-RPC error (HTTP " + status + ")" : "with HTTP " + status;
     }
 
     AuditIssue deletedReuse(DeletedSessionReuse reuse, HttpRequestResponse base) {

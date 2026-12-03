@@ -38,20 +38,23 @@ public final class AccessMiner {
             if (active.isEmpty()) {
                 break;
             }
-            runPass(pass, active);
+            runPass(pass, active, new WriteCallScreen(control.writes()));
         }
         return classified(miners.stream().map(IdentityMiner::run).toList());
     }
 
     private MiningKit kit(MiningCatalog catalog, MiningControl control) {
-        return new MiningKit(sender, new CallPlanner(catalog, new ToolGate(settings.allowedTools())),
+        return new MiningKit(sender, new CallPlanner(catalog, new ToolGate(settings.selection())),
                 new ReplySightings(catalog), control, new MiningHalt(control.cancelled()));
     }
 
-    private void runPass(int pass, List<IdentityMiner> active) {
+    private void runPass(int pass, List<IdentityMiner> active, WriteCallScreen screen) {
+        Map<IdentityMiner, List<MiningCall>> planned = new LinkedHashMap<>();
+        active.forEach(miner -> planned.put(miner, miner.planned(pass)));
         Map<IdentityMiner, List<CompletableFuture<CallOutcome>>> sent = new LinkedHashMap<>();
-        active.forEach(miner -> sent.put(miner, miner.nextPass(pass).stream()
-                .map(send -> CompletableFuture.supplyAsync(send, sendWorkers)).toList()));
+        screen.approved(planned, IdentityMiner::name).forEach((miner, calls) -> sent.put(miner,
+                miner.sends(pass, calls).stream().map(send -> CompletableFuture.supplyAsync(send, sendWorkers))
+                        .toList()));
         try {
             sent.forEach((miner, outcomes) -> miner.absorb(outcomes.stream().map(CompletableFuture::join).toList()));
         } catch (CompletionException failure) {
@@ -67,7 +70,7 @@ public final class AccessMiner {
         return new MiningResult(classifier.identities(), classifier.warnings(), stop);
     }
 
-    private static List<Principal> withAnonymous(List<Principal> identities) {
+    static List<Principal> withAnonymous(List<Principal> identities) {
         boolean included = identities.stream().anyMatch(identity -> Principal.isAnonymous(identity.id()));
         return included ? identities : Stream.concat(identities.stream(), Stream.of(Principal.anonymous())).toList();
     }

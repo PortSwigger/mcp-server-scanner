@@ -69,7 +69,7 @@ public final class SharedOAuthSession {
             try {
                 return tokens(engine.refresh(publishedConfig()));
             } catch (OAuthFlowException failure) {
-                throw new OAuthException(failure.getMessage());
+                throw refreshFailure(failure);
             }
         });
     }
@@ -197,6 +197,12 @@ public final class SharedOAuthSession {
         } finally {
             flowLock.unlock();
         }
+    }
+
+    private static OAuthException refreshFailure(OAuthFlowException failure) {
+        return failure.reason() == OAuthFlowException.Reason.GRANT_REJECTED
+                ? new OAuthGrantRejectedException(failure.getMessage())
+                : new OAuthException(failure.getMessage());
     }
 
     private OAuthException callbackFailure(CallbackValidationException failure) {

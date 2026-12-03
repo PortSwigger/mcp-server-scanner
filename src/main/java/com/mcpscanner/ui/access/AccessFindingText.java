@@ -2,11 +2,12 @@ package com.mcpscanner.ui.access;
 
 import com.mcpscanner.access.AccessCell;
 import com.mcpscanner.access.AccessRow;
+import com.mcpscanner.checks.api.AccessExpectation;
 import com.mcpscanner.checks.api.AccessFinding;
 import com.mcpscanner.checks.api.AccessOutcome;
 
-import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 final class AccessFindingText {
 
@@ -15,39 +16,41 @@ final class AccessFindingText {
     private AccessFindingText() {
     }
 
-    static List<String> lines(AccessRow row, AccessCell cell) {
-        List<String> lines = new ArrayList<>();
-        cell.findings().forEach(finding -> lines.add(line(row, finding)));
-        if (cell.findings().isEmpty() && sameResult(cell) && !ownerMarked(row)) {
-            lines.add("Set " + privateMarkerFor(row) + " to detect data leaks.");
-        }
-        return lines;
+    static Optional<String> markerHint(AccessRow row, AccessCell cell) {
+        return sameResult(cell) && !ownerMarked(row) && !row.item().writes()
+                ? Optional.of("Set " + privateMarkerFor(row) + " to detect data leaks.") : Optional.empty();
     }
 
-    static String counts(AccessRow row) {
-        StringBuilder counts = new StringBuilder();
-        long issues = row.issues();
+    static List<String> findings(AccessRow row, AccessCell cell) {
+        return cell.findings().stream().map(finding -> line(row, finding)).toList();
+    }
+
+    static String possibleCount(AccessRow row) {
         long possible = row.possibleFindings();
-        if (issues > 0) {
-            counts.append(' ').append(issues).append(issues == 1 ? " issue" : " issues")
-                    .append(" reported in Burp's site map.");
+        if (possible == 0) {
+            return "";
         }
-        if (possible > 0) {
-            counts.append(' ').append(possible).append(possible == 1 ? " possible leak" : " possible leaks")
-                    .append(" to confirm with a private marker.");
-        }
-        return counts.toString();
+        return " " + possible + (possible == 1 ? " possible leak" : " possible leaks")
+                + (row.item().writes() ? " that a write's reply cannot confirm." : " to confirm with a private marker.");
     }
 
     private static String line(AccessRow row, AccessFinding finding) {
         if (finding.reported()) {
             return finding.summary() + REPORTED;
         }
-        return "Possible — " + finding.summary() + ". Not reported in Burp's site map: set " + privateMarkerFor(row)
-                + " to confirm.";
+        if (row.expectation() == AccessExpectation.SHARED_BY_DESIGN) {
+            return "Marked " + AccessDetailText.NOT_A_PROBLEM + ", so this is expected: " + finding.summary() + ".";
+        }
+        return "Possible leak, not reported: " + finding.summary() + ". "
+                + (row.item().writes() ? unconfirmableWrite(row) : "Set " + privateMarkerFor(row) + " to confirm it.");
     }
 
-    private static String privateMarkerFor(AccessRow row) {
+    private static String unconfirmableWrite(AccessRow row) {
+        return "A write's reply cannot carry " + row.owner().name() + "'s private marker, so Check access cannot "
+                + "confirm it.";
+    }
+
+    static String privateMarkerFor(AccessRow row) {
         return "a private marker for " + row.owner().name() + " on the Users tab";
     }
 
@@ -55,7 +58,7 @@ final class AccessFindingText {
         return cell.outcome().filter(AccessOutcome.SAME_RESULT::equals).isPresent();
     }
 
-    private static boolean ownerMarked(AccessRow row) {
+    static boolean ownerMarked(AccessRow row) {
         return row.owner().privateMarker().filter(marker -> !marker.isBlank()).isPresent();
     }
 }

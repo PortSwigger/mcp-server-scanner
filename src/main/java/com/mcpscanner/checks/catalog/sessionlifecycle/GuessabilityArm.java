@@ -25,7 +25,7 @@ final class GuessabilityArm {
         this.log = log;
     }
 
-    <S extends AutoCloseable> Optional<GuessableIds> judge(ProbeSessionPool<S> pool, OpenedProbes<S> first,
+    <S> Optional<GuessableIds> judge(ProbeSessionPool<S> pool, OpenedProbes<S> first,
                                                            ProbeTraffic traffic, String liveSessionId,
                                                            Function<OpenedProbes<S>, Optional<BareSessionUse>> bareUse) {
         OpenedProbes<S> probes = first;

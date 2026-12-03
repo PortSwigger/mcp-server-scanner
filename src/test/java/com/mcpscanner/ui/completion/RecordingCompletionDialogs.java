@@ -7,23 +7,23 @@ import java.util.Optional;
 
 final class RecordingCompletionDialogs implements CompletionDialogs {
 
-    record Shown(Component parent, String title, String text) {
+    record Shown(Component parent, String argumentName, ServerValues values) {
     }
 
-    private final List<String> askedFor = new ArrayList<>();
     private final List<Shown> shown = new ArrayList<>();
     private Optional<String> typedValue = Optional.of("");
+    private Optional<String> picked = Optional.empty();
 
     void typeValue(String value) {
         typedValue = Optional.of(value);
     }
 
-    void cancelInput() {
+    void closeWithoutAsking() {
         typedValue = Optional.empty();
     }
 
-    List<String> askedFor() {
-        return List.copyOf(askedFor);
+    void pick(String value) {
+        picked = Optional.of(value);
     }
 
     List<Shown> shown() {
@@ -31,13 +31,9 @@ final class RecordingCompletionDialogs implements CompletionDialogs {
     }
 
     @Override
-    public Optional<String> askCurrentValue(Component parent, String argumentName) {
-        askedFor.add(argumentName);
-        return typedValue;
-    }
-
-    @Override
-    public void showResult(Component parent, String title, String text) {
-        shown.add(new Shown(parent, title, text));
+    public Optional<String> askForValues(Component parent, String argumentName, ValueSource source) {
+        typedValue.ifPresent(typed -> source.ask(typed, values -> shown.add(new Shown(parent, argumentName,
+                values))));
+        return picked;
     }
 }

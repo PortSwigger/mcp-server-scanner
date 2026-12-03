@@ -4,6 +4,8 @@ import com.mcpscanner.scan.ScanActivity;
 import com.mcpscanner.scan.ScanMode;
 import com.mcpscanner.ui.widgets.OffEdtFeed;
 import com.mcpscanner.ui.widgets.Plurals;
+import com.mcpscanner.ui.widgets.SwingHtmlGuard;
+import com.mcpscanner.ui.widgets.Tooltips;
 import com.mcpscanner.ui.widgets.UiReads;
 
 import javax.swing.JButton;
@@ -29,7 +31,7 @@ final class ScanActivityPanel extends JPanel {
 
     private final OffEdtFeed<ScanActivity> activityFeed;
     private final JLabel summary = new JLabel();
-    private final JButton stopButton = new JButton("Stop");
+    private final JButton stopButton = SwingHtmlGuard.button("Stop");
     private final Timer poller;
 
     ScanActivityPanel(Supplier<ScanActivity> source, Runnable stop, UiReads reads) {
@@ -52,8 +54,8 @@ final class ScanActivityPanel extends JPanel {
     private void show(ScanActivity activity) {
         setVisible(!activity.isIdle());
         summary.setText(describe(activity));
-        summary.setToolTipText(String.join(SENTENCE_BREAK, byKind(activity, MCP_ONLY_HINT, BURP_AUDIT_HINT)));
-        stopButton.setToolTipText(String.join(SENTENCE_BREAK, byKind(activity, STOP_MCP_ONLY, STOP_BURP_AUDITS)));
+        Tooltips.set(summary, String.join(SENTENCE_BREAK, byKind(activity, MCP_ONLY_HINT, BURP_AUDIT_HINT)));
+        Tooltips.set(stopButton, String.join(SENTENCE_BREAK, byKind(activity, STOP_MCP_ONLY, STOP_BURP_AUDITS)));
         if (activity.isIdle()) {
             poller.stop();
         } else if (!poller.isRunning()) {

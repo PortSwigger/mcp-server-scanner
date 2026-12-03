@@ -29,8 +29,9 @@ public final class HeaderTablePanel extends JPanel {
         super(new BorderLayout());
         this.model = new HeaderTableModel(nameColumn, valueColumn);
         this.table = new JTable(model);
-        this.addButton = new JButton("+");
-        this.addButton.setToolTipText("Add " + rowNoun);
+        SwingHtmlGuard.guardTextColumns(table);
+        this.addButton = SwingHtmlGuard.button("+");
+        Tooltips.set(this.addButton, "Add " + rowNoun);
         this.addButton.getAccessibleContext().setAccessibleName("Add " + rowNoun);
         this.eye = new RevealToggle(rowNoun + " values");
 

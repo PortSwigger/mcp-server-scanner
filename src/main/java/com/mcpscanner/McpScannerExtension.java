@@ -18,7 +18,9 @@ import com.mcpscanner.ui.McpScannerTabDependencies;
 import com.mcpscanner.ui.ScanServices;
 import com.mcpscanner.ui.ServerConfigPanel;
 import com.mcpscanner.ui.SettingsPanel;
+import com.mcpscanner.ui.SwingDestinationConfirmer;
 import com.mcpscanner.ui.access.AccessServices;
+import com.mcpscanner.ui.access.OtherUsers;
 import com.mcpscanner.ui.access.MiningDialogs;
 import com.mcpscanner.ui.access.MiningServices;
 import com.mcpscanner.ui.engine.ConfirmedMcpOnlyScan;
@@ -58,7 +60,8 @@ public class McpScannerExtension implements BurpExtension {
         BurpEdition edition = BurpEdition.of(api);
         ExtensionFoundation foundation = ExtensionFoundation.create(api);
         ConnectionWiring connection = ConnectionWiring.create(api, foundation);
-        OAuthWiring oauth = OAuthWiring.create(api, foundation, connection.burpHttp());
+        OAuthWiring oauth = OAuthWiring.create(api, foundation, connection.burpHttp(),
+                new SwingDestinationConfirmer(foundation.eventLog(), dialogOwner(api)));
         IdentityWiring identities = IdentityWiring.create(foundation, oauth);
         RequestBuildingWiring requests = RequestBuildingWiring.create(foundation, connection, new CurrentAuthHolder());
         connection.resetOnDisconnect(requests.sessionResets());
@@ -122,7 +125,7 @@ public class McpScannerExtension implements BurpExtension {
                                                    UiReads uiReads, WriteReplayApproval approval) {
         AccessWiring access = pro.access();
         return new McpOnlyScanMenu(new ConfirmedMcpOnlyScan(access.invokedTools(), uiReads, approval,
-                access.confirmations()::confirm, foundation.eventLog(), pro.scanning().engineScans()));
+                access.confirmations()::confirm, foundation.eventLog(), pro.scanning().mcpOnlyScans()));
     }
 
     private static AccessServices accessServices(ExtensionFoundation foundation,
@@ -131,7 +134,7 @@ public class McpScannerExtension implements BurpExtension {
         OwnerRequests requests = access.sendToOwnerRequests(connection, scanning);
         return new AccessServices(access.matrix(), access.runner(connection, scanning),
                 requests, access.confirmations(), identities.discovery()::refreshAll,
-                foundation.identities()::otherUserCount);
+                () -> OtherUsers.in(foundation.identities()));
     }
 
     private static MiningServices miningServices(MontoyaApi api, ExtensionFoundation foundation, MiningWiring mining) {
@@ -203,12 +206,12 @@ public class McpScannerExtension implements BurpExtension {
                                             McpScannerTabDependencies dependencies, ConnectionWiring connection) {
         McpScannerTab tab = new McpScannerTab(dependencies);
         tab.setSendToDestinations(MontoyaSendToDestinations.create(api));
-        tab.setSendToShortcuts(new SendToShortcuts(
-                () -> api.burpSuite().exportUserOptionsAsJson(SendToShortcuts.HOTKEYS_PATH)));
+        tab.setSendToShortcutSource(() -> api.burpSuite().exportUserOptionsAsJson(SendToShortcuts.HOTKEYS_PATH));
         tab.setBurpSettingsOpener(api.userInterface()::openSettingsWindow);
         tab.setServerCardSource(new ServerCardFetcher(connection.burpHttp())::fetch);
         api.userInterface().registerSuiteTab(ExtensionMetadata.NAME, tab);
-        SettingsPanel globalSettings = new SettingsPanel(foundation.configStore(), dependencies.settingsScope());
+        SettingsPanel globalSettings = new SettingsPanel(foundation.configStore(), dependencies.settingsScope(),
+                dependencies.signedInConsent());
         api.userInterface().registerSettingsPanel(globalSettings.asBurpSettingsPanel());
         return tab;
     }

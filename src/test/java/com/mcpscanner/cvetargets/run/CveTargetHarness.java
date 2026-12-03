@@ -89,6 +89,6 @@ public final class CveTargetHarness {
         GeneratedBaseRequests baseRequests = GeneratedBaseRequests.create();
         CheckRunnerAudit audit = new CheckRunnerAudit(baseRequests.source(), VerbatimHeaderHttp::new,
                 baseRequests.insertionPoints());
-        return new AuditedArm(audit, audit.probeService(), audit.lateIssues());
+        return new AuditedArm(audit, audit.probeService(), audit.lateIssues(), audit.selections());
     }
 }

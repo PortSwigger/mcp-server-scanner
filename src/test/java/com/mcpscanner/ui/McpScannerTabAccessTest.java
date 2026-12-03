@@ -18,9 +18,15 @@ import com.mcpscanner.logging.McpEventLog;
 import com.mcpscanner.scan.request.GeneratedScan;
 import com.mcpscanner.identity.IdentityRole;
 import com.mcpscanner.testutil.SwingTree;
+import com.mcpscanner.auth.BearerTokenAuthStrategy;
+import com.mcpscanner.identity.Identity;
+import com.mcpscanner.identity.IdentityAuthKind;
 import com.mcpscanner.ui.access.AccessPanel;
+import com.mcpscanner.ui.identities.CompareWithButton;
+import javax.swing.JCheckBoxMenuItem;
 import com.mcpscanner.ui.widgets.HyperlinkLabel;
 import com.mcpscanner.ui.access.AccessServices;
+import com.mcpscanner.ui.access.OtherUsers;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
@@ -89,7 +95,7 @@ class McpScannerTabAccessTest {
 
     @Test
     void writeToolsConfirmedForAScanMayBeReplayedAsOtherIdentities() throws Exception {
-        fixture.scanPrompt = (parent, tools, count, invoker) -> new DestructiveScanConfirmation.Result(true, false);
+        fixture.scanPrompt = (parent, tools, invoker) -> new DestructiveScanConfirmation.Result(true, false);
         McpScannerTab tab = fixture.connected(inventory(List.of(destructiveTool("destroy"))), this::install);
 
         onEdt(() -> {
@@ -112,16 +118,19 @@ class McpScannerTabAccessTest {
         McpScannerTab tab = fixture.connected(inventory(List.of()), this::install);
         AccessPanel access = fromEdt(() -> find(tab, AccessPanel.class));
 
-        onEdt(() -> SwingTree.button(access, "Check access").doClick());
+        onEdt(() -> {
+            tickEveryAccessRow(access);
+            SwingTree.button(access, "Check access").doClick();
+        });
 
         assertThat(asked).singleElement().satisfies(lines -> {
             assertThat(lines.purpose()).isEqualTo(DestructiveScanConfirmation.Purpose.CHECK_ACCESS);
-            assertThat(lines.lead()).doesNotContain("attacker-controlled");
+            assertThat(lines.sentence()).doesNotContain("attacker-controlled");
         });
     }
 
     @Test
-    void emptyStateAddsAStarterIdentityThroughTheIdentitiesSectionAndOpensIt() throws Exception {
+    void withoutOtherUsersTheHintAddsAStarterIdentityThroughTheUsersSectionAndOpensIt() throws Exception {
         McpScannerTab tab = fixture.connected(inventory(List.of()), this::install);
         AccessPanel access = fromEdt(() -> find(tab, AccessPanel.class));
 
@@ -133,16 +142,33 @@ class McpScannerTabAccessTest {
     }
 
     @Test
-    void emptyStateOpensTheIdentitiesSection() throws Exception {
+    void withoutOtherUsersTheHintOpensTheUsersSection() throws Exception {
         McpScannerTab tab = fixture.connected(inventory(List.of()), this::install);
         AccessPanel access = fromEdt(() -> find(tab, AccessPanel.class));
         onEdt(() -> drawer(tab).collapse());
 
         onEdt(() -> SwingTree.descendants(access).stream().filter(HyperlinkLabel.class::isInstance)
-                .map(HyperlinkLabel.class::cast).filter(link -> "Open Users".equals(link.getText()))
+                .map(HyperlinkLabel.class::cast).filter(link -> "Users".equals(link.getText()))
                 .findFirst().orElseThrow().activate());
 
         assertThat(fromEdt(() -> drawer(tab).expandedSection())).contains(McpScannerTab.USERS_SECTION);
+    }
+
+    @Test
+    void theAccessToolbarsCompareWithControlTicksAComparedUser() throws Exception {
+        Identity bob = fixture.identities.add(Identity.create("bob", IdentityRole.PEER, IdentityAuthKind.BEARER));
+        fixture.identities.setCredential(bob.id(), new BearerTokenAuthStrategy("bob-token"));
+        McpScannerTab tab = fixture.connected(inventory(List.of()), this::install);
+        AccessPanel access = fromEdt(() -> find(tab, AccessPanel.class));
+        CompareWithButton compareWith = fromEdt(() -> find(access, CompareWithButton.class));
+        await().atMost(ofSeconds(5)).until(() -> fromEdt(compareWith::getText).equals("Compare with bob ▾"));
+
+        onEdt(() -> SwingTree.descendants(compareWith.menu()).stream().filter(JCheckBoxMenuItem.class::isInstance)
+                .map(JCheckBoxMenuItem.class::cast).findFirst().orElseThrow().doClick());
+
+        assertThat(fixture.identities.compared()).isEmpty();
+        await().atMost(ofSeconds(5))
+                .until(() -> fromEdt(compareWith::getText).equals("Compare with no signed-in users ▾"));
     }
 
     private void install(McpScannerTab tab) {
@@ -151,10 +177,20 @@ class McpScannerTabAccessTest {
         CheckAccessRunner runner = new CheckAccessRunner(new RecordingComparison(), new RecordingHttp(), requests,
                 issue -> { }, new WriteReplays(confirmations, new MatrixAccessLedger(matrix, confirmations)), runs,
                 McpEventLog.noop());
-        tab.installAccess(new AccessServices(matrix, runner, requests, confirmations, () -> { }, fixture.identities::otherUserCount));
+        tab.installAccess(new AccessServices(matrix, runner, requests, confirmations, () -> { }, () -> OtherUsers.in(fixture.identities)));
     }
 
     private static List<String> titles(InventoryTabs tabs) throws Exception {
         return fromEdt(() -> IntStream.range(0, tabs.getTabCount()).mapToObj(tabs::getTitleAt).toList());
+    }
+
+    private static void tickEveryAccessRow(AccessPanel access) {
+        javax.swing.JTable ticks = SwingTree.descendants(access).stream()
+                .filter(javax.swing.JTable.class::isInstance).map(javax.swing.JTable.class::cast)
+                .filter(table -> table.getColumnCount() > 0 && table.getColumnClass(0) == Boolean.class)
+                .findFirst().orElseThrow();
+        for (int row = 0; row < ticks.getRowCount(); row++) {
+            ticks.setValueAt(true, row, 0);
+        }
     }
 }

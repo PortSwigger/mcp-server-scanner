@@ -1,5 +1,6 @@
 package com.mcpscanner.architecture;
 
+import com.mcpscanner.client.UnadvertisedCapabilityDiscovery;
 import burp.api.montoya.MontoyaApi;
 import com.mcpscanner.checks.shared.collaborator.CollaboratorWatch;
 import com.mcpscanner.identity.discovery.IdentityDiscoveryService;
@@ -18,13 +19,14 @@ import java.util.stream.Stream;
 final class ProfessionalOnlyParts {
 
     private static final Set<String> PROFESSIONAL_ONLY_PACKAGES = Set.of(
-            "com.mcpscanner.engine", "com.mcpscanner.access", "com.mcpscanner.signedin",
+            "com.mcpscanner.engine", "com.mcpscanner.access", "com.mcpscanner.signedin", "com.mcpscanner.passive",
             "burp.api.montoya.collaborator");
 
     private static final Set<String> PROFESSIONAL_ONLY_API_METHODS = Set.of("scanner", "collaborator", "siteMap");
 
     private static final Set<String> PROFESSIONAL_ONLY_CONSTRUCTIONS = Set.of(
-            CollaboratorWatch.class.getName(), IdentityDiscoveryService.class.getName());
+            CollaboratorWatch.class.getName(), IdentityDiscoveryService.class.getName(),
+            UnadvertisedCapabilityDiscovery.class.getName());
 
     private ProfessionalOnlyParts() {
     }

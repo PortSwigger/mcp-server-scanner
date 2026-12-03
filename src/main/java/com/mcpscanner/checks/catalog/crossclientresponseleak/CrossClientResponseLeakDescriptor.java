@@ -13,10 +13,10 @@ final class CrossClientResponseLeakDescriptor {
     static final CheckDescriptor DESCRIPTOR = new CheckDescriptor(
             "cross-client-response-leak",
             "MCP cross-client response leak",
-            "Opens several independent MCP client sessions, sends the same captured tool call from all of them at "
-                    + "once with the same JSON-RPC id and a unique marker in an argument the server echoes, and "
-                    + "reports when one client receives another client's reply while that client loses its own, "
-                    + "and the crossing stops once each client uses a distinct id.",
+            "Finds servers that mix up concurrent clients that reuse the same JSON-RPC id, so one client "
+                    + "receives another client's tool output. It replays a captured tool call from several sessions "
+                    + "at once, so that tool runs several times. Needs a tool that echoes a string argument.",
+            "Tests whether concurrent clients can receive each other's replies when they use the same JSON-RPC id.",
             CheckKind.HOST,
             AuditIssueSeverity.HIGH,
             AuditIssueConfidence.FIRM,

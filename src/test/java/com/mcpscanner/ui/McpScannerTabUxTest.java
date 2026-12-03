@@ -3,6 +3,8 @@ package com.mcpscanner.ui;
 import com.mcpscanner.config.AuthTypeNames;
 import com.mcpscanner.auth.OAuthAuthCodeStrategy;
 import com.mcpscanner.client.ConnectResult;
+import com.mcpscanner.core.connection.ConnectionAuthException;
+import com.mcpscanner.core.connection.RecoveryResult;
 import com.mcpscanner.logging.McpEventLog;
 import com.mcpscanner.mcp.McpPromptDefinition;
 import com.mcpscanner.mcp.McpResourceDefinition;
@@ -16,6 +18,7 @@ import com.mcpscanner.scan.ScanMode;
 import com.mcpscanner.scan.ScanOutcome;
 import com.mcpscanner.scan.request.GeneratedScan;
 import com.mcpscanner.testutil.SwingTree;
+import com.mcpscanner.ui.widgets.Tooltips;
 import com.mcpscanner.ui.widgets.UiStyle;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -64,6 +67,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -99,7 +103,7 @@ class McpScannerTabUxTest {
         McpScannerTab tab = fixture.connected(inventory(List.of(UNANNOTATED), List.of(), List.of()));
         onEdt(() -> {
             assertThat(scanButton(tab).isEnabled()).isFalse();
-            assertThat(scanButton(tab).getToolTipText()).startsWith("Tick a tool");
+            assertThat(scanButton(tab).getToolTipText()).contains("Tick a tool");
             assertThat(scanBar(tab).scanHint().isVisible()).isTrue();
             assertThat(scanBar(tab).scanHint().getText()).isEqualTo("Tick items to scan");
         });
@@ -148,8 +152,8 @@ class McpScannerTabUxTest {
         onEdt(() -> {
             assertThat(scanButton(tab).getText()).isEqualTo("Scan 3 items");
             assertThat(scanButton(tab).getToolTipText())
-                    .isEqualTo("Scan the 3 selected items (1 tool, 1 resource, 1 prompt) with "
-                            + ScanModeText.of(ScanMode.MCP_ONLY).label());
+                    .isEqualTo(Tooltips.text("Scan the 3 selected items (1 tool, 1 resource, 1 prompt) with "
+                            + ScanModeText.of(ScanMode.MCP_ONLY).label()));
             JTabbedPane tabs = find(tab, InventoryTabs.class);
             assertThat(List.of(tabs.getTitleAt(0), tabs.getTitleAt(1), tabs.getTitleAt(2), tabs.getTitleAt(3)))
                     .containsExactly("Tools (1/2)", "Resources (1/1)", "Templates (0)", "Prompts (1/1)");
@@ -216,7 +220,8 @@ class McpScannerTabUxTest {
         onEdt(() -> {
             assertThat(scanModeButton(tab).getToolTipText()).isEqualTo(modeTooltip(ScanMode.MCP_AND_BURP));
             assertThat(scanButton(tab).getToolTipText())
-                    .isEqualTo("Scan the 1 selected item (1 tool) with " + ScanModeText.of(ScanMode.MCP_AND_BURP).label());
+                    .isEqualTo(Tooltips.text(
+                            "Scan the 1 selected item (1 tool) with " + ScanModeText.of(ScanMode.MCP_AND_BURP).label()));
             assertThat(scanBar(tab).checksSummary().getToolTipText()).isEqualTo(checksTooltip(ScanMode.MCP_AND_BURP));
             scanButton(tab).doClick();
         });
@@ -325,6 +330,49 @@ class McpScannerTabUxTest {
             assertThat(statusText(tab)).contains("token refresh rejected");
         });
         verify(fixture.scanLauncher).cancelRunningScans();
+    }
+
+    @Test
+    void connectSignsInAgainAtOnceWhenTheSavedSessionsRefreshIsRejected() throws Exception {
+        OAuthAuthCodeStrategy saved = oauthSession();
+        OAuthAuthCodeStrategy fresh = oauthSession();
+        AtomicReference<Runnable> savedSessionRejected = new AtomicReference<>();
+        doAnswer(listener -> {
+            savedSessionRejected.set(listener.getArgument(0));
+            return null;
+        }).when(saved).setTerminalFailureListener(any());
+        ConnectResult connected = inventory(List.of(READ_ONLY), List.of(), List.of());
+        when(fixture.clientManager.connect(any())).thenReturn(connected).thenAnswer(refusedConnect -> {
+            savedSessionRejected.get().run();
+            throw new ConnectionAuthException(RecoveryResult.STOP);
+        }).thenReturn(connected);
+        OAuthConfigPanel oauthPanel = fromEdt(() -> ServerConfigPanels.spiedOAuthPanel(fixture.configStore));
+        McpScannerTab tab = fromEdt(() -> {
+            oauthPanel.getOauthIssuerField().setText("https://issuer.example");
+            doReturn(saved, fresh).when(oauthPanel).completeOAuthDance(any(), any(), any(), any());
+            McpScannerTab created = fixture.newTab(ServerConfigPanels.around(oauthPanel));
+            endpointField(created).setText(ENDPOINT);
+            fixture.useAuth(AuthTypeNames.OAUTH);
+            click(connectButton(created));
+            return created;
+        });
+        awaitConnectLabel(tab, "Disconnect");
+        onEdt(() -> click(connectButton(tab)));
+        awaitConnectLabel(tab, "Connect");
+
+        onEdt(() -> click(connectButton(tab)));
+
+        awaitConnectLabel(tab, "Disconnect");
+        verify(oauthPanel, times(2)).completeOAuthDance(any(), any(), any(), any());
+        verify(fixture.clientManager, times(3)).connect(any());
+        onEdt(() -> assertThat(statusText(tab)).doesNotContain("failed"));
+    }
+
+    private static OAuthAuthCodeStrategy oauthSession() {
+        OAuthAuthCodeStrategy session = mock(OAuthAuthCodeStrategy.class);
+        when(session.headers()).thenReturn(Map.of("Authorization", "Bearer token"));
+        when(session.registrationMode()).thenReturn(Optional.empty());
+        return session;
     }
 
     @Test
@@ -612,17 +660,17 @@ class McpScannerTabUxTest {
     private static JButton scanModeButton(McpScannerTab tab) {
         return SwingTree.descendants(tab).stream()
                 .filter(component -> component instanceof JButton button
-                        && button.getToolTipText() != null && button.getToolTipText().startsWith("Scan mode: "))
+                        && button.getToolTipText() != null && button.getToolTipText().contains("Scan mode: "))
                 .map(JButton.class::cast)
                 .findFirst().orElseThrow();
     }
 
     private static String modeTooltip(ScanMode mode) {
-        return ScanModeText.of(mode).tooltip();
+        return Tooltips.text(ScanModeText.of(mode).tooltip());
     }
 
     private static String checksTooltip(ScanMode mode) {
-        return "Scans run " + ScanModeText.of(mode).checksRun(11) + ". Click to review them.";
+        return Tooltips.text("Scans run " + ScanModeText.of(mode).checksRun(11) + ". Click to review them.");
     }
 
     private static String startedStatus(ScanMode mode) {

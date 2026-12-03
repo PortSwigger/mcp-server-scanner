@@ -37,12 +37,12 @@ final class StringPlaceholder {
     private StringPlaceholder() {
     }
 
-    static String forProperty(String name, Map<String, Object> schema) {
+    static String forProperty(String name, Map<String, Object> schema, int longestPadding) {
         String format = BY_FORMAT.get(String.valueOf(schema.get("format")).toLowerCase(Locale.ROOT));
         if (format != null) {
             return format;
         }
-        return fitted(unformatted(name), schema);
+        return fitted(unformatted(name), schema, longestPadding);
     }
 
     private static String unformatted(String name) {
@@ -72,8 +72,8 @@ final class StringPlaceholder {
         return name != null && name.toLowerCase(Locale.ROOT).contains(SQL_NAME_MARKER);
     }
 
-    private static String fitted(String value, Map<String, Object> schema) {
-        String padded = padded(value, length(schema.get("minLength"), 0));
+    private static String fitted(String value, Map<String, Object> schema, int longestPadding) {
+        String padded = padded(value, Math.min(length(schema.get("minLength"), 0), longestPadding));
         int maxLength = length(schema.get("maxLength"), Integer.MAX_VALUE);
         return padded.length() > maxLength ? padded.substring(0, Math.max(maxLength, 1)) : padded;
     }

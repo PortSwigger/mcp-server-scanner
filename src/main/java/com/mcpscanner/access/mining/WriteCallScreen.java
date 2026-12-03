@@ -1,7 +1,9 @@
 package com.mcpscanner.access.mining;
 
-import com.mcpscanner.mcp.ToolSafety;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
 
 final class WriteCallScreen {
 
@@ -11,16 +13,23 @@ final class WriteCallScreen {
         this.approval = approval;
     }
 
-    List<MiningCall> approved(String user, List<MiningCall> calls) {
-        List<MiningCall.ToolCall> writes = calls.stream().filter(WriteCallScreen::writes)
-                .map(MiningCall.ToolCall.class::cast).toList();
-        if (writes.isEmpty() || approval.approve(user, writes)) {
-            return calls;
+    <K> Map<K, List<MiningCall>> approved(Map<K, List<MiningCall>> planned, Function<K, String> user) {
+        WriteBatch writes = new WriteBatch(planned.entrySet().stream()
+                .map(entry -> new WriteBatch.UserWrites(user.apply(entry.getKey()), writes(entry.getValue())))
+                .toList());
+        if (writes.isEmpty() || approval.approve(writes)) {
+            return planned;
         }
-        return calls.stream().filter(call -> !writes(call)).toList();
+        Map<K, List<MiningCall>> readsOnly = new LinkedHashMap<>();
+        planned.forEach((key, calls) -> readsOnly.put(key, calls.stream().filter(call -> !writes(call)).toList()));
+        return readsOnly;
+    }
+
+    private static List<MiningCall.ToolCall> writes(List<MiningCall> calls) {
+        return calls.stream().filter(WriteCallScreen::writes).map(MiningCall.ToolCall.class::cast).toList();
     }
 
     private static boolean writes(MiningCall call) {
-        return call instanceof MiningCall.ToolCall toolCall && ToolSafety.needsOptIn(toolCall.tool());
+        return call instanceof MiningCall.ToolCall toolCall && ToolGate.writes(toolCall.tool());
     }
 }

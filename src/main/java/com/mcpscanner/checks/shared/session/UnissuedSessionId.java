@@ -10,6 +10,7 @@ import java.util.Set;
 import java.util.function.IntPredicate;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 public final class UnissuedSessionId {
 
@@ -33,6 +34,10 @@ public final class UnissuedSessionId {
     }
 
     public static String resembling(List<String> issued, Set<String> reserved) {
+        Optional<CounterIds> counter = CounterIds.of(Stream.concat(issued.stream(), reserved.stream()).toList());
+        if (counter.isPresent()) {
+            return counter.get().farFromIssued().orElseGet(UnissuedSessionId::random);
+        }
         Set<String> taken = new HashSet<>(issued);
         taken.addAll(reserved);
         List<String> observed = observedPerPosition(issued);

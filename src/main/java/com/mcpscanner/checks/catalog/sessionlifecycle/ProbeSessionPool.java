@@ -8,12 +8,14 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
-final class ProbeSessionPool<S extends AutoCloseable> implements AutoCloseable {
+final class ProbeSessionPool<S> implements AutoCloseable {
 
     private final Supplier<S> opener;
+    private final Consumer<S> closer;
     private final Function<S, Optional<String>> sessionIds;
     private final ProbeTraffic traffic;
     private final CheckLog log;
@@ -26,26 +28,27 @@ final class ProbeSessionPool<S extends AutoCloseable> implements AutoCloseable {
     private Instant lastAnswered;
     private boolean exhausted;
 
-    private ProbeSessionPool(Supplier<S> opener, Function<S, Optional<String>> sessionIds, ProbeTraffic traffic,
-                             String liveSessionId, CheckLog log, boolean closesUnowned) {
+    private ProbeSessionPool(Supplier<S> opener, Consumer<S> closer, Function<S, Optional<String>> sessionIds,
+                             ProbeTraffic traffic, String liveSessionId, CheckLog log, boolean closesUnowned) {
         this.closesUnowned = closesUnowned;
         this.opener = opener;
+        this.closer = closer;
         this.sessionIds = sessionIds;
         this.traffic = traffic;
         this.log = log;
         claimedIds.add(liveSessionId);
     }
 
-    static <S extends AutoCloseable> ProbeSessionPool<S> closingOwnedOnly(
-            Supplier<S> opener, Function<S, Optional<String>> sessionIds, ProbeTraffic traffic, String liveSessionId,
-            CheckLog log) {
-        return new ProbeSessionPool<>(opener, sessionIds, traffic, liveSessionId, log, false);
+    static <S> ProbeSessionPool<S> closingOwnedOnly(
+            Supplier<S> opener, Consumer<S> closer, Function<S, Optional<String>> sessionIds, ProbeTraffic traffic,
+            String liveSessionId, CheckLog log) {
+        return new ProbeSessionPool<>(opener, closer, sessionIds, traffic, liveSessionId, log, false);
     }
 
-    static <S extends AutoCloseable> ProbeSessionPool<S> closingEverySession(
-            Supplier<S> opener, Function<S, Optional<String>> sessionIds, ProbeTraffic traffic, String liveSessionId,
-            CheckLog log) {
-        return new ProbeSessionPool<>(opener, sessionIds, traffic, liveSessionId, log, true);
+    static <S> ProbeSessionPool<S> closingEverySession(
+            Supplier<S> opener, Consumer<S> closer, Function<S, Optional<String>> sessionIds, ProbeTraffic traffic,
+            String liveSessionId, CheckLog log) {
+        return new ProbeSessionPool<>(opener, closer, sessionIds, traffic, liveSessionId, log, true);
     }
 
     OpenedProbes<S> openUpTo(int total) {
@@ -86,8 +89,8 @@ final class ProbeSessionPool<S extends AutoCloseable> implements AutoCloseable {
 
     private void closeQuietly(S session, String id) {
         try {
-            session.close();
-        } catch (Exception failed) {
+            closer.accept(session);
+        } catch (RuntimeException failed) {
             log.warn("closing probe session " + id + " failed: " + failed.getMessage());
         }
     }

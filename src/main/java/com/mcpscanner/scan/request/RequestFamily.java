@@ -55,6 +55,9 @@ public enum RequestFamily {
     }
 
     public boolean definedIn(String protocolVersion) {
+        if (this == SERVER_DISCOVER) {
+            return McpRequests.MODERN_VERSION.equals(protocolVersion);
+        }
         return !handshakeOnly || !McpRequests.MODERN_VERSION.equals(protocolVersion);
     }
 

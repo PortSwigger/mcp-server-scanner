@@ -117,6 +117,7 @@ class CveTargetSuiteTest implements ArmContexts {
                                 AuditedArm audited) {
         return CheckCatalog.discover(audited.lateIssues().collectingFor(new CheckServices(checkLog, () -> auth,
                 collaborator.forOneArm(), audited.probeService(), identities, identities.ledger(), identities,
-                audited.probeService().sseProbeStreams()).withSignedInConsent(identities.signedInConsent())));
+                audited.probeService().sseProbeStreams()).withSignedInConsent(identities.signedInConsent())
+                .withScanSelections(audited.selections())));
     }
 }

@@ -45,7 +45,7 @@ public abstract class AbstractInventoryTablePanel<T, D extends InventoryDetailPa
                 filterSubject(), toolbarActions, ticks);
 
         configureSelectColumn(ticks);
-        SwingHtmlGuard.guardStringColumns(table);
+        SwingHtmlGuard.guardTextColumns(table);
         table.getSelectionModel().addListSelectionListener(this::onSelectionChanged);
 
         add(listStatus, BorderLayout.NORTH);
@@ -81,8 +81,12 @@ public abstract class AbstractInventoryTablePanel<T, D extends InventoryDetailPa
 
     public final void setAvailability(InventoryView.Availability availability) {
         view.setAvailability(availability);
-        rowPopup.refreshShortcuts();
+        refreshSendToShortcuts();
         refreshDetailActions();
+    }
+
+    public final void refreshSendToShortcuts() {
+        rowPopup.refreshShortcuts();
     }
 
     public final void setSendTo(SendToBinding<T> binding) {

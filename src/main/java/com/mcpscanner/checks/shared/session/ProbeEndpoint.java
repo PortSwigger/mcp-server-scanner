@@ -39,4 +39,12 @@ public final class ProbeEndpoint {
     public McpFlow.HttpResponse sendWithoutCredentials(McpRequests.Request request) {
         return connection.anonymous().send(ports::post, request);
     }
+
+    public McpFlow.HttpResponse sendOnce(McpRequests.Request request) {
+        return connection.send(ports::postOnce, request);
+    }
+
+    public McpFlow.HttpResponse sendOnceWithoutCredentials(McpRequests.Request request) {
+        return connection.anonymous().send(ports::postOnce, request);
+    }
 }

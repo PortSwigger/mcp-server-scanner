@@ -7,6 +7,7 @@ import com.mcpscanner.client.RedirectLoggingInterceptor;
 import com.mcpscanner.config.ClientIdentity;
 import com.mcpscanner.config.RedirectMode;
 import com.mcpscanner.config.ResourceCap;
+import com.mcpscanner.http.ReceivedExchanges;
 import com.mcpscanner.logging.McpEventLog;
 import com.mcpscanner.core.protocol.ClientProfile;
 
@@ -88,7 +89,7 @@ final class TestSseSessions {
             SseSessionContext context = new SseSessionContext(httpClient, requestIds, clientProfile, eventLog,
                     new RedirectLoggingInterceptor(eventLog, redirectMode), pendingResponseBudget,
                     responseTimeout, handshakeTimeout, new ServerPings(() -> true), new UpstreamCaptures(),
-                    new LegacySseRoutes(), malformedRequestWaits);
+                    new LegacySseRoutes(), malformedRequestWaits, ReceivedExchanges.NONE);
             return new SseScanSession(sseUrl, headers, context);
         }
     }

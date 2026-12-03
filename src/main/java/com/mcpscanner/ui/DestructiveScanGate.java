@@ -44,11 +44,11 @@ public final class DestructiveScanGate {
     public boolean confirm(Component parent, List<McpToolDefinition> tools, String endpoint, MinedArguments mined) {
         List<McpToolDefinition> writes = DestructiveScanPolicy.nonReadOnly(tools);
         if (mined.presentIn(writes)) {
-            return prompt.askLines(parent, wording.minedLines(writes, tools.size(), mined)).proceed();
+            return prompt.askLines(parent, wording.minedLines(writes, mined)).proceed();
         }
         if (!DestructiveScanPolicy.requiresConfirmation(tools, memory.remembered(endpoint))) {
             return true;
         }
-        return memory.confirm(endpoint, () -> wording.ask(prompt, parent, writes, tools.size()));
+        return memory.confirm(endpoint, () -> wording.ask(prompt, parent, writes));
     }
 }

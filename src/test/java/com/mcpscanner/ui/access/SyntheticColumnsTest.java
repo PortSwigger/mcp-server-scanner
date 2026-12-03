@@ -1,7 +1,9 @@
 package com.mcpscanner.ui.access;
 
+import com.mcpscanner.access.AccessFilter;
 import com.mcpscanner.access.AccessFixtures;
 import com.mcpscanner.access.AccessMatrix;
+import com.mcpscanner.access.AccessResult;
 import com.mcpscanner.access.AccessRow;
 import com.mcpscanner.checks.api.AccessOutcome;
 import com.mcpscanner.checks.api.Principal;
@@ -9,7 +11,6 @@ import org.junit.jupiter.api.Test;
 
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 import static com.mcpscanner.access.AccessFixtures.ALICE;
 import static com.mcpscanner.access.AccessFixtures.readOnlyTool;
@@ -21,36 +22,41 @@ class SyntheticColumnsTest {
     private static final Principal FAKE_TOKEN = Principal.fakeToken(Map::of);
 
     @Test
-    void noCredentialAndFakeTokenColumnsSitBeforeTheExpectation() {
-        AccessTableModel model = new AccessTableModel((key, expectation) -> { });
+    void noCredentialAndFakeTokenColumnsFollowTheUsersAndEndBeforeTheSpacer() {
+        AccessTableModel model = new AccessTableModel();
 
-        model.show(List.of(ALICE), List.of(), Set.of());
+        model.show(fakeTokenListsAndReaches().snapshot(), AccessFilter.ALL, AccessColumns.plain());
 
-        assertThat(model.getColumnName(2)).isEqualTo("No credential");
-        assertThat(model.getColumnName(3)).isEqualTo("Fake token");
-        assertThat(model.getColumnName(4)).isEqualTo("Who should reach it");
+        assertThat(model.getColumnName(4)).isEqualTo("No credential");
+        assertThat(model.getColumnName(5)).isEqualTo("Fake token");
+        assertThat(model.columnAt(6)).isInstanceOf(AccessColumn.Spacer.class);
     }
 
     @Test
     void theFakeTokenCellShowsItsListingAndCallOutcome() {
-        AccessRow row = fakeTokenListsAndReaches();
+        AccessRow row = row(fakeTokenListsAndReaches());
 
-        assertThat(AccessCellRenderer.text(row, new AccessColumn.FakeToken()))
-                .isEqualTo(AccessCellText.ANOMALY + "● listed · ✓ same result");
-        assertThat(AccessCellRenderer.text(row, new AccessColumn.Anonymous())).isEqualTo("○ hidden · ✗ refused");
+        assertThat(AccessCellView.of(row, new AccessColumn.FakeToken())).isEqualTo(new AccessCellView(
+                CellSymbol.FULL, CellTone.ALLOWED, "Same result as Primary, allowed? · in its own list"));
+        assertThat(AccessCellView.of(row, new AccessColumn.Anonymous())).isEqualTo(new AccessCellView(
+                CellSymbol.EMPTY, CellTone.NONE, "Refused · not in its own list"));
     }
 
     @Test
-    void theFakeTokenDetailSaysAnInvalidTokenWasUsed() {
-        AccessRow row = fakeTokenListsAndReaches();
+    void theFakeTokenDetailSaysTheFakeTokenGotTheSameResult() {
+        AccessRow row = row(fakeTokenListsAndReaches());
 
-        assertThat(AccessDetailText.describe(row, new AccessColumn.FakeToken()))
-                .contains("search — Fake token (an invalid token the server never issued)")
-                .contains("Listed in Fake token's own tools/list.")
-                .contains("With the fake token the call returned the same result as Primary.");
+        assertThat(AccessDetailText.describe(row, AccessResult.ALLOWED, new AccessColumn.FakeToken()))
+                .startsWith("search with the fake token: same result as Primary.")
+                .contains("Fake token has this tool in its own list.")
+                .contains(AccessDetailText.NOT_A_PROBLEM);
     }
 
-    private static AccessRow fakeTokenListsAndReaches() {
+    private static AccessRow row(AccessMatrix matrix) {
+        return matrix.snapshot().rows().get(0);
+    }
+
+    private static AccessMatrix fakeTokenListsAndReaches() {
         AccessMatrix matrix = new AccessFixtures()
                 .lists(ALICE, List.of(readOnlyTool("search")), List.of())
                 .lists(Principal.anonymous(), List.of(), List.of())
@@ -58,6 +64,12 @@ class SyntheticColumnsTest {
                 .matrix();
         matrix.recordAnonymous(toolKey("search"), AccessOutcome.REFUSED);
         matrix.record(toolKey("search"), Principal.FAKE_TOKEN_ID, AccessOutcome.SAME_RESULT);
-        return matrix.snapshot().rows().get(0);
+        return matrix;
+    }
+
+    @org.junit.jupiter.api.Test
+    void aSyntheticColumnsNoteExplainsItWithoutRepeatingItsTitle() {
+        assertThat(new AccessColumn.Anonymous().note()).hasValue("No credentials sent");
+        assertThat(new AccessColumn.FakeToken().note()).hasValue("An invalid token the server never issued");
     }
 }

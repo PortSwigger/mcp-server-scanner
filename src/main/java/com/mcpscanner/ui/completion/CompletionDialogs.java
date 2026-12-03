@@ -2,10 +2,15 @@ package com.mcpscanner.ui.completion;
 
 import java.awt.Component;
 import java.util.Optional;
+import java.util.function.Consumer;
 
 interface CompletionDialogs {
 
-    Optional<String> askCurrentValue(Component parent, String argumentName);
+    Optional<String> askForValues(Component parent, String argumentName, ValueSource source);
 
-    void showResult(Component parent, String title, String text);
+    @FunctionalInterface
+    interface ValueSource {
+
+        void ask(String typedSoFar, Consumer<ServerValues> showOnEdt);
+    }
 }

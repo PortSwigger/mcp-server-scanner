@@ -1,6 +1,8 @@
 package com.mcpscanner.access.mining;
 
+import com.mcpscanner.identity.MinedPass;
 import com.mcpscanner.identity.MinedSource;
+import com.mcpscanner.identity.SentValue;
 import com.mcpscanner.identity.MinedValue;
 import com.mcpscanner.identity.ValueScope;
 
@@ -290,7 +292,7 @@ class AccessMinerTest {
 
         new AccessMiner(server, MiningSettings.defaults().withAllowedTools(Set.of("campaigns_archive")))
                 .mine(tools(LIST_CAMPAIGNS, GET_CAMPAIGN, archive), List.of(ALICE),
-                        new MiningControl(MiningProgress.NONE, () -> false, (user, calls) -> !asked.add(calls.size())));
+                        new MiningControl(MiningProgress.NONE, () -> false, batch -> !asked.add(batch.calls().size())));
 
         assertThat(asked).isNotEmpty();
         assertThat(server.toolCalls("campaigns_archive")).isEmpty();
@@ -309,15 +311,54 @@ class AccessMinerTest {
     }
 
     private static MiningControl approving(List<List<MiningCall.ToolCall>> asked) {
-        return new MiningControl(MiningProgress.NONE, () -> false, (user, calls) -> asked.add(calls));
+        return new MiningControl(MiningProgress.NONE, () -> false, batch -> asked.add(batch.calls()));
     }
 
     @Test
-    void sendsEveryMiningCallTwice() {
+    void sendsEveryReadMiningCallTwice() {
         mine(MiningSettings.defaults().withPasses(1), tools(LIST_CAMPAIGNS), ALICE);
 
         assertThat(server.toolCalls("campaigns_list")).filteredOn(sent -> sent.identityId().equals("alice"))
                 .hasSize(2);
+    }
+
+    @Test
+    void sendsEveryApprovedWriteCallExactlyOncePerUserAndArguments() {
+        server.tool("alice", "campaigns_list", "{\"campaigns\":[{\"id\":\"" + ALICE_CAMPAIGN + "\"}]}");
+        McpToolDefinition archive = unannotatedTool("campaigns_archive", stringArgument("id"));
+
+        new AccessMiner(server, MiningSettings.defaults().withAllowedTools(Set.of("campaigns_archive")))
+                .mine(tools(LIST_CAMPAIGNS, archive), List.of(ALICE, BOB), approving(new ArrayList<>()));
+
+        assertThat(server.toolCalls("campaigns_archive"))
+                .extracting(sent -> sent.identityId() + " " + sent.arguments())
+                .contains("alice {}", "bob {}", "alice {\"id\":\"" + ALICE_CAMPAIGN + "\"}")
+                .doesNotHaveDuplicates();
+    }
+
+    @Test
+    void neverResendsAWriteCallWhoseReplyFailed() {
+        server.on((identity, call) -> call.params().path("name").asText().equals("campaigns_archive")
+                ? Optional.of(MiningReply.of(502, null)) : Optional.empty());
+
+        new AccessMiner(server, MiningSettings.defaults().withPasses(1).withAllowedTools(Set.of("campaigns_archive")))
+                .mine(tools(unannotatedTool("campaigns_archive", noArguments())), List.of(ALICE),
+                        approving(new ArrayList<>()));
+
+        assertThat(server.toolCalls("campaigns_archive")).filteredOn(sent -> sent.identityId().equals("alice"))
+                .hasSize(1);
+    }
+
+    @Test
+    void stillMinesIdsFromTheOneReplyOfAWriteCall() {
+        server.tool("alice", "campaigns_create", "{\"id\":\"" + ALICE_CAMPAIGN + "\"}");
+
+        MiningResult result = new AccessMiner(server, MiningSettings.defaults().withPasses(1)
+                .withAllowedTools(Set.of("campaigns_create")))
+                .mine(tools(unannotatedTool("campaigns_create", noArguments()), GET_CAMPAIGN), List.of(ALICE),
+                        approving(new ArrayList<>()));
+
+        assertThat(result.of("alice").orElseThrow().values()).extracting(MinedValue::value).contains(ALICE_CAMPAIGN);
     }
 
     @Test
@@ -529,7 +570,46 @@ class AccessMinerTest {
         MiningResult result = mine(MiningSettings.defaults(), tools(LIST_CAMPAIGNS, GET_CAMPAIGN), ALICE);
 
         assertThat(result.of("alice").orElseThrow().values()).contains(new MinedValue("id", ALICE_CAMPAIGN,
-                new MinedSource("tools/call campaigns_list", "structuredContent.campaigns[0].id"), ValueScope.PRIVATE));
+                new MinedSource("tools/call campaigns_list", "structuredContent.campaigns[0].id",
+                        Optional.of(new MinedPass(1, Optional.empty()))), ValueScope.PRIVATE));
+    }
+
+    @Test
+    void recordsThePassAndTheIdSentForAValueFoundOnALaterPass() {
+        scriptCampaignsAndOwners();
+
+        MiningResult result = mine(MiningSettings.defaults().withPasses(2),
+                tools(LIST_CAMPAIGNS, GET_CAMPAIGN, readOnlyTool("owners_get", stringArgument("owner_id"))), ALICE);
+
+        assertThat(result.of("alice").orElseThrow().values())
+                .extracting(MinedValue::value, mined -> mined.source().pass())
+                .contains(org.assertj.core.groups.Tuple.tuple("camp-alice-1",
+                                Optional.of(new MinedPass(1, Optional.empty()))),
+                        org.assertj.core.groups.Tuple.tuple("owner-alice-1",
+                                Optional.of(new MinedPass(2, Optional.of(new SentValue("id", "camp-alice-1"))))));
+    }
+
+    @Test
+    void recordsTheIdAResourceTemplateReadWasSent() {
+        McpResourceTemplateDefinition campaign = new McpResourceTemplateDefinition("crm://campaigns/{campaign_id}",
+                "campaign", "", null);
+        server.on((identity, call) -> {
+            if (call.params().path("name").asText().equals("campaigns_list")) {
+                return Optional.of(MiningReply.of(200, structured(campaignsIn(ALICE_CAMPAIGN))));
+            }
+            return call.params().path("uri").asText().equals("crm://campaigns/" + ALICE_CAMPAIGN)
+                    ? Optional.of(MiningReply.of(200, json("{\"contents\":[{\"uri\":\"crm://campaigns/x\",\"text\":"
+                    + "\"{\\\"campaign_id\\\":\\\"" + BOB_CAMPAIGN + "\\\"}\"}]}")))
+                    : Optional.empty();
+        });
+
+        MiningResult result = mine(MiningSettings.defaults(), new ScanInventory(List.of(LIST_CAMPAIGNS), List.of(),
+                List.of(campaign), List.of()), ALICE);
+
+        assertThat(result.of("alice").orElseThrow().values())
+                .filteredOn(mined -> mined.value().equals(BOB_CAMPAIGN))
+                .extracting(mined -> mined.source().pass())
+                .containsExactly(Optional.of(new MinedPass(2, Optional.of(new SentValue("campaign_id", ALICE_CAMPAIGN)))));
     }
 
     @Test
@@ -1106,7 +1186,8 @@ class AccessMinerTest {
     }
 
     private static MiningSettings limits(int passes, int valuesPerArgument, int requestsPerIdentity, int listPages) {
-        return new MiningSettings(passes, valuesPerArgument, requestsPerIdentity, listPages, Set.of());
+        return new MiningSettings(passes, valuesPerArgument, requestsPerIdentity, listPages,
+                MiningSelection.readOnlyPlus(Set.of()));
     }
 
     private void listRecordsWithVolatileSignedPaths() {

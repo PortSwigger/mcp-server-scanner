@@ -14,11 +14,10 @@ final class JwtValidationDescriptor {
     static final CheckDescriptor DESCRIPTOR = new CheckDescriptor(
             "jwt-validation",
             "MCP JWT access token validation",
-            "Replays one authenticated MCP tool call, resource read or prompt get with forged JWT bearer tokens: a random-key RS256 signature, "
-                    + "alg: none, HS256 keyed with the published public key, and HS256 with an unknown key id and "
-                    + "an empty secret. A forgery counts only when it returns the valid token's result while "
-                    + "missing and malformed credentials are refused. Claim checks (iss, aud, exp) are then tested "
-                    + "on the accepted forgery.",
+            "Finds servers that accept forged or unsigned JWT access tokens, which lets anyone mint a "
+                    + "token for any user. When a forgery is accepted, it also checks whether issuer, audience and "
+                    + "expiry are enforced. Runs only when the primary user's bearer token is a JWT.",
+            "Tests whether the server accepts forged or unsigned JWT access tokens.",
             CheckKind.HOST,
             AuditIssueSeverity.HIGH,
             AuditIssueConfidence.FIRM,

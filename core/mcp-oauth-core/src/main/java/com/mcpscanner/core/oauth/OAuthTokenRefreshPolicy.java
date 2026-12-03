@@ -42,6 +42,10 @@ public final class OAuthTokenRefreshPolicy {
         return consecutiveFailures;
     }
 
+    public synchronized void recordRejection() {
+        consecutiveFailures = MAX_CONSECUTIVE_FAILURES;
+    }
+
     public synchronized boolean terminallyFailed() {
         return consecutiveFailures >= MAX_CONSECUTIVE_FAILURES;
     }

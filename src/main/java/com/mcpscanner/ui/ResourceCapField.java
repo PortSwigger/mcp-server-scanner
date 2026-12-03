@@ -2,6 +2,7 @@ package com.mcpscanner.ui;
 
 import com.mcpscanner.config.ExtensionConfigStore;
 import com.mcpscanner.config.ResourceCap;
+import com.mcpscanner.ui.widgets.SwingHtmlGuard;
 
 import javax.swing.JLabel;
 import javax.swing.JTextField;
@@ -16,7 +17,7 @@ final class ResourceCapField {
     private final Consumer<Runnable> saving;
     private final CapValueText text;
     private final JTextField field = new JTextField(16);
-    private final JLabel status = new JLabel(" ");
+    private final JLabel status = SwingHtmlGuard.label(" ");
     private boolean refreshing;
 
     ResourceCapField(ResourceCap cap, ExtensionConfigStore configStore, Consumer<Runnable> saving) {

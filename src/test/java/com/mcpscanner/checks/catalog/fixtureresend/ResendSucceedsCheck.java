@@ -14,7 +14,7 @@ import java.util.List;
 public final class ResendSucceedsCheck implements RequestCheck {
 
     static final CheckDescriptor DESCRIPTOR = new CheckDescriptor(
-            "fixture-resend-succeeds", "Fixture resend succeeds", "Reports a request that can be replayed.",
+            "fixture-resend-succeeds", "Fixture resend succeeds", "Reports a request that can be replayed.", "Summary.",
             CheckKind.REQUEST, AuditIssueSeverity.LOW, AuditIssueConfidence.FIRM,
             true, List.of("https://example.test/fixture"));
 

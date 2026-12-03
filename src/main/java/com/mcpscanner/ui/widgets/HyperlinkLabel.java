@@ -19,19 +19,17 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.Executor;
 import java.util.function.Consumer;
 
 public final class HyperlinkLabel extends JLabel {
-
-    private static final Consumer<Throwable> NO_OP_ERROR_SINK = throwable -> {
-    };
 
     private static final String ACTIVATE = "activateLink";
 
     private final List<Runnable> activations = new CopyOnWriteArrayList<>();
 
     public HyperlinkLabel(String text) {
-        super(text);
+        SwingHtmlGuard.literal(this, text);
         setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
         addMouseListener(new MouseAdapter() {
             @Override
@@ -43,19 +41,15 @@ public final class HyperlinkLabel extends JLabel {
         applyLinkStyle();
     }
 
-    public HyperlinkLabel(String text, URI target) {
-        this(text, target, NO_OP_ERROR_SINK);
+    public HyperlinkLabel(String text, URI target, Executor launches, Consumer<Throwable> errorSink) {
+        this(text, target, launches, HyperlinkLabel::browse, errorSink);
     }
 
-    public HyperlinkLabel(String text, URI target, Consumer<Throwable> errorSink) {
-        this(text, target, HyperlinkLabel::browse, errorSink);
-    }
-
-    HyperlinkLabel(String text, URI target, Consumer<URI> browseAction, Consumer<Throwable> errorSink) {
+    HyperlinkLabel(String text, URI target, Executor launches, Consumer<URI> browseAction,
+                   Consumer<Throwable> errorSink) {
         this(text);
-        Consumer<URI> launcher = daemonLauncher(browseAction, errorSink);
-        onActivate(() -> launcher.accept(target));
-        setToolTipText(target.toString());
+        onActivate(() -> launches.execute(() -> browseQuietly(target, browseAction, errorSink)));
+        Tooltips.set(this, target.toString());
         getAccessibleContext().setAccessibleDescription("Link to " + target);
     }
 
@@ -116,14 +110,6 @@ public final class HyperlinkLabel extends JLabel {
         Map<TextAttribute, Object> attributes = new HashMap<>(base.getAttributes());
         attributes.put(TextAttribute.UNDERLINE, TextAttribute.UNDERLINE_ON);
         return base.deriveFont(attributes);
-    }
-
-    private static Consumer<URI> daemonLauncher(Consumer<URI> browseAction, Consumer<Throwable> errorSink) {
-        return uri -> {
-            Thread thread = new Thread(() -> browseQuietly(uri, browseAction, errorSink), "hyperlink-launch");
-            thread.setDaemon(true);
-            thread.start();
-        };
     }
 
     private static void browseQuietly(URI uri, Consumer<URI> browseAction, Consumer<Throwable> errorSink) {

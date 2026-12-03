@@ -1,6 +1,7 @@
 package com.mcpscanner.ui.identities;
 
 import com.mcpscanner.identity.Identity;
+import com.mcpscanner.ui.widgets.SwingHtmlGuard;
 
 import javax.swing.JMenuItem;
 import javax.swing.JPopupMenu;
@@ -18,14 +19,14 @@ final class AddIdentityMenu extends JPopupMenu {
     }
 
     private static JMenuItem duplicate(Optional<Identity> selected, IdentityCommands commands) {
-        JMenuItem item = new JMenuItem(selected.map(identity -> "Duplicate " + identity.name()).orElse("Duplicate"));
+        JMenuItem item = SwingHtmlGuard.literal(new JMenuItem(), selected.map(identity -> "Duplicate " + identity.name()).orElse("Duplicate"));
         item.setEnabled(selected.isPresent());
         selected.ifPresent(identity -> item.addActionListener(event -> commands.duplicate(identity.id())));
         return item;
     }
 
     private static JMenuItem item(String text, Runnable action) {
-        JMenuItem item = new JMenuItem(text);
+        JMenuItem item = SwingHtmlGuard.literal(new JMenuItem(), text);
         item.addActionListener(event -> action.run());
         return item;
     }

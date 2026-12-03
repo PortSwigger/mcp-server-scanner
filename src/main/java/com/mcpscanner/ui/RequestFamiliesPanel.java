@@ -6,6 +6,7 @@ import com.mcpscanner.scan.request.RequestFamilyGroup;
 import com.mcpscanner.ui.widgets.OptionRow;
 import com.mcpscanner.ui.widgets.ResponsiveColumns;
 import com.mcpscanner.ui.widgets.ScrollableForm;
+import com.mcpscanner.ui.widgets.SwingHtmlGuard;
 import com.mcpscanner.ui.widgets.ToggleGroupCard;
 import com.mcpscanner.ui.widgets.ToggleOption;
 import com.mcpscanner.ui.widgets.UiStyle;
@@ -16,7 +17,6 @@ import javax.swing.Box;
 import javax.swing.BoxLayout;
 import javax.swing.JButton;
 import javax.swing.JComponent;
-import javax.swing.JLabel;
 import javax.swing.JPanel;
 import java.awt.BorderLayout;
 import java.awt.FlowLayout;
@@ -104,7 +104,7 @@ public final class RequestFamiliesPanel extends JPanel {
     }
 
     private JButton selectionButton(String text, boolean selected) {
-        JButton button = new JButton(text);
+        JButton button = SwingHtmlGuard.button(text);
         button.addActionListener(event -> cards.forEach(card -> card.selectAll(selected)));
         return button;
     }
@@ -112,7 +112,7 @@ public final class RequestFamiliesPanel extends JPanel {
     private static JPanel heading(String title) {
         JPanel heading = new JPanel(new BorderLayout(8, 2));
         heading.setOpaque(false);
-        heading.add(UiStyle.styleClass(new JLabel(title), UiStyle.HEADING), BorderLayout.WEST);
+        heading.add(UiStyle.styleClass(SwingHtmlGuard.label(title), UiStyle.HEADING), BorderLayout.WEST);
         return heading;
     }
 

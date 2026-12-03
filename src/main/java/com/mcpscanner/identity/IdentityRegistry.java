@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.UnaryOperator;
+import java.util.stream.Stream;
 
 public final class IdentityRegistry {
 
@@ -197,10 +198,11 @@ public final class IdentityRegistry {
     }
 
     public synchronized List<Identity> compared() {
-        return otherUsers().stream()
-                .filter(Identity::compared)
-                .filter(identity -> credentials.containsKey(identity.id()))
-                .toList();
+        return tickedOtherUsers().filter(this::holdsCredential).toList();
+    }
+
+    public synchronized List<Identity> awaitingCredential() {
+        return tickedOtherUsers().filter(identity -> !holdsCredential(identity)).toList();
     }
 
     public void addListener(Runnable listener) {
@@ -209,6 +211,14 @@ public final class IdentityRegistry {
 
     public void removeListener(Runnable listener) {
         listeners.remove(listener);
+    }
+
+    private Stream<Identity> tickedOtherUsers() {
+        return otherUsers().stream().filter(Identity::compared);
+    }
+
+    private boolean holdsCredential(Identity identity) {
+        return credentials.containsKey(identity.id());
     }
 
     private void demotePrimaryOnlyKind() {

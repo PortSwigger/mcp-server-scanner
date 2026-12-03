@@ -17,7 +17,7 @@ public final class CheckAccessSubject implements RequestCheck {
 
     public CheckAccessSubject(String targetSetId) {
         this.descriptor = new CheckDescriptor(targetSetId, "Check access",
-                "Mines each user's IDs, then runs Check access over the arm's inventory.", CheckKind.REQUEST,
+                "Mines each user's IDs, then runs Check access over the arm's inventory.", "Summary.", CheckKind.REQUEST,
                 AuditIssueSeverity.HIGH, AuditIssueConfidence.FIRM, true, List.of());
     }
 

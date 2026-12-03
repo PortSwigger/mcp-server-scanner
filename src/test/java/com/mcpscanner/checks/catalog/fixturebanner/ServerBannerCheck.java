@@ -14,7 +14,7 @@ import java.util.List;
 public final class ServerBannerCheck implements HostCheck {
 
     static final CheckDescriptor DESCRIPTOR = new CheckDescriptor(
-            "fixture-server-banner", "Fixture server banner", "Reports a host that names its server.",
+            "fixture-server-banner", "Fixture server banner", "Reports a host that names its server.", "Summary.",
             CheckKind.HOST, AuditIssueSeverity.INFORMATION, AuditIssueConfidence.CERTAIN,
             true, List.of("https://example.test/fixture"));
 

@@ -27,6 +27,7 @@ public final class OAuthPolicyTest {
         treatsOnlyLoopbackHostsAsHttpSafe();
         discoversLocalhostProtectedResources();
         remoteResourceCannotAdvertiseLoopbackMetadata();
+        anIssuerEndingInManySlashesIsReadQuickly();
         System.out.println("OAuthPolicyTest passed");
     }
 
@@ -240,6 +241,15 @@ public final class OAuthPolicyTest {
                 "http://10.0.0.1/mcp", "http://169.254.169.254/latest", "http://[::2]/mcp", "http://app.localhost/mcp")) {
             require(!OAuthDiscoveryPolicy.validLocation(URI.create(location)), "Non-loopback HTTP location rejected: " + location);
         }
+    }
+
+    private static void anIssuerEndingInManySlashesIsReadQuickly() {
+        require(new OAuthScanPolicy().authorizationMetadataLocations(URI.create("https://as.example/tenant//"))
+                .contains(URI.create("https://as.example/tenant/.well-known/openid-configuration")),
+                "Trailing slashes are dropped before the OpenID suffix");
+        long started = System.nanoTime();
+        new OAuthScanPolicy().authorizationMetadataLocations(URI.create("https://as.example/" + "/".repeat(100_000) + "x"));
+        require(System.nanoTime() - started < 900_000_000L, "A path of many slashes is read well under a second");
     }
 
     private static void remoteResourceCannotAdvertiseLoopbackMetadata() {

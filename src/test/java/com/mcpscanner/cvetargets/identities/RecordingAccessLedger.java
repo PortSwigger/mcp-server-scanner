@@ -1,5 +1,6 @@
 package com.mcpscanner.cvetargets.identities;
 
+import com.mcpscanner.access.AccessRow;
 import com.mcpscanner.checks.api.AccessExpectation;
 import com.mcpscanner.checks.api.AccessItemKey;
 import com.mcpscanner.checks.api.AccessLedger;
@@ -9,6 +10,7 @@ import com.mcpscanner.cvetargets.manifest.IdentitySetup;
 
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.stream.Collectors;
 
@@ -16,6 +18,7 @@ public final class RecordingAccessLedger implements AccessLedger {
 
     private final Map<AccessItemKey, AccessExpectation> expectations;
     private final List<AccessRecord> records = new CopyOnWriteArrayList<>();
+    private final Map<AccessItemKey, Boolean> resendable = new ConcurrentHashMap<>();
 
     private RecordingAccessLedger(Map<AccessItemKey, AccessExpectation> expectations) {
         this.expectations = Map.copyOf(expectations);
@@ -35,6 +38,15 @@ public final class RecordingAccessLedger implements AccessLedger {
     @Override
     public boolean permitsReplay(AccessItemKey item) {
         return true;
+    }
+
+    @Override
+    public boolean replaysReadOnly(AccessItemKey item) {
+        return resendable.getOrDefault(item, item.kind() == AccessItemKey.Kind.RESOURCE);
+    }
+
+    public void learnResendable(List<AccessRow> rows) {
+        rows.forEach(row -> resendable.put(row.item().key(), row.item().resendable()));
     }
 
     @Override

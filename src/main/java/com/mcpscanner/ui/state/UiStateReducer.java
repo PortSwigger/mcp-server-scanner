@@ -161,12 +161,30 @@ public final class UiStateReducer {
     }
 
     private Reduction reduceAuthTerminallyFailed(UiConnectionState state) {
+        if (state instanceof UiConnectionState.Connecting connecting) {
+            return reduceSessionRejectedWhileConnecting(connecting);
+        }
         if (!(state instanceof UiConnectionState.Connected)) {
             return ignored(state, "AuthTerminallyFailed", state);
         }
         return new Reduction(
                 UiConnectionState.failed(ConnectPhase.OAUTH, TOKEN_REFRESH_REJECTED, SIGN_IN_AGAIN),
                 SESSION_TEARDOWN);
+    }
+
+    private Reduction reduceSessionRejectedWhileConnecting(UiConnectionState.Connecting connecting) {
+        if (!connecting.attempt().reusesSavedSession()) {
+            return new Reduction(connecting, List.of());
+        }
+        return new Reduction(
+                UiConnectionState.disconnected(),
+                List.of(
+                        new UiSideEffect.CancelConnect(connecting.cancellable()),
+                        UiSideEffect.RunDisconnect.INSTANCE,
+                        UiSideEffect.ClearOAuthStrategy.INSTANCE,
+                        UiSideEffect.ClearAutoDiscoveredOAuthFields.INSTANCE,
+                        UiSideEffect.ClearInventory.INSTANCE,
+                        UiSideEffect.SignInAgain.INSTANCE));
     }
 
     private static Reduction ignored(UiConnectionState state, String actionName, UiConnectionState current) {

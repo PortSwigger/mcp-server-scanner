@@ -1,5 +1,6 @@
 package com.mcpscanner.ui;
 
+import com.mcpscanner.config.SignedInConsentSetting;
 import com.mcpscanner.ui.widgets.DialogOwner;
 import burp.api.montoya.logging.Logging;
 import com.mcpscanner.auth.AuthStrategy;
@@ -48,6 +49,10 @@ public record McpScannerTabDependencies(McpClientManager clientManager,
 
     public SettingsScope settingsScope() {
         return scanServices.isPresent() ? SettingsScope.WITH_SCANNING : SettingsScope.WITHOUT_SCANNING;
+    }
+
+    public Optional<SignedInConsentSetting> signedInConsent() {
+        return scanServices.map(ScanServices::signedInConsent);
     }
 
     UsersMode usersMode() {

@@ -17,10 +17,13 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 final class ForgedTokenAudit {
 
     static final String MALFORMED_TOKEN = "mcp-scanner-malformed-token";
+
+    static final String PUBLISHED_KEY_FORGERY = "the forgery signed with a published public key as the HMAC secret";
 
     private final ForgeryCatalog catalog;
     private final PublishedKeyDiscovery keyDiscovery;
@@ -49,11 +52,23 @@ final class ForgedTokenAudit {
             log.notRun(SkipSubject.of(seed), baselineSkip(verdict, baseline));
             return Optional.empty();
         }
+        OAuthHttp keyHttp = new OAuthHttp(http);
         ForgeryContext context = new ForgeryContext(captured,
-                () -> keyDiscovery.discover(seed.url(), captured, new OAuthHttp(http)));
-        return new Probing(seed, captured, sends, judge).run(catalog.attemptsFor(context))
+                () -> keyDiscovery.discover(seed.url(), captured, keyHttp));
+        List<ForgeryAttempt> attempts = catalog.attemptsFor(context);
+        logUnreachableKeyHosts(seed, keyHttp);
+        return new Probing(seed, captured, sends, judge).run(attempts)
                 .map(probing -> new ForgedTokenFindings(baseline, controls.malformedBearer(), probing.accepted,
                         probing.claimProbes));
+    }
+
+    private void logUnreachableKeyHosts(HttpRequest seed, OAuthHttp keyHttp) {
+        Set<String> unreachable = keyHttp.unreachableHosts();
+        if (!unreachable.isEmpty()) {
+            log.notRun(PUBLISHED_KEY_FORGERY + " with keys published by " + String.join(", ",
+                    unreachable.stream().sorted().toList()) + " for " + SkipSubject.of(seed),
+                    SkipReason.transportFailure("the issuer host could not be resolved or connected to"));
+        }
     }
 
     private static SkipReason baselineSkip(OracleVerdict verdict, HttpRequestResponse baseline) {

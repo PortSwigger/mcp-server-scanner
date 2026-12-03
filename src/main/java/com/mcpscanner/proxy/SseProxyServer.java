@@ -21,6 +21,7 @@ import java.net.URI;
 import java.net.URISyntaxException;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.concurrent.Semaphore;
 
 /**
@@ -98,7 +99,8 @@ public class SseProxyServer extends NanoHTTPD {
                 () -> settings.identityProvider().current().profile(), scannerSession.eventLog(), redirects,
                 settings.pendingResponseBudget(), SseSessionContext.DEFAULT_RESPONSE_TIMEOUT,
                 SseSessionContext.DEFAULT_HANDSHAKE_TIMEOUT, serverPings, recording.captures(),
-                recording.legacySseRoutes(), new MalformedRequestWaits(MalformedRequestWaits.DEFAULT_SHORT_WAIT));
+                recording.legacySseRoutes(), new MalformedRequestWaits(MalformedRequestWaits.DEFAULT_SHORT_WAIT),
+                settings.receivedExchanges());
     }
 
     public int port() {
@@ -107,6 +109,10 @@ public class SseProxyServer extends NanoHTTPD {
 
     public HttpService service() {
         return HttpService.httpService(LOOPBACK_HOST, port(), false);
+    }
+
+    public Optional<HttpService> listeningService() {
+        return port() > 0 ? Optional.of(service()) : Optional.empty();
     }
 
     public LoopbackRoutingKey routingKey() {

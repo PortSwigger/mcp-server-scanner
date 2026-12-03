@@ -13,11 +13,11 @@ final class OAuthConsentStructureDescriptor {
     static final CheckDescriptor DESCRIPTOR = new CheckDescriptor(
             "oauth-consent-structure-reflection",
             "MCP OAuth consent page HTML structure reflection",
-            "Registers an OAuth client whose client_name carries an inert HTML marker, sends an authorization "
-                    + "request whose state carries another, and reports a marker that an HTML parser finds as an "
-                    + "element or attribute on the authorization page but not on an unregistered-client control. "
-                    + "Reports the page's Content-Security-Policy script restrictions without claiming script "
-                    + "execution.",
+            "Finds OAuth consent pages that render a client's name or state as HTML, which an attacker "
+                    + "who registers a client could use to rewrite the page users approve. It registers an OAuth "
+                    + "client with a harmless marker and reports the page's script restrictions; it does not claim "
+                    + "script execution.",
+            "Tests whether a client's name or state is injected as HTML into the OAuth consent page.",
             CheckKind.HOST,
             AuditIssueSeverity.INFORMATION,
             AuditIssueConfidence.TENTATIVE,

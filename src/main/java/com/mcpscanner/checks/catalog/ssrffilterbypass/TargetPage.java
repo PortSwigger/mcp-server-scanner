@@ -8,14 +8,15 @@ import com.mcpscanner.checks.shared.jsonrpc.JsonRpcMessages;
 import com.mcpscanner.checks.shared.jsonrpc.ReplyBody;
 
 import java.util.Optional;
-import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import java.util.stream.StreamSupport;
 
 final class TargetPage {
 
-    private static final Pattern TITLE = Pattern.compile("(?is)<title[^>]*>\\s*([^<]{4,200}?)\\s*</title>");
+    private static final Pattern TITLE = Pattern.compile("(?i)<title[^<>]*+>([^<]*+)</title>");
+    private static final int SHORTEST = 4;
+    private static final int LONGEST = 200;
 
     private final Optional<String> title;
 
@@ -35,7 +36,7 @@ final class TargetPage {
 
     boolean shownIn(SentUrl sent) {
         return sent.answered() && title.filter(shown -> texts(ReplyBody.text(sent.exchange().response()))
-                .anyMatch(text -> TITLE.matcher(text).results().anyMatch(match -> match.group(1).equals(shown))))
+                .anyMatch(text -> titlesIn(text).anyMatch(shown::equals)))
                 .isPresent();
     }
 
@@ -43,8 +44,12 @@ final class TargetPage {
         if (page == null || page.response() == null || page.response().statusCode() >= 400) {
             return Optional.empty();
         }
-        Matcher title = TITLE.matcher(page.response().bodyToString());
-        return title.find() ? Optional.of(title.group(1)) : Optional.empty();
+        return titlesIn(page.response().bodyToString()).findFirst();
+    }
+
+    private static Stream<String> titlesIn(String text) {
+        return TITLE.matcher(text).results().map(title -> title.group(1).strip())
+                .filter(title -> title.length() >= SHORTEST && title.length() <= LONGEST);
     }
 
     private static Stream<String> texts(String body) {

@@ -16,7 +16,7 @@ final class ReservedHeaderPolicy {
 
     private static final Set<String> LOCAL_SERVER_PSEUDO = McpHeaders.caseInsensitive("remote-addr", "http-client-ip");
 
-    private static final Set<String> CLIENT_SYNTHETIC = McpHeaders.caseInsensitive("user-agent");
+    private static final Set<String> NON_IDENTITY_CLIENT_HEADERS = McpHeaders.caseInsensitive("user-agent", "referer");
 
     private ReservedHeaderPolicy() {}
 
@@ -47,7 +47,7 @@ final class ReservedHeaderPolicy {
     static boolean isIdentityBearing(String name) {
         return !isTransportFraming(name) && !isScannerSentinel(name)
                 && !McpHeaders.isProtocolHeader(name) && !McpHeaders.isOperationHeader(name)
-                && !CLIENT_SYNTHETIC.contains(name)
+                && !NON_IDENTITY_CLIENT_HEADERS.contains(name)
                 && !LOCAL_SERVER_PSEUDO.contains(name);
     }
 }

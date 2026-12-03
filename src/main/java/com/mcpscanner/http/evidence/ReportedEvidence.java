@@ -34,7 +34,7 @@ public final class ReportedEvidence {
                 ? issue : rebuilt(issue, detail, cleaned);
     }
 
-    private HttpRequestResponse sentinelFree(HttpRequestResponse item) {
+    public HttpRequestResponse sentinelFree(HttpRequestResponse item) {
         if (item == null) {
             return null;
         }

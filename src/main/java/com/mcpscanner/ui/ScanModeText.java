@@ -49,7 +49,7 @@ final class ScanModeText {
     }
 
     String tooltip() {
-        return "Scan mode: " + menuLabel + ": " + description + ". Click to change the scan mode.";
+        return "Scan mode: " + description + ". Click to change.";
     }
 
     String label() {

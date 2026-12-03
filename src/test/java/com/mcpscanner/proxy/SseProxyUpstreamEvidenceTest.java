@@ -10,6 +10,7 @@ import com.mcpscanner.client.McpServerConfig;
 import com.mcpscanner.client.ProtocolHttpRequest;
 import com.mcpscanner.client.TransportType;
 import com.mcpscanner.config.ClientIdentityProvider;
+import com.mcpscanner.http.ReceivedExchanges;
 import com.mcpscanner.http.UpstreamEvidence;
 import com.mcpscanner.http.WireResolvingCopies;
 import com.mcpscanner.http.evidence.WireRecord;
@@ -47,8 +48,11 @@ class SseProxyUpstreamEvidenceTest {
     private static final String ENDPOINT = "https://upstream.test/mcp";
     private static final String TOOLS_CALL =
             "{\"jsonrpc\":\"2.0\",\"id\":9,\"method\":\"tools/call\",\"params\":{\"name\":\"echo\",\"arguments\":{}}}";
+    private static final String INITIALIZE =
+            "{\"jsonrpc\":\"2.0\",\"id\":9,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-03-26\",\"capabilities\":{},\"clientInfo\":{\"name\":\"test\",\"version\":\"1\"}}}";
 
     private final UpstreamRecording recording = UpstreamRecording.create();
+    private final List<HttpRequestResponse> handedOver = new java.util.concurrent.CopyOnWriteArrayList<>();
     private McpScannerSession session;
     private SseProxyServer proxy;
 
@@ -98,6 +102,119 @@ class SseProxyUpstreamEvidenceTest {
         assertThat(evidence.request().bodyToString()).isEqualTo(sent.body());
         assertThat(headerIgnoringCase(evidence.request(), "Mcp-Session-Id")).isEqualTo(FakeMcpServer.SESSION_ID);
         assertThat(evidence.response().bodyToString()).contains("\"result\"");
+    }
+
+    @Test
+    void changedRefererReachesTheServerOnTheScannerSessionWithoutAnIsolatedHandshake() throws Exception {
+        ScriptedProtocolTransport sessionUpstream = ScriptedProtocolTransport.fakeServer();
+        ScriptedProtocolTransport isolatedUpstream = ScriptedProtocolTransport.fakeServer();
+        proxy = proxies(TransportType.STREAMABLE_HTTP, sessionUpstream)
+                .upstreamTransport(isolatedUpstream).build();
+        int sessionRequestsBefore = sessionUpstream.requests().size();
+        Map<String, String> headers = new HashMap<>(Map.of("Referer", "https://example.com/payload"));
+        headers.putAll(proxy.auditHeaders(Map.of("Referer", "https://example.com/")));
+
+        NanoHTTPD.Response response = proxy.serve(scannerRequest(headers));
+
+        assertThat(response.getStatus().getRequestStatus()).isEqualTo(200);
+        assertThat(sessionUpstream.requests()).hasSize(sessionRequestsBefore + 1);
+        assertThat(sessionUpstream.methods().get(sessionRequestsBefore)).isEqualTo("tools/call");
+        assertThat(sessionUpstream.requests().get(sessionRequestsBefore).headers())
+                .containsEntry("Referer", "https://example.com/payload");
+        assertThat(isolatedUpstream.requests()).isEmpty();
+    }
+
+    @Test
+    void changedInitializeProtocolVersionReachesUpstreamAndEvidence() throws Exception {
+        ScriptedProtocolTransport isolatedUpstream = new ScriptedProtocolTransport(request ->
+                "initialize".equals(FakeMcpServer.method(request))
+                        ? FakeMcpServer.exchange(request, 200, Map.of("Content-Type", List.of("application/json"),
+                                "Mcp-Session-Id", List.of("isolated-session")), FakeMcpServer.initializeReply(request))
+                        : FakeMcpServer.respond(request));
+        proxy = proxies(TransportType.STREAMABLE_HTTP, ScriptedProtocolTransport.fakeServer())
+                .upstreamTransport(isolatedUpstream).build();
+        Map<String, String> headers = new HashMap<>(proxy.auditHeaders(Map.of()));
+        headers.put("MCP-Protocol-Version", "unsupported-probe-version");
+
+        NanoHTTPD.Response response = proxy.serve(initializeRequest(headers));
+
+        assertThat(response.getStatus().getRequestStatus()).isEqualTo(200);
+        assertThat(isolatedUpstream.methods()).containsExactly("initialize", null);
+        assertThat(isolatedUpstream.requests().get(0).headers())
+                .containsEntry("MCP-Protocol-Version", "unsupported-probe-version");
+        assertThat(headerIgnoringCase(evidenceFor(response).request(), "MCP-Protocol-Version"))
+                .isEqualTo("unsupported-probe-version");
+    }
+
+    @Test
+    void rejectedInitializeVersionPreservesTheUpstreamReply() throws Exception {
+        ScriptedProtocolTransport isolatedUpstream = new ScriptedProtocolTransport(request ->
+                "unsupported-probe-version".equals(request.headers().get("MCP-Protocol-Version"))
+                        ? FakeMcpServer.exchange(request, 400, Map.of("Content-Type", List.of("application/json")),
+                                "{\"error\":\"unsupported protocol version\"}")
+                        : FakeMcpServer.respond(request));
+        proxy = proxies(TransportType.STREAMABLE_HTTP, ScriptedProtocolTransport.fakeServer())
+                .upstreamTransport(isolatedUpstream).build();
+        Map<String, String> headers = new HashMap<>(proxy.auditHeaders(Map.of()));
+        headers.put("MCP-Protocol-Version", "unsupported-probe-version");
+
+        NanoHTTPD.Response response = proxy.serve(initializeRequest(headers));
+
+        assertThat(response.getStatus().getRequestStatus()).isEqualTo(400);
+        assertThat(isolatedUpstream.requests()).hasSize(1);
+        assertThat(evidenceFor(response).response().bodyToString())
+                .isEqualTo("{\"error\":\"unsupported protocol version\"}");
+    }
+
+    @Test
+    void changedInitializeSessionIdReachesUpstreamAndOnlyReturnedSessionIsDeleted() throws Exception {
+        ScriptedProtocolTransport isolatedUpstream = new ScriptedProtocolTransport(request ->
+                "initialize".equals(FakeMcpServer.method(request))
+                        ? FakeMcpServer.exchange(request, 200, Map.of("Content-Type", List.of("application/json"),
+                                "Mcp-Session-Id", List.of("returned-session")), FakeMcpServer.initializeReply(request))
+                        : FakeMcpServer.respond(request));
+        proxy = proxies(TransportType.STREAMABLE_HTTP, ScriptedProtocolTransport.fakeServer())
+                .upstreamTransport(isolatedUpstream).build();
+        Map<String, String> headers = new HashMap<>(proxy.auditHeaders(Map.of()));
+        headers.put("Mcp-Session-Id", "presented-probe");
+
+        NanoHTTPD.Response response = proxy.serve(initializeRequest(headers));
+
+        assertThat(response.getStatus().getRequestStatus()).isEqualTo(200);
+        assertThat(isolatedUpstream.methods()).containsExactly("initialize", null);
+        assertThat(isolatedUpstream.requests().get(0).headers())
+                .containsEntry("Mcp-Session-Id", "presented-probe");
+        assertThat(isolatedUpstream.requests().get(1).headers())
+                .containsEntry("Mcp-Session-Id", "returned-session");
+        assertThat(headerIgnoringCase(evidenceFor(response).request(), "Mcp-Session-Id"))
+                .isEqualTo("presented-probe");
+    }
+
+    @Test
+    void normalInitializeDoesNotSendOrDeleteTheScannerSessionId() throws Exception {
+        ScriptedProtocolTransport sessionUpstream = ScriptedProtocolTransport.fakeServer();
+        ScriptedProtocolTransport isolatedUpstream = new ScriptedProtocolTransport(request ->
+                "initialize".equals(FakeMcpServer.method(request))
+                        ? FakeMcpServer.exchange(request, 200, Map.of("Content-Type", List.of("application/json"),
+                                "Mcp-Session-Id", List.of("returned-session")), FakeMcpServer.initializeReply(request))
+                        : FakeMcpServer.respond(request));
+        proxy = proxies(TransportType.STREAMABLE_HTTP, sessionUpstream)
+                .upstreamTransport(isolatedUpstream).build();
+        int sessionRequestsBefore = sessionUpstream.requests().size();
+        Map<String, String> headers = new HashMap<>(proxy.auditHeaders(Map.of(
+                "Mcp-Session-Id", FakeMcpServer.SESSION_ID)));
+        headers.put("Mcp-Session-Id", FakeMcpServer.SESSION_ID);
+
+        NanoHTTPD.Response response = proxy.serve(initializeRequest(headers));
+
+        assertThat(response.getStatus().getRequestStatus()).isEqualTo(200);
+        assertThat(sessionUpstream.requests()).hasSize(sessionRequestsBefore);
+        assertThat(isolatedUpstream.methods()).containsExactly("initialize", null);
+        assertThat(isolatedUpstream.requests().get(0).headers().keySet())
+                .noneMatch(name -> name.equalsIgnoreCase("Mcp-Session-Id"));
+        assertThat(isolatedUpstream.requests().get(1).headers())
+                .containsEntry("Mcp-Session-Id", "returned-session");
+        assertThat(session.scannerHeaders()).containsEntry("Mcp-Session-Id", FakeMcpServer.SESSION_ID);
     }
 
     @Test
@@ -247,6 +364,116 @@ class SseProxyUpstreamEvidenceTest {
         assertThat(evidence).hasSize(2);
         assertThat(evidence.get(0).response().statusCode()).isEqualTo((short) 202);
         assertStreamEvent(evidence.get(1), upstream);
+    }
+
+    @Test
+    void eachAnsweredSseRequestIsHandedOverOnceAsItsPostThenTheStreamEventThatAnsweredIt() throws Exception {
+        proxy = sseProxy(new SseUpstream(202));
+
+        NanoHTTPD.Response response = proxy.serve(sseScannerRequest());
+
+        assertThat(handedOver).hasSize(4);
+        assertThat(handedOver.subList(0, 2)).extracting(item -> item.request().method()).containsExactly("POST", "GET");
+        assertThat(handedOver.get(0).request().bodyToString()).contains("\"initialize\"");
+        assertThat(evidenceBytes(handedOver.subList(2, 4))).isEqualTo(evidenceBytes(itemsFor(response)));
+    }
+
+    @Test
+    void handedOverSseExchangesAddressTheTargetAndCarryNoScannerSentinels() throws Exception {
+        proxy = sseProxy(new SseUpstream(202));
+
+        proxy.serve(sseScannerRequest());
+
+        assertThat(handedOver).isNotEmpty().allSatisfy(item -> {
+            assertThat(item.request().url()).startsWith("http://upstream/");
+            assertThat(text(item.request().toByteArray())).doesNotContainIgnoringCase("X-Mcp-Scanner-");
+        });
+    }
+
+    @Test
+    void anSsePostTheStreamNeverAnswersIsNotHandedOver() throws Exception {
+        proxy = sseProxy(new SseUpstream(202));
+
+        proxy.serve(sseScannerRequest());
+
+        assertThat(handedOver).noneMatch(item -> item.request().bodyToString().contains("notifications/initialized"));
+    }
+
+    @Test
+    void aRefusedSsePostIsHandedOverOnceWithItsOwnReply() throws Exception {
+        proxy = sseProxy(new SseUpstream(403));
+
+        proxy.serve(sseScannerRequest());
+
+        assertThat(handedOver).hasSize(3);
+        HttpRequestResponse refused = handedOver.get(2);
+        assertThat(refused.request().bodyToString()).contains("\"tools/call\"");
+        assertThat(text(refused.response().toByteArray())).startsWith("HTTP/1.1 403")
+                .endsWith(new String(SseUpstream.REFUSAL, StandardCharsets.ISO_8859_1));
+    }
+
+    @Test
+    void aRefusedHandshakeInitializeIsHandedOverWithItsOwnReply() throws Exception {
+        proxy = sseProxy(new SseUpstream("initialize", 401));
+
+        proxy.serve(sseScannerRequest());
+
+        assertThat(handedOver).singleElement().satisfies(item -> {
+            assertThat(item.request().bodyToString()).contains("\"initialize\"");
+            assertThat(text(item.response().toByteArray())).startsWith("HTTP/1.1 401");
+        });
+    }
+
+    @Test
+    void aFailedHandshakeInitializeIsHandedOverWithItsOwnReply() throws Exception {
+        proxy = sseProxy(new SseUpstream("initialize", 500));
+
+        proxy.serve(sseScannerRequest());
+
+        assertThat(handedOver).singleElement().satisfies(item ->
+                assertThat(text(item.response().toByteArray())).startsWith("HTTP/1.1 500"));
+    }
+
+    @Test
+    void anInitializedNotificationReplyCarryingABodyIsHandedOverWithItsPost() throws Exception {
+        proxy = sseProxy(new SseUpstream("notifications/initialized", 200));
+
+        proxy.serve(sseScannerRequest());
+
+        assertThat(handedOver).hasSize(5);
+        assertThat(handedOver.get(2).request().bodyToString()).contains("notifications/initialized");
+        assertThat(text(handedOver.get(2).response().toByteArray())).startsWith("HTTP/1.1 200");
+    }
+
+    @Test
+    void nothingIsHandedOverWhileNothingAccepts() throws Exception {
+        proxy = sseProxy(new SseUpstream(403), new ReceivedExchanges() {
+            @Override
+            public void received(HttpRequestResponse exchange) {
+                handedOver.add(exchange);
+            }
+
+            @Override
+            public boolean accepting() {
+                return false;
+            }
+        });
+
+        NanoHTTPD.Response response = proxy.serve(sseScannerRequest());
+
+        assertThat(response.getStatus().getRequestStatus()).isEqualTo(403);
+        assertThat(handedOver).isEmpty();
+    }
+
+    @Test
+    void aFailingHandOverNeverBreaksTheForwardedRequest() throws Exception {
+        proxy = sseProxy(new SseUpstream(202), exchange -> {
+            throw new IllegalStateException("unreadable exchange");
+        });
+
+        NanoHTTPD.Response response = proxy.serve(sseScannerRequest());
+
+        assertThat(response.getStatus().getRequestStatus()).isEqualTo(200);
     }
 
     private static void assertStreamEvent(HttpRequestResponse event, SseUpstream upstream) {
@@ -436,6 +663,10 @@ class SseProxyUpstreamEvidenceTest {
     }
 
     private SseProxyServer sseProxy(SseUpstream upstream) throws Exception {
+        return sseProxy(upstream, handedOver::add);
+    }
+
+    private SseProxyServer sseProxy(SseUpstream upstream, ReceivedExchanges receivedExchanges) throws Exception {
         McpScannerSession sseSession = mock(McpScannerSession.class);
         lenient().when(sseSession.eventLog()).thenReturn(McpEventLog.noop());
         when(sseSession.resolvedEndpoint()).thenReturn("http://upstream/message");
@@ -443,7 +674,8 @@ class SseProxyUpstreamEvidenceTest {
         when(sseSession.transportType()).thenReturn(TransportType.SSE);
         AtomicLong ids = new AtomicLong(100);
         when(sseSession.nextRequestId()).thenAnswer(invocation -> ids.getAndIncrement());
-        return TestSseProxies.builder(sseSession).httpClient(upstream.client()).recording(recording).build();
+        return TestSseProxies.builder(sseSession).httpClient(upstream.client()).recording(recording)
+                .receivedExchanges(receivedExchanges).build();
     }
 
     private static String resultFor(ProtocolHttpRequest request) {
@@ -460,6 +692,14 @@ class SseProxyUpstreamEvidenceTest {
 
     private static NanoHTTPD.IHTTPSession scannerRequest(Map<String, String> headers) {
         return requestTo("/mcp", headers);
+    }
+
+    private static NanoHTTPD.IHTTPSession initializeRequest(Map<String, String> headers) {
+        NanoHTTPD.IHTTPSession request = mock(NanoHTTPD.IHTTPSession.class);
+        when(request.getMethod()).thenReturn(NanoHTTPD.Method.POST);
+        when(request.getUri()).thenReturn("/mcp");
+        ProxyRequestStubs.stubBody(request, headers, INITIALIZE);
+        return request;
     }
 
     private static NanoHTTPD.IHTTPSession sseScannerRequest() {
@@ -480,12 +720,18 @@ class SseProxyUpstreamEvidenceTest {
                 + "X-Stream: one\r\nX-Stream: two\r\n\r\n";
         static final byte[] REFUSAL = {'{', '"', 'e', '"', ':', '"', (byte) 0xff, '"', '}'};
 
-        private final int toolCallStatus;
+        private final String repliedMethod;
+        private final int repliedStatus;
         private final SseScanSessionTest.QueueInputStream stream = new SseScanSessionTest.QueueInputStream();
         private volatile String rawToolCallReply;
 
         private SseUpstream(int toolCallStatus) {
-            this.toolCallStatus = toolCallStatus;
+            this("tools/call", toolCallStatus);
+        }
+
+        private SseUpstream(String repliedMethod, int repliedStatus) {
+            this.repliedMethod = repliedMethod;
+            this.repliedStatus = repliedStatus;
             stream.push("event: endpoint\ndata: /message?session=isolated\n\n");
         }
 
@@ -521,7 +767,7 @@ class SseProxyUpstreamEvidenceTest {
                 throws IOException {
             JsonNode message = McpObjectMapper.INSTANCE.readTree(body);
             boolean toolCall = "tools/call".equals(message.path("method").asText());
-            int status = toolCall ? toolCallStatus : 202;
+            int status = repliedMethod.equals(message.path("method").asText()) ? repliedStatus : 202;
             if (status == 202 && message.has("id")) {
                 stream.push(toolCall ? rawToolCallReplyTo(message) : "event: message\ndata: {\"jsonrpc\":\"2.0\",\"id\":"
                         + message.get("id") + ",\"result\":{}}\n\n");
@@ -562,6 +808,11 @@ class SseProxyUpstreamEvidenceTest {
         private static HttpHeaders headers(Map<String, List<String>> values) {
             return HttpHeaders.of(values, (name, value) -> true);
         }
+    }
+
+    private static List<String> evidenceBytes(List<HttpRequestResponse> items) {
+        return items.stream().map(item -> text(item.request().toByteArray()) + text(item.response().toByteArray()))
+                .toList();
     }
 
     private static String text(burp.api.montoya.core.ByteArray bytes) {

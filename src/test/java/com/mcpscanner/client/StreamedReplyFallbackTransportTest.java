@@ -1,6 +1,9 @@
 package com.mcpscanner.client;
 
 import com.mcpscanner.logging.McpEventLog;
+import com.mcpscanner.mcp.McpToolDefinition;
+import com.mcpscanner.mcp.ResendableRequests;
+import com.mcpscanner.mcp.ToolAnnotations;
 import com.mcpscanner.testutil.FakeMcpServer;
 import com.mcpscanner.testutil.ScriptedProtocolTransport;
 import com.mcpscanner.testutil.ScriptedProtocolTransport.ScriptedIoFailure;
@@ -42,8 +45,27 @@ class StreamedReplyFallbackTransportTest {
     });
     private final AtomicBoolean forwarding = new AtomicBoolean(true);
     private final McpEventLog eventLog = new McpEventLog(null);
-    private final StreamedReplyFallbackTransport transport =
-            new StreamedReplyFallbackTransport(burp, jdk, forwarding::get, eventLog);
+    private final ResendableRequests reads = readingOnly("t");
+    private final StreamedReplyFallbackTransport transport = fallback(burp);
+
+    @Test
+    void aWriteBurpRefusedAsStreamedReachesTheServerOnceAndItsCallerGetsTheRefusal() {
+        assertThatThrownBy(() -> transport.send(writeCall(STREAMING), TIMEOUT))
+                .isInstanceOf(BurpStreamingResponseException.class);
+
+        assertThat(serverHits("update_email")).isEqualTo(1);
+        assertThat(messages()).singleElement().asString().contains("tools/call").contains("not sent again");
+    }
+
+    @Test
+    void onceTheRouteIsKnownToStreamAWriteGoesStraightThroughTheJdkClientOnce() throws Exception {
+        transport.send(toolsCall(STREAMING), TIMEOUT).close();
+
+        transport.send(writeCall(STREAMING), TIMEOUT).close();
+
+        assertThat(serverHits("update_email")).isEqualTo(1);
+        assertThat(jdk.requests()).contains(writeCall(STREAMING));
+    }
 
     @Test
     void sendsThroughBurpWhileBurpPassesTheReply() throws Exception {
@@ -120,7 +142,7 @@ class StreamedReplyFallbackTransportTest {
             throw new ScriptedIoFailure(new ConnectionClosedBeforeReplyException(request.uri()));
         });
         StreamedReplyFallbackTransport unproven =
-                new StreamedReplyFallbackTransport(emptying, jdk, forwarding::get, eventLog);
+                fallback(emptying);
 
         assertThatThrownBy(() -> unproven.send(toolsCall(STREAMING), TIMEOUT))
                 .isInstanceOf(ConnectionClosedBeforeReplyException.class);
@@ -142,7 +164,7 @@ class StreamedReplyFallbackTransportTest {
             throw new ScriptedIoFailure(new ConnectionClosedBeforeReplyException(request.uri()));
         });
         StreamedReplyFallbackTransport concurrent =
-                new StreamedReplyFallbackTransport(racing, jdk, forwarding::get, eventLog);
+                fallback(racing);
         ExecutorService senders = Executors.newFixedThreadPool(2);
         try {
             Future<ProtocolHttpResponse> second = senders.submit(() -> concurrent.send(toolsCall(STREAMING, 2), TIMEOUT));
@@ -167,6 +189,27 @@ class StreamedReplyFallbackTransportTest {
                 .isInstanceOf(BurpStreamingResponseException.class);
         assertThat(jdk.requests()).isEmpty();
         assertThat(eventLog.snapshot()).isEmpty();
+    }
+
+    private StreamedReplyFallbackTransport fallback(ProtocolHttpTransport burpSide) {
+        return new StreamedReplyFallbackTransport(burpSide, jdk, forwarding::get,
+                request -> reads.resendable(request.method(), request.body()), eventLog);
+    }
+
+    private static ResendableRequests readingOnly(String toolName) {
+        ResendableRequests resendable = new ResendableRequests();
+        resendable.learn(List.of(new McpToolDefinition(toolName, "", "{\"type\":\"object\"}", List.of(),
+                new ToolAnnotations(null, true, null, null, null))));
+        return resendable;
+    }
+
+    private long serverHits(String toolName) {
+        return java.util.stream.Stream.concat(burp.requests().stream(), jdk.requests().stream())
+                .filter(request -> request.body().contains("\"name\":\"" + toolName + "\"")).count();
+    }
+
+    private static ProtocolHttpRequest writeCall(URI target) {
+        return post(target, "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\",\"params\":{\"name\":\"update_email\"}}");
     }
 
     private List<String> messages() {

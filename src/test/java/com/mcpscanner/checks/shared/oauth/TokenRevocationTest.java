@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Optional;
 
 import static com.mcpscanner.checks.shared.oauth.ScriptedHttp.status;
+import static com.mcpscanner.checks.shared.oauth.ScriptedHttp.withHeader;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.mock;
@@ -55,6 +56,30 @@ class TokenRevocationTest {
 
         verify(eventLog).error(argThat(message -> message.contains("https://as.example")
                 && message.contains("client_id client-1") && message.contains("2 OAuth token(s)")));
+    }
+
+    @Test
+    void stillRevokesAfterTheAuthorizationServerRateLimitedTheProbes() {
+        server.on("GET", "https://as.example/doc", withHeader(429, "Retry-After", "0"))
+                .on("POST", REVOKE.toString(), status(200));
+        OAuthHttp limited = server.oauth();
+        limited.getJson(URI.create("https://as.example/doc"));
+
+        new TokenRevocation(limited, Optional.of(REVOKE), TOKEN_ENDPOINT, eventLog).revoke("client-1", TOKENS);
+
+        assertThat(server.sentTo(REVOKE.toString())).hasSize(2);
+        verify(eventLog, never()).error(org.mockito.ArgumentMatchers.anyString());
+    }
+
+    @Test
+    void namesWhichTokensWereLeftLive() {
+        server.on("POST", REVOKE.toString(), request -> request.bodyToString().contains("r1")
+                ? withHeader(429, "Retry-After", "0") : status(200));
+
+        revocation(Optional.of(REVOKE)).revoke("client-1", TOKENS);
+
+        verify(eventLog).error(argThat(message -> message.contains("1 OAuth token(s) (refresh_token)")
+                && message.contains("client_id client-1")));
     }
 
     @Test

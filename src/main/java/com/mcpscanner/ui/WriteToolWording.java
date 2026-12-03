@@ -9,8 +9,7 @@ import java.util.List;
 interface WriteToolWording {
 
     DestructiveScanConfirmation.Result ask(DestructiveScanPrompt prompt, Component parent,
-                                           List<McpToolDefinition> writes, int selectedCount);
+                                           List<McpToolDefinition> writes);
 
-    DestructiveScanConfirmation.Lines minedLines(List<McpToolDefinition> writes, int selectedCount,
-                                                 MinedArguments mined);
+    DestructiveScanConfirmation.Lines minedLines(List<McpToolDefinition> writes, MinedArguments mined);
 }

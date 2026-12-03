@@ -7,7 +7,9 @@ import java.util.TreeSet;
 
 final class TokenResponseValidator {
     OAuthCredential validate(TokenResponse response, CredentialBinding binding, OAuthCredential previous, Clock clock) {
-        if (response == null || response.status() != 200 || response.fields().containsKey("error")) throw invalid();
+        if (response == null) throw invalid();
+        TokenEndpointRefusal.terminalError(response).ifPresent(error -> { throw rejected(error); });
+        if (response.status() != 200 || response.fields().containsKey("error")) throw invalid();
         var fields = response.fields();
         String access = token(fields.get("access_token"));
         if (!(fields.get("token_type") instanceof String type) || !"Bearer".equalsIgnoreCase(type)) throw invalid();
@@ -41,6 +43,10 @@ final class TokenResponseValidator {
             if (!(value instanceof Number || value instanceof String) || seconds <= 0) throw invalid();
             return clock.instant().plusSeconds(seconds);
         } catch (ArithmeticException | java.time.DateTimeException | NumberFormatException failure) { throw invalid(); }
+    }
+
+    private OAuthFlowException rejected(String error) {
+        return new OAuthFlowException(OAuthFlowException.Reason.GRANT_REJECTED, "Token endpoint rejected the grant: " + error);
     }
 
     private OAuthFlowException invalid() {

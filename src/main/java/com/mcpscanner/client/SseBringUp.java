@@ -1,6 +1,7 @@
 package com.mcpscanner.client;
 
 import com.mcpscanner.config.RedirectMode;
+import com.mcpscanner.http.ReceivedExchanges;
 import com.mcpscanner.mcp.ServerPings;
 import com.mcpscanner.core.connection.McpConnection;
 import com.mcpscanner.core.connection.SseSession;
@@ -23,16 +24,19 @@ final class SseBringUp {
     private final RedirectPolicy redirectPolicy;
     private final ConnectionAttemptSink sink;
     private final ServerPings serverPings;
+    private final ReceivedExchanges receivedExchanges;
     private volatile SseExchangeListener exchangeListener = SseExchangeListener.IGNORING;
 
     SseBringUp(McpFlow flow, SseEndpointDiscoverer discoverer, ProtocolHttpExchange exchange,
-               RedirectPolicy redirectPolicy, ConnectionAttemptSink sink, ServerPings serverPings) {
+               RedirectPolicy redirectPolicy, ConnectionAttemptSink sink, ServerPings serverPings,
+               ReceivedExchanges receivedExchanges) {
         this.flow = flow;
         this.discoverer = discoverer;
         this.exchange = exchange;
         this.redirectPolicy = redirectPolicy;
         this.sink = sink;
         this.serverPings = serverPings;
+        this.receivedExchanges = receivedExchanges;
     }
 
     void observeExchangesWith(SseExchangeListener listener) {
@@ -81,7 +85,8 @@ final class SseBringUp {
         URI messageUrl = discovered.messageUrl();
         recordMessageEndpointOrClose(attempt, discovered);
         return new DiscoveredSseStream(messageUrl, exchange.replyReader(discovered.sseStream()),
-                json -> sink.recordSseAdmission(attempt, json), serverPings, discovered.opening(), exchangeListener,
+                json -> sink.recordSseAdmission(attempt, json), serverPings, discovered.opening(),
+                new HandingOverSseExchanges(receivedExchanges).and(exchangeListener),
                 request -> {
                     requireRedirectMode(redirectMode);
                     sink.rememberCredentials(attempt, request.headers());

@@ -5,7 +5,6 @@ import com.mcpscanner.mcp.McpToolDefinition;
 import com.mcpscanner.testutil.InMemoryPersistedObject;
 import org.junit.jupiter.api.Test;
 
-import java.util.List;
 import java.util.Set;
 
 import static com.mcpscanner.access.mining.ScriptedServer.noArguments;
@@ -18,7 +17,6 @@ class MiningPreferencesTest {
 
     private static final McpToolDefinition LIST = readOnlyTool("notes_list", noArguments());
     private static final McpToolDefinition EXPORT = unannotatedTool("notes_export", noArguments());
-    private static final McpToolDefinition DELETE = readOnlyTool("notes_delete", noArguments());
 
     private final ExtensionConfigStore config = InMemoryPersistedObject.configStore();
     private final MiningPreferences preferences = new MiningPreferences(config);
@@ -26,17 +24,17 @@ class MiningPreferencesTest {
     @Test
     void defaultsToTwoPassesAndReadOnlyTools() {
         assertThat(preferences.passes()).isEqualTo(MiningSettings.DEFAULT_PASSES);
-        assertThat(preferences.writeTools()).isEqualTo(WriteToolOptIn.NONE);
-        assertThat(preferences.settings(List.of(LIST, EXPORT)).allowedTools()).isEmpty();
+        assertThat(preferences.settings().selection().callsTool(LIST)).isTrue();
+        assertThat(preferences.settings().selection().callsTool(EXPORT)).isFalse();
     }
 
     @Test
     void theRequestCeilingComesFromTheCollectIdsRequestsPerUserSetting() {
-        assertThat(preferences.settings(List.of(LIST)).requestCeiling()).isEqualTo(MiningSettings.NO_REQUEST_CEILING);
+        assertThat(preferences.settings().requestCeiling()).isEqualTo(MiningSettings.NO_REQUEST_CEILING);
 
         config.setResourceCap(com.mcpscanner.config.ResourceCap.MINING_REQUESTS_PER_USER, 750L);
 
-        assertThat(preferences.settings(List.of(LIST)).requestCeiling()).isEqualTo(750);
+        assertThat(preferences.settings().requestCeiling()).isEqualTo(750);
     }
 
     @Test
@@ -53,7 +51,7 @@ class MiningPreferencesTest {
         preferences.setPasses(4);
 
         assertThat(new MiningPreferences(config).passes()).isEqualTo(4);
-        assertThat(new MiningPreferences(config).settings(List.of()).passes()).isEqualTo(4);
+        assertThat(new MiningPreferences(config).settings().passes()).isEqualTo(4);
     }
 
     @Test
@@ -67,30 +65,5 @@ class MiningPreferencesTest {
         config.setMiningPasses("nine");
 
         assertThat(preferences.passes()).isEqualTo(MiningSettings.DEFAULT_PASSES);
-    }
-
-    @Test
-    void allToolsAllowsEveryWriteToolButNoReadOnlyOne() {
-        preferences.setWriteTools(WriteToolOptIn.ALL);
-
-        assertThat(new MiningPreferences(config).settings(List.of(LIST, EXPORT, DELETE)).allowedTools())
-                .containsExactlyInAnyOrder("notes_export", "notes_delete");
-    }
-
-    @Test
-    void selectedToolsAllowsOnlyThePickedOnesAndPersistsThem() {
-        preferences.setWriteTools(WriteToolOptIn.selected(Set.of("notes_export", "a,b\nc")));
-
-        WriteToolOptIn restored = new MiningPreferences(config).writeTools();
-        assertThat(restored.mode()).isEqualTo(WriteToolOptIn.Mode.SELECTED);
-        assertThat(restored.selected()).containsExactlyInAnyOrder("notes_export", "a,b\nc");
-        assertThat(new MiningPreferences(config).settings(List.of(LIST, EXPORT, DELETE)).allowedTools())
-                .containsExactly("notes_export");
-    }
-
-    @Test
-    void listsTheToolsThatCountAsWrites() {
-        assertThat(MiningPreferences.writeToolsIn(List.of(LIST, EXPORT, DELETE)))
-                .extracting(McpToolDefinition::name).containsExactly("notes_export", "notes_delete");
     }
 }

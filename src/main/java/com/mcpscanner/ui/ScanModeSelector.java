@@ -6,6 +6,7 @@ import com.mcpscanner.scan.ScanModeSetting;
 import com.mcpscanner.ui.widgets.SwingHtmlGuard;
 import com.mcpscanner.ui.widgets.ThemeColors;
 
+import com.mcpscanner.ui.widgets.Tooltips;
 import javax.swing.BorderFactory;
 import javax.swing.ButtonGroup;
 import javax.swing.JButton;
@@ -46,13 +47,13 @@ final class ScanModeSelector {
         ScanModeText text = ScanModeText.of(current);
         items.get(current).setSelected(true);
         button.setText(MODE_PREFIX + text.shortLabel() + DROPDOWN_ARROW);
-        button.setToolTipText(text.tooltip());
+        Tooltips.set(button, text.tooltip());
     }
 
     private void addModeItems() {
         ButtonGroup group = new ButtonGroup();
         for (ScanMode mode : ScanMode.values()) {
-            JRadioButtonMenuItem item = new JRadioButtonMenuItem(ScanModeText.of(mode).menuLabel());
+            JRadioButtonMenuItem item = SwingHtmlGuard.literal(new JRadioButtonMenuItem(), ScanModeText.of(mode).menuLabel());
             item.addActionListener(event -> setting.select(mode));
             group.add(item);
             menu.add(item);
@@ -62,7 +63,7 @@ final class ScanModeSelector {
     }
 
     private static JLabel description(ScanMode mode) {
-        JLabel description = SwingHtmlGuard.disableHtml(new JLabel(ScanModeText.of(mode).description()));
+        JLabel description = SwingHtmlGuard.label(ScanModeText.of(mode).description());
         description.setForeground(ThemeColors.muted());
         description.setBorder(BorderFactory.createEmptyBorder(0, DESCRIPTION_INDENT, 4, 8));
         return description;

@@ -36,6 +36,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.MockedConstruction;
 import org.mockito.stubbing.Answer;
 
+import javax.swing.AbstractButton;
 import javax.swing.JLabel;
 import javax.swing.SwingUtilities;
 import java.awt.Component;
@@ -64,6 +65,9 @@ class McpScannerExtensionCommunityTest {
 
     private static final String ENDPOINT = "https://mcp.example.test/mcp";
     private static final Duration CONNECT_BOUND = Duration.ofSeconds(10);
+    private static final Duration PROBE_WINDOW = Duration.ofSeconds(2);
+    private static final List<String> CAPABILITY_PROBES = List.of("\"logging/setLevel\"",
+            "\"completion/complete\"", "\"resources/subscribe\"", "\"mcp-scanner/no-such-method-");
 
     private final MontoyaApi api = mock(MontoyaApi.class, RETURNS_DEEP_STUBS);
     private final Extension extension = mock(Extension.class);
@@ -121,6 +125,9 @@ class McpScannerExtensionCommunityTest {
         assertThat(SwingTree.descendants((Container) settings.getValue().uiComponent()))
                 .filteredOn(JLabel.class::isInstance).map(label -> ((JLabel) label).getText())
                 .doesNotContain("Scan warnings", "Extension scan workers", "Collect IDs requests per user");
+        assertThat(SwingTree.descendants((Container) settings.getValue().uiComponent()))
+                .filteredOn(AbstractButton.class::isInstance).map(box -> ((AbstractButton) box).getText())
+                .doesNotContain("Test OAuth consent with my sign-in");
     }
 
     @Test
@@ -160,6 +167,18 @@ class McpScannerExtensionCommunityTest {
                 .sendRequest(argThat(request -> request.bodyToString().contains("\"tools/list\"")),
                         any(RequestOptions.class)));
         assertThat(discoveryServices.constructed()).isEmpty();
+    }
+
+    @Test
+    void connectingSendsNoUnadvertisedCapabilityProbe() throws Exception {
+        clickConnect();
+
+        await().atMost(CONNECT_BOUND).untilAsserted(() -> verify(http, atLeastOnce())
+                .sendRequest(argThat(request -> request.bodyToString().contains("\"prompts/list\"")),
+                        any(RequestOptions.class)));
+        await().during(PROBE_WINDOW).atMost(PROBE_WINDOW.multipliedBy(2)).untilAsserted(() -> verify(http, never())
+                .sendRequest(argThat(request -> CAPABILITY_PROBES.stream()
+                        .anyMatch(probe -> request.bodyToString().contains(probe))), any(RequestOptions.class)));
     }
 
     @Test

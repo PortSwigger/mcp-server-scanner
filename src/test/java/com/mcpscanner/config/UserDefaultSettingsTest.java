@@ -138,7 +138,6 @@ class UserDefaultSettingsTest {
         ExtensionConfigStore fresh = freshProjectConfig();
 
         assertThat(fresh.endpoint()).isNull();
-        assertThat(fresh.miningWriteTools()).isNull();
         assertThat(fresh.minedIdsInWriteTools()).isFalse();
         assertThat(fresh.identitiesJson()).isNull();
         assertThat(fresh.oauthClientId()).isNull();

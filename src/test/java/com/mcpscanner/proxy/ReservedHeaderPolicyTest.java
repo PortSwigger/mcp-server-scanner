@@ -35,8 +35,8 @@ class ReservedHeaderPolicyTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"User-Agent", "remote-addr", "http-client-ip"})
-    void clientAndListenerSyntheticHeadersAreNotIdentityBearing(String name) {
+    @ValueSource(strings = {"User-Agent", "Referer", "remote-addr", "http-client-ip"})
+    void nonIdentityClientAndListenerHeadersAreNotIdentityBearing(String name) {
         assertThat(ReservedHeaderPolicy.isIdentityBearing(name)).isFalse();
     }
 

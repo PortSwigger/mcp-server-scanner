@@ -70,7 +70,7 @@ class SendToShortcutKeysTest {
 
     private SendToBinding<String> bound() {
         SendToMenu menu = new SendToMenu(() -> List.of(destination("Repeater"), destination("Comparer")),
-                () -> unavailableReason, error -> { }, () -> new SendToShortcuts(() -> hotkeys));
+                () -> unavailableReason, error -> { }, () -> SendToShortcuts.read(() -> hotkeys));
         SendToBinding<String> binding = new SendToBinding<>(menu,
                 name -> new SendToRequest("Tool: " + name, () -> mock(HttpRequest.class)));
         binding.bindShortcuts(scope, () -> selected);

@@ -21,12 +21,15 @@ import com.mcpscanner.logging.McpEventLog;
 import com.mcpscanner.mcp.McpToolDefinition;
 import com.mcpscanner.testutil.InMemoryPersistedObject;
 import com.mcpscanner.testutil.SwingTree;
+import com.mcpscanner.testutil.TooltipBudget;
 import com.mcpscanner.ui.access.AccessPanel;
 import com.mcpscanner.ui.access.AccessServices;
+import com.mcpscanner.ui.access.OtherUsers;
 import com.mcpscanner.ui.access.MiningDialogs;
 import com.mcpscanner.ui.access.MiningServices;
 import com.mcpscanner.ui.completion.ValueCompletion;
 import com.mcpscanner.ui.identities.PrimaryUserPicker;
+import com.mcpscanner.ui.identities.CompareWithButton;
 import com.mcpscanner.ui.identities.ScanAsChip;
 import com.mcpscanner.ui.identities.UsersPanel;
 import com.mcpscanner.ui.scans.MessageEditors;
@@ -51,6 +54,8 @@ import static com.mcpscanner.ui.EditionTabProbe.texts;
 import static com.mcpscanner.ui.EditionTabProbe.tickBoxColumnsOf;
 import static com.mcpscanner.ui.EditionTabProbe.tickableInventoryPanels;
 import static com.mcpscanner.ui.EditionTabProbe.toolRowMenuTexts;
+import static com.mcpscanner.ui.EditionTabProbe.tooltips;
+import static com.mcpscanner.ui.EditionTabProbe.visibleComponentsInSection;
 import static com.mcpscanner.ui.McpScannerTabFixture.drawer;
 import static com.mcpscanner.ui.McpScannerTabFixture.find;
 import static com.mcpscanner.ui.McpScannerTabFixture.fromEdt;
@@ -65,12 +70,12 @@ import static org.mockito.Mockito.when;
 class McpScannerTabProfessionalTest {
 
     private static final List<Class<?>> PROFESSIONAL_PARTS = List.of(ScanBar.class, ScanChecksPanel.class,
-            RequestFamiliesPanel.class, AccessPanel.class, ScansPanel.class, ScanAsChip.class,
+            RequestFamiliesPanel.class, AccessPanel.class, ScansPanel.class, ScanAsChip.class, CompareWithButton.class,
             PrimaryUserPicker.class, SignedInConsentOption.class);
     private static final List<String> PROFESSIONAL_TEXTS = List.of("Scan", "Select read-only", "Collect IDs",
-            "Add peer", "Add lower-privilege user", "Scan as", "Refresh as all users", "Add user", "Sign in all",
+            "Add peer", "Add lower-privilege user", "Scan as", "Re-list as all users", "Add user", "Sign in all",
             "Compared users", "Scan warnings", "Extension scan workers",
-            SignedInConsentOption.LABEL);
+            SignedInConsentOption.LABEL, SettingsPanel.PASSIVE_SCAN_LABEL);
     private static final List<String> CROSS_IDENTITY_TEXTS = List.of("Private marker",
             "Finding it in another user's reply", "Compared user: bob", "do not compare users");
 
@@ -119,6 +124,14 @@ class McpScannerTabProfessionalTest {
 
         assertThat(PROFESSIONAL_TEXTS).allSatisfy(professional ->
                 assertThat(texts).anyMatch(text -> isLabelled(text, professional)));
+    }
+
+    @Test
+    void offersTheSignedInConsentOptionInSettingsNotInChecks() throws Exception {
+        assertThat(visibleComponentsInSection(tab, McpScannerTab.SETTINGS_SECTION))
+                .anyMatch(SignedInConsentOption.class::isInstance);
+        assertThat(visibleComponentsInSection(tab, McpScannerTab.CHECKS_SECTION))
+                .noneMatch(SignedInConsentOption.class::isInstance);
     }
 
     @Test
@@ -231,7 +244,7 @@ class McpScannerTabProfessionalTest {
                 issue -> { }, new WriteReplays(confirmations, new MatrixAccessLedger(matrix, confirmations)),
                 runs, McpEventLog.noop());
         return new AccessServices(matrix, runner, requests, confirmations, () -> { },
-                fixture.identities::otherUserCount)
+                () -> OtherUsers.in(fixture.identities))
                 .withMining(new MiningServices(idleMining(), new RegistryOwnedValues(fixture.identities),
                         fixture.identities::identities, mock(MiningDialogs.class)));
     }
@@ -241,5 +254,11 @@ class McpScannerTabProfessionalTest {
         AccessMining mining = mock(AccessMining.class);
         when(mining.preferences()).thenReturn(preferences);
         return mining;
+    }
+
+    @Test
+    void everyTooltipIsShortEnoughToReadAtAGlance() throws Exception {
+        assertThat(tooltips(everyComponentInEverySection(tab))).isNotEmpty()
+                .allSatisfy(tooltip -> assertThat(TooltipBudget.isGlanceable(tooltip)).as(tooltip).isTrue());
     }
 }

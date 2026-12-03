@@ -1,24 +1,34 @@
 package com.mcpscanner.ui.access;
 
+import com.mcpscanner.access.mining.MiningCall;
+import com.mcpscanner.access.mining.ToolGate;
 import com.mcpscanner.mcp.McpToolDefinition;
-import com.mcpscanner.mcp.ToolSafety;
 
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
-record ToolsToCall(List<String> names, List<String> mayWrite) {
+record ToolsToCall(List<String> names, Map<String, String> firstWriteArguments) {
 
     ToolsToCall {
         names = List.copyOf(names);
-        mayWrite = List.copyOf(mayWrite);
+        firstWriteArguments = Collections.unmodifiableMap(new LinkedHashMap<>(firstWriteArguments));
     }
 
     static ToolsToCall of(List<McpToolDefinition> tools) {
-        return new ToolsToCall(tools.stream().map(McpToolDefinition::name).toList(),
-                tools.stream().filter(ToolSafety::mayWrite).map(McpToolDefinition::name).toList());
+        Map<String, String> firstWrites = new LinkedHashMap<>();
+        tools.stream().filter(ToolGate::writes).map(MiningCall.ToolCall::first)
+                .forEach(call -> firstWrites.put(call.tool().name(), call.shownArguments()));
+        return new ToolsToCall(tools.stream().map(McpToolDefinition::name).toList(), firstWrites);
+    }
+
+    List<String> mayWrite() {
+        return List.copyOf(firstWriteArguments.keySet());
     }
 
     boolean writes() {
-        return !mayWrite.isEmpty();
+        return !firstWriteArguments.isEmpty();
     }
 
     boolean isEmpty() {

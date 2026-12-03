@@ -139,6 +139,45 @@ public final class FakeServers {
         });
     }
 
+    public static Function<HttpRequest, FakeReply> guestProfiles(boolean ownerChecked) {
+        return request -> {
+            if (!tool(request).equals("get_profile")) return FakeReply.toolError("unknown tool");
+            String caller = principal(request);
+            boolean fullRecord = "A".equals(caller) || caller != null && !ownerChecked;
+            return FakeReply.result(fullRecord ? "a1 Alice, alice@example.com, OWNER-SECRET" : "a1 Alice (sign in)");
+        };
+    }
+
+    public static Function<HttpRequest, FakeReply> timestampedRecords(boolean ownerChecked) {
+        int[] clock = {0};
+        return request -> {
+            String caller = principal(request);
+            if (caller == null || ownerChecked && !"A".equals(caller)) return FakeReply.toolError("forbidden");
+            return FakeReply.data("{\"id\":\"a1\",\"owner\":\"A\",\"plan\":\"enterprise\","
+                    + "\"request_id\":\"req-" + clock[0]++ + "\"}");
+        };
+    }
+
+    public static Function<HttpRequest, FakeReply> oversizedTimestampedRecords() {
+        int[] clock = {0};
+        String rows = java.util.stream.IntStream.range(0, 30_000).mapToObj(String::valueOf)
+                .collect(java.util.stream.Collectors.joining(","));
+        return request -> principal(request) == null ? FakeReply.toolError("forbidden")
+                : FakeReply.data("{\"id\":\"a1\",\"rows\":[" + rows + "],\"request_id\":\"req-" + clock[0]++ + "\"}");
+    }
+
+    public static Function<HttpRequest, FakeReply> viewerStampedRecords() {
+        return request -> {
+            String caller = principal(request);
+            if (caller == null) return FakeReply.toolError("forbidden");
+            StringBuilder record = new StringBuilder("{");
+            for (int field = 0; field < 12; field++) {
+                record.append("\"f").append(field).append("\":\"A-value-").append(field).append("\",");
+            }
+            return FakeReply.data(record.append("\"viewer\":\"").append(caller).append("\"}").toString());
+        };
+    }
+
     public static Function<HttpRequest, FakeReply> unauthenticatedSessionEcho() {
         int[] next = {0};
         return handshaking(request -> "sess-" + next[0]++,

@@ -5,7 +5,9 @@ import com.mcpscanner.ui.widgets.Contrast;
 import com.mcpscanner.ui.widgets.Edt;
 import com.mcpscanner.ui.widgets.FadedWhenDisabled;
 import com.mcpscanner.ui.widgets.LabelledRenderer;
+import com.mcpscanner.ui.widgets.SwingHtmlGuard;
 import com.mcpscanner.ui.widgets.ThemeColors;
+import com.mcpscanner.ui.widgets.Tooltips;
 import com.mcpscanner.ui.widgets.WrappingText;
 import com.mcpscanner.auth.OAuthAuthCodeStrategy;
 import com.mcpscanner.auth.oauth.OAuthAuthorizationFlow;
@@ -58,7 +60,7 @@ public class OAuthConfigPanel extends JPanel implements OAuthConnectSupport {
 
     private final WrappingText discoveryStatusLabel = new WrappingText("");
     private final WrappingText registrationRequirementLabel = new WrappingText("").muted();
-    private final JButton discoverButton = new JButton("Discover");
+    private final JButton discoverButton = SwingHtmlGuard.button("Discover");
 
 
     private final OAuthAuthorizationFlow authorizationFlow;
@@ -105,10 +107,10 @@ public class OAuthConfigPanel extends JPanel implements OAuthConnectSupport {
 
     private void describeInputs() {
         registrationModeSelector.setRenderer(LabelledRenderer.of(RegistrationMode.class, RegistrationModeText::label));
-        discoverButton.setToolTipText("Auto-discover OAuth issuer and scopes from the endpoint (RFC 9728)");
-        clientMetadataUrlField.setToolTipText("Public HTTPS URL of the client metadata document; "
+        Tooltips.set(discoverButton, "Auto-discover OAuth issuer and scopes from the endpoint (RFC 9728)");
+        Tooltips.set(clientMetadataUrlField, "Public HTTPS URL of the client metadata document; "
                 + "it must list http://127.0.0.1:<redirect port>/callback");
-        oauthRedirectPortSpinner.setToolTipText("Local OAuth callback port; 0 picks a free port");
+        Tooltips.set(oauthRedirectPortSpinner, "Local OAuth callback port; 0 picks a free port");
         registrationWarningLabel.setForeground(ThemeColors.error());
         registrationWarningLabel.setVisible(false);
     }

@@ -65,6 +65,27 @@ class OAuthDiscoveryIT {
         }
     }
 
+    @Test
+    void fullMode_discoversTheProtectedResourceTheLegacySseEndpointShares() throws Exception {
+        int port = findFreePort();
+        Process server = startTestServer(port);
+        try {
+            waitForReadiness(asWellKnownUrl(port));
+
+            RecordingRealHttp realHttp = new RecordingRealHttp(McpCheckItSupport.realHttpClient());
+            DiscoveredMetadata result = OAuthMetadataDiscoverer
+                    .defaultInstance(realHttp, null, ALLOW_LOOPBACK, () -> true)
+                    .discover(URI.create("http://" + HOST + ":" + port + "/sse"));
+
+            assertThat(result.source()).isEqualTo(DiscoverySource.WWW_AUTHENTICATE_HEADER);
+            assertThat(result.protectedResource().url().getPath())
+                    .isEqualTo("/.well-known/oauth-protected-resource/mcp");
+            assertThat(result.issuer().getPort()).isEqualTo(port);
+        } finally {
+            shutdown(server);
+        }
+    }
+
     private static int findFreePort() throws IOException {
         return ClosedPort.onLoopback();
     }

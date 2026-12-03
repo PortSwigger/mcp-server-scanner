@@ -19,7 +19,9 @@ import com.mcpscanner.engine.ScanSnapshot;
 import com.mcpscanner.engine.ScanStatus;
 import com.mcpscanner.identity.discovery.PreComparisonDiscovery;
 import com.mcpscanner.logging.McpEventLog;
+import com.mcpscanner.mcp.LaunchedSelections;
 import com.mcpscanner.mcp.McpRequestNames;
+import com.mcpscanner.mcp.ScannedToolCall;
 import burp.api.montoya.scanner.audit.insertionpoint.AuditInsertionPoint;
 import com.mcpscanner.mcp.BurpNativeJsonRpcFields;
 import com.mcpscanner.mcp.McpToolDefinition;
@@ -553,6 +555,24 @@ class McpScanLauncherTest {
     }
 
     @Test
+    void checksSeeTheToolCallsOfTheScanTheirSeedBelongsToUntilItEnds() {
+        LaunchedSelections selections = new LaunchedSelections();
+        McpScanLauncher launcher = launcherRememberingIn(selections);
+        McpMessage read = McpMessage.call(RequestFamily.TOOLS_CALL, "tools/call",
+                MAPPER.createObjectNode().put("name", "read_note"));
+        McpMessage write = McpMessage.call(RequestFamily.TOOLS_CALL, "tools/call",
+                MAPPER.createObjectNode().put("name", "update_email"));
+        launcher.launchScan(ScanMode.MCP_AND_BURP, ENDPOINT, new GeneratedScan(List.of(read, write), List.of()),
+                NO_HEADERS);
+        String seed = auditedRequests(2).get(0).bodyToString();
+
+        assertThat(selections.toolCallsScannedWith(seed)).extracting(ScannedToolCall::name)
+                .containsExactly("read_note", "update_email");
+        launcher.cancelRunningScans();
+        assertThat(selections.toolCallsScannedWith(seed)).isEmpty();
+    }
+
+    @Test
     void aCancelledBurpAuditsProbeCallsAreForgotten() {
         AddedArgumentRegistry addedArguments = new AddedArgumentRegistry();
         McpScanLauncher launcher = launcherRecordingIn(addedArguments);
@@ -773,6 +793,18 @@ class McpScanLauncherTest {
                 ScanDestinations.of(scanner, burpSuite, eventLog,
                         new EngineScans(engine, new ScanLabels(FixedConnectionFacts.NONE, new McpRequestNames())), () -> { }),
                 runningScans, PreComparisonDiscovery.NONE);
+    }
+
+    private McpScanLauncher launcherRememberingIn(LaunchedSelections selections) {
+        return new McpScanLauncher(logging,
+                new ScanRequestRenderer((endpoint, message, sessionHeaders) -> RawHttpRequestStub.fromRaw(
+                        new McpHttpRequestFactory(new AtomicLong()::incrementAndGet, PlainFraming.framer())
+                                .raw(endpoint, message, sessionHeaders)), new ClientRegistrationRequestFactory()),
+                () -> ScanConnection.unbound(baseline -> Map.of()), templateExpansions, new AddedArgumentRegistry(),
+                MetaEnvelopeCarriers.onEveryRequest(),
+                ScanDestinations.of(scanner, burpSuite, eventLog,
+                        new EngineScans(engine, new ScanLabels(FixedConnectionFacts.NONE, new McpRequestNames())), () -> { }),
+                new RunningScans(eventLog, burpSuite), PreComparisonDiscovery.NONE, selections);
     }
 
     private McpScanLauncher launcherWithRequestIds(LongSupplier requestIds) {

@@ -17,7 +17,7 @@ public final class RecordingChecks {
     }
 
     public static CheckDescriptor descriptorFor(String id, CheckKind kind) {
-        return new CheckDescriptor(id, "Check " + id, "Description of " + id, kind,
+        return new CheckDescriptor(id, "Check " + id, "Description of " + id, "Summary.", kind,
                 AuditIssueSeverity.MEDIUM, AuditIssueConfidence.FIRM, true, List.of("https://example.test/" + id));
     }
 

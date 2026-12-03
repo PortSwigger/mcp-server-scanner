@@ -4,6 +4,7 @@ import com.mcpscanner.scan.ScanActivity;
 import com.mcpscanner.scan.ScanMode;
 import com.mcpscanner.testutil.ManualReadScheduler;
 import com.mcpscanner.ui.widgets.DaemonReadScheduler;
+import com.mcpscanner.ui.widgets.Tooltips;
 import com.mcpscanner.ui.widgets.UiReads;
 import org.junit.jupiter.api.Test;
 
@@ -67,10 +68,10 @@ class ScanActivityPanelTest {
         panel.refresh();
 
         assertThat(panel.summaryText()).isEqualTo("1 extension scan · 4 probes run · 1 Burp audit · 120 requests · 3 issues");
-        assertThat(panel.summaryTooltip()).isEqualTo(
-                "Extension scans: results in " + MCP_ONLY_RESULTS + ". Burp audits: results in " + BURP_RESULTS);
-        assertThat(panel.stopButton().getToolTipText()).isEqualTo(
-                "Stop the running extension scans. Stop and delete the Burp audit tasks this extension started");
+        assertThat(panel.summaryTooltip()).isEqualTo(Tooltips.text(
+                "Extension scans: results in " + MCP_ONLY_RESULTS + ". Burp audits: results in " + BURP_RESULTS));
+        assertThat(panel.stopButton().getToolTipText()).isEqualTo(Tooltips.text(
+                "Stop the running extension scans. Stop and delete the Burp audit tasks this extension started"));
     }
 
     @Test

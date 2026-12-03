@@ -5,8 +5,10 @@ import com.mcpscanner.engine.ScanStatus;
 import com.mcpscanner.ui.detail.Chip;
 import com.mcpscanner.ui.detail.ChipVariant;
 import com.mcpscanner.ui.detail.DetailLabels;
+import com.mcpscanner.ui.widgets.SwingHtmlGuard;
 import com.mcpscanner.ui.widgets.ThemeColors;
 
+import com.mcpscanner.ui.widgets.Tooltips;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JLabel;
@@ -41,9 +43,9 @@ final class ScanCard extends JPanel {
     private final JPanel chipSlot = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
     private final JLabel summary = Named.as(SUMMARY, DetailLabels.literal(""));
     private final JLabel details = Named.as(DETAILS, DetailLabels.muted(""));
-    private final JButton pauseResume = Named.as(PAUSE, new JButton("Pause"));
-    private final JButton cancel = Named.as(CANCEL, new JButton("Cancel"));
-    private final JButton remove = Named.as(REMOVE, new JButton("Remove"));
+    private final JButton pauseResume = Named.as(PAUSE, SwingHtmlGuard.button("Pause"));
+    private final JButton cancel = Named.as(CANCEL, SwingHtmlGuard.button("Cancel"));
+    private final JButton remove = Named.as(REMOVE, SwingHtmlGuard.button("Remove"));
     private final ScanCardBody body;
     private final PauseIntent pauseIntent = new PauseIntent();
     private Chip chip = Chip.neutral("");
@@ -127,7 +129,7 @@ final class ScanCard extends JPanel {
 
     private void showExpansion() {
         arrow.setText(expanded ? OPEN : CLOSED);
-        arrow.setToolTipText(expanded ? "Collapse" : "Expand");
+        Tooltips.set(arrow, expanded ? "Collapse" : "Expand");
         summary.setVisible(!expanded);
         body.setVisible(expanded);
         revalidate();

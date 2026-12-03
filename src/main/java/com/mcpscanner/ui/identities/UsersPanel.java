@@ -77,7 +77,11 @@ public final class UsersPanel extends JPanel {
     }
 
     public ScanAsChip scanAsChip() {
-        return new ScanAsChip(services, commands);
+        return new ScanAsChip(services);
+    }
+
+    public CompareWithButton compareWithButton() {
+        return new CompareWithButton(services, commands);
     }
 
     public ConnectionIdentityLine connectionIdentityLine() {

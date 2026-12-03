@@ -68,15 +68,13 @@ class StatusClusterTest {
     }
 
     @Test
-    void tooltipEscapesServerControlledHtml() {
+    void tooltipShowsServerControlledHtmlLiterally() {
         StatusCluster cluster = new StatusCluster();
 
         cluster.update(ConnectionStatus.failed(ConnectPhase.OAUTH, "<html><b>x &amp; y</b>"));
 
         assertThat(cluster.tooltipText())
                 .doesNotStartWith("<html>")
-                .contains("&lt;html&gt;")
-                .contains("&lt;b&gt;")
-                .contains("&amp;amp;");
+                .endsWith("<html><b>x &amp; y</b>");
     }
 }

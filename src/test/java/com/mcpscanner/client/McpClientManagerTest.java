@@ -6,6 +6,8 @@ import com.mcpscanner.config.ClientIdentityProvider;
 import com.mcpscanner.logging.McpEventLog;
 import com.mcpscanner.testutil.MontoyaTestFactory;
 import com.mcpscanner.testutil.ScriptedProtocolTransport;
+import com.mcpscanner.testutil.FakeMcpServer;
+import com.mcpscanner.mcp.McpObjectMapper;
 import com.mcpscanner.core.protocol.McpResponses.Reply;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -23,6 +25,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.when;
 
 class McpClientManagerTest {
@@ -162,6 +165,90 @@ class McpClientManagerTest {
         assertThat(transport.requests()).isNotEmpty()
                 .allMatch(request -> request.uri().equals(URI.create("https://example.test/mcp")));
         routed.disconnect();
+    }
+
+    @Test
+    void legacyHttpConnectionObservesDiscoveryOnceWithNegotiatedHeaders() throws Exception {
+        ScriptedProtocolTransport transport = ScriptedProtocolTransport.fakeServer();
+        McpEventLog eventLog = new McpEventLog(logging);
+        McpClientManager routed = new McpClientManager(eventLog,
+                ClientIdentityProvider.defaults(), transport);
+
+        routed.connect(new McpServerConfig("https://example.test/mcp", TransportType.STREAMABLE_HTTP,
+                new NoAuthStrategy()));
+
+        List<ProtocolHttpRequest> discoveryRequests = transport.requests().stream()
+                .filter(request -> "server/discover".equals(FakeMcpServer.method(request)))
+                .toList();
+        assertThat(discoveryRequests).hasSize(1);
+        ProtocolHttpRequest discovery = discoveryRequests.get(0);
+        assertThat(discovery.headers()).containsEntry("MCP-Protocol-Version", FakeMcpServer.LEGACY_VERSION)
+                .containsEntry("MCP-Session-Id", FakeMcpServer.SESSION_ID);
+        assertThat(McpObjectMapper.INSTANCE.readTree(discovery.body()).path("params").isObject()).isTrue();
+        assertThat(McpObjectMapper.INSTANCE.readTree(discovery.body()).path("params").isEmpty()).isTrue();
+        assertThat(eventLog.snapshot()).extracting(McpEventLog.LogEntry::message)
+                .contains("server/discover accepted under the negotiated older version")
+                .anyMatch(message -> message.startsWith("Connect: 3 requests, "));
+        routed.disconnect();
+    }
+
+    @Test
+    void legacyHttpDiscoveryMethodNotFoundIsOnlyLogged() {
+        McpEventLog eventLog = new McpEventLog(logging);
+        McpClientManager routed = new McpClientManager(eventLog, session);
+        when(session.transportType()).thenReturn(TransportType.STREAMABLE_HTTP);
+        when(session.catalog("server/discover", null)).thenReturn(new Reply(2, null,
+                Map.of("code", -32601, "message", "method not found")));
+        when(session.catalog("tools/list", null)).thenReturn(new Reply(3, Map.of("tools", List.of()), Map.of()));
+        optionalCatalogsEmpty();
+
+        routed.connect(new McpServerConfig("https://example.test/mcp", TransportType.AUTO,
+                new NoAuthStrategy()));
+
+        assertThat(routed.isConnected()).isTrue();
+        verify(session, times(1)).catalog("server/discover", null);
+        assertThat(eventLog.snapshot()).extracting(McpEventLog.LogEntry::message)
+                .anyMatch(message -> message.contains("server/discover") && message.contains("not found"));
+    }
+
+    @Test
+    void failedLegacyHttpDiscoveryObservationDoesNotFailConnection() {
+        McpEventLog eventLog = new McpEventLog(logging);
+        McpClientManager routed = new McpClientManager(eventLog, session);
+        when(session.transportType()).thenReturn(TransportType.STREAMABLE_HTTP);
+        when(session.catalog("server/discover", null)).thenThrow(new IllegalStateException("probe failed"));
+        when(session.catalog("tools/list", null)).thenReturn(new Reply(3, Map.of("tools", List.of()), Map.of()));
+        optionalCatalogsEmpty();
+
+        routed.connect(new McpServerConfig("https://example.test/mcp", TransportType.AUTO,
+                new NoAuthStrategy()));
+
+        assertThat(routed.isConnected()).isTrue();
+        assertThat(eventLog.snapshot()).extracting(McpEventLog.LogEntry::message)
+                .anyMatch(message -> message.contains("server/discover") && message.contains("failed"));
+    }
+
+    @Test
+    void modernHttpDoesNotRepeatDiscoveryAfterConnection() {
+        when(session.transportType()).thenReturn(TransportType.MODERN_HTTP);
+        when(session.catalog("tools/list", null)).thenReturn(new Reply(2, Map.of("tools", List.of()), Map.of()));
+        optionalCatalogsEmpty();
+
+        manager.connect(config);
+
+        verify(session, never()).catalog("server/discover", null);
+    }
+
+    @Test
+    void sseDoesNotObserveHttpDiscovery() {
+        when(session.transportType()).thenReturn(TransportType.SSE);
+        when(session.catalog("tools/list", null)).thenReturn(new Reply(2, Map.of("tools", List.of()), Map.of()));
+        optionalCatalogsEmpty();
+
+        manager.connect(new McpServerConfig("https://example.test/sse", TransportType.SSE,
+                new NoAuthStrategy()));
+
+        verify(session, never()).catalog("server/discover", null);
     }
 
     private void optionalCatalogsEmpty() {

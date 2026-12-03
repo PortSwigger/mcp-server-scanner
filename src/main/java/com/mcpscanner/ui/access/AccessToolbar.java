@@ -1,61 +1,69 @@
 package com.mcpscanner.ui.access;
 
-import com.mcpscanner.access.AccessFilter;
+import com.mcpscanner.access.AccessSnapshot;
+import com.mcpscanner.ui.widgets.SwingHtmlGuard;
 import com.mcpscanner.ui.widgets.ThemeColors;
+import com.mcpscanner.ui.widgets.Tooltips;
 import com.mcpscanner.ui.widgets.WrapLayout;
 
-import javax.swing.Box;
 import javax.swing.JButton;
-import javax.swing.JComboBox;
+import javax.swing.JComponent;
 import javax.swing.JLabel;
-import javax.swing.JPanel;
 import java.awt.FlowLayout;
+import javax.swing.JPanel;
+import java.util.Optional;
 
 final class AccessToolbar extends JPanel {
 
-    static final String LEGEND = "● listed in that identity's own list   ○ hidden   ✓ call succeeded   "
-            + "✗ refused   ⚠ breaks the expectation   " + AccessInfoNote.NOT_YET_CHECKED + ": not replayed yet";
+    static final String EXPLANATION = "Calls each item as the baseline user, then replays it as every other user, "
+            + "with no credential and with a fake token.";
+    static final String RELIST = "Re-list as all users";
+    static final String RELIST_TOOLTIP = "List tools and resources again as every compared user";
+    static final String RELIST_WHILE_RUNNING = "Wait for Check access to finish before listing again";
 
-    private final JComboBox<AccessFilter> filter = new JComboBox<>(AccessFilter.values());
-    private final JButton refresh = new JButton("Refresh as all users");
+    private final JButton refresh = SwingHtmlGuard.button(RELIST);
     private final JButton checkAccess;
-    private final JLabel scope;
+    private final BaselineSelector baseline;
     private final NoComparisonHint noComparisonHint;
+    private Optional<JComponent> comparison = Optional.empty();
 
-    AccessToolbar(CheckAccessControl checkAccess, Runnable refreshListings, Runnable filterChanged) {
+    AccessToolbar(CheckAccessControl checkAccess, Runnable refreshListings, BaselineSelector baseline) {
         super(new WrapLayout(FlowLayout.LEADING, 8, 4));
         this.checkAccess = checkAccess.button();
-        this.scope = checkAccess.scope();
+        this.baseline = baseline;
         this.noComparisonHint = checkAccess.noComparisonHint();
-        filter.addActionListener(event -> filterChanged.run());
-        refresh.setToolTipText("Run tools/list and resources/list again as every compared identity");
+        Tooltips.set(refresh, RELIST_TOOLTIP);
         refresh.addActionListener(event -> refreshListings.run());
-        JLabel legend = new JLabel(LEGEND);
-        legend.setForeground(ThemeColors.muted());
-        add(new JLabel("Show:"));
-        add(filter);
+        JLabel explanation = SwingHtmlGuard.label(EXPLANATION);
+        explanation.setForeground(ThemeColors.muted());
         add(this.checkAccess);
-        add(scope);
-        add(noComparisonHint);
+        add(SwingHtmlGuard.label("Baseline"));
+        add(baseline);
         add(refresh);
-        add(Box.createHorizontalStrut(8));
-        add(legend);
+        add(explanation);
+        add(noComparisonHint);
     }
 
-    AccessFilter filter() {
-        return (AccessFilter) filter.getSelectedItem();
+    void show(AccessSnapshot snapshot, boolean running) {
+        refresh.setEnabled(snapshot.connected() && !running);
+        Tooltips.set(refresh, running ? RELIST_WHILE_RUNNING : RELIST_TOOLTIP);
+        baseline.show(snapshot, running);
+        comparison.ifPresent(control -> control.setEnabled(!running));
     }
 
-    JComboBox<AccessFilter> filterCombo() {
-        return filter;
+    void showComparison(JComponent control) {
+        comparison.ifPresent(this::remove);
+        comparison = Optional.of(control);
+        add(control, getComponentZOrder(baseline) + 1);
+        revalidate();
     }
 
     JButton checkButton() {
         return checkAccess;
     }
 
-    JLabel scopeLabel() {
-        return scope;
+    BaselineSelector baselineSelector() {
+        return baseline;
     }
 
     NoComparisonHint noComparisonHint() {
@@ -64,9 +72,5 @@ final class AccessToolbar extends JPanel {
 
     JButton refreshButton() {
         return refresh;
-    }
-
-    void enableRefresh(boolean connected) {
-        refresh.setEnabled(connected);
     }
 }

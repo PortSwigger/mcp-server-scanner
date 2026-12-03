@@ -15,7 +15,7 @@ public final class SectionHeading extends JPanel {
     public SectionHeading(String text) {
         super(new GridBagLayout());
         setOpaque(false);
-        title = new JLabel(text);
+        title = SwingHtmlGuard.label(text);
         title.setFont(title.getFont().deriveFont(Font.BOLD));
         GridBagConstraints label = new GridBagConstraints();
         label.insets = new Insets(0, 0, 0, 8);

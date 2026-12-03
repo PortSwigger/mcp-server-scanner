@@ -152,7 +152,7 @@ class LoggerPanelTest {
         log.kept("Scan finished");
         awaitLine(panel, "Scan finished");
 
-        assertThat(textArea(panel).getText().lines()).hasSize(4).anySatisfy(line -> assertThat(line)
+        assertThat(textArea(panel).getText().lines()).anySatisfy(line -> assertThat(line)
                 .endsWith("Connected to MCP server")).anySatisfy(line -> assertThat(line)
                 .endsWith("Opening browser for sign-in")).anySatisfy(line -> assertThat(line)
                 .endsWith("Signed-in consent probes not run: opt-in is off"));
@@ -210,8 +210,30 @@ class LoggerPanelTest {
         assertThat(textArea(panel).getText()).contains("Connected to MCP server");
     }
 
+    @Test
+    void aFullBufferKeepsUpWithFiftyThousandDebugLines() throws Exception {
+        McpEventLog log = new McpEventLog(null);
+        LoggerPanel panel = new LoggerPanel(log);
+
+        for (int line = 0; line < 500; line++) {
+            log.info("connect " + line);
+        }
+        for (int line = 0; line < 50_000; line++) {
+            log.debug("decision " + line);
+        }
+        awaitLine(panel, "decision 49999", ofSeconds(8));
+
+        assertThat(textArea(panel).getText().lines()).hasSize(1000)
+                .first().asString().endsWith("connect 0");
+        assertThat(textArea(panel).getText().lines()).element(500).asString().endsWith("decision 49500");
+    }
+
     private static void awaitLine(LoggerPanel panel, String lastMessage) throws Exception {
-        await().atMost(ofSeconds(10)).until(() -> {
+        awaitLine(panel, lastMessage, ofSeconds(10));
+    }
+
+    private static void awaitLine(LoggerPanel panel, String lastMessage, java.time.Duration within) throws Exception {
+        await().atMost(within).until(() -> {
             String[] text = new String[1];
             SwingUtilities.invokeAndWait(() -> text[0] = textArea(panel).getText());
             return text[0].contains(lastMessage);

@@ -58,7 +58,7 @@ class GeneratedRequestPlannerTest {
                 "tools/list", "resources/list", "resources/templates/list", "prompts/list", "initialize",
                 "notifications/initialized", "notifications/cancelled", "notifications/progress",
                 "notifications/roots/list_changed", "completion/complete", "completion/complete", "logging/setLevel",
-                "ping", "resources/subscribe", "resources/unsubscribe", "server/discover", "tools/call",
+                "ping", "resources/subscribe", "resources/unsubscribe", "tools/call",
                 "resources/read", "resources/read", "prompts/get", "tools/call");
         assertThat(body(requests.get(requests.size() - 1)).path("params").path("arguments").path("path").asText())
                 .isEqualTo("x.md");

@@ -7,16 +7,23 @@ import java.util.Optional;
 
 public final class ScanQueueBypass {
 
-    public static final ScanQueueBypass NONE = new ScanQueueBypass(Optional.empty());
+    public static final ScanQueueBypass NONE = new ScanQueueBypass(Optional.empty(), ReceivedExchanges.NONE);
 
     private final Optional<Http> unqueued;
+    private final ReceivedExchanges receivedExchanges;
 
-    private ScanQueueBypass(Optional<Http> unqueued) {
+    private ScanQueueBypass(Optional<Http> unqueued, ReceivedExchanges receivedExchanges) {
         this.unqueued = unqueued;
+        this.receivedExchanges = receivedExchanges;
     }
 
     public static ScanQueueBypass through(Http unqueued) {
-        return new ScanQueueBypass(Optional.of(Objects.requireNonNull(unqueued)));
+        return through(unqueued, ReceivedExchanges.NONE);
+    }
+
+    public static ScanQueueBypass through(Http unqueued, ReceivedExchanges receivedExchanges) {
+        return new ScanQueueBypass(Optional.of(Objects.requireNonNull(unqueued)),
+                Objects.requireNonNull(receivedExchanges));
     }
 
     public static Http alreadyOffScanQueue(Http http) {
@@ -27,6 +34,10 @@ public final class ScanQueueBypass {
         if (scan instanceof OffScanQueueHttp) {
             return scan;
         }
-        return unqueued.<Http>map(outside -> new ScanQueueBypassingHttp(scan, outside)).orElse(scan);
+        return unqueued.<Http>map(outside -> new ScanQueueBypassingHttp(handingOver(scan), outside)).orElse(scan);
+    }
+
+    private Http handingOver(Http scan) {
+        return new HandingOverHttp(scan, receivedExchanges);
     }
 }

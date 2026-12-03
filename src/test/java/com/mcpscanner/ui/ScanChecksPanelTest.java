@@ -1,11 +1,14 @@
 package com.mcpscanner.ui;
 
+import com.mcpscanner.ui.widgets.SelectAllHeader;
 import burp.api.montoya.scanner.audit.issues.AuditIssueSeverity;
 import com.mcpscanner.checks.registry.ScanCheckRegistry;
 import com.mcpscanner.checks.api.CheckCatalog;
 import com.mcpscanner.checks.api.CheckServices;
 import com.mcpscanner.logging.McpEventLog;
 import com.mcpscanner.checks.registry.ScanCheckSettings;
+import com.mcpscanner.checks.registry.ManagedCheck;
+import com.mcpscanner.ui.widgets.Tooltips;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -35,7 +38,7 @@ class ScanChecksPanelTest {
 
     @Test
     void theDescriptionSitsBelowTheChecksSoTheyFitANarrowSidePanel() {
-        ScanChecksPanel panel = new ScanChecksPanel(registry, settings);
+        ScanChecksPanel panel = new ScanChecksPanel(registry, settings, Runnable::run, failure -> { });
 
         javax.swing.JSplitPane split = (javax.swing.JSplitPane) com.mcpscanner.testutil.SwingTree.descendants(panel)
                 .stream().filter(javax.swing.JSplitPane.class::isInstance).findFirst().orElseThrow();
@@ -47,7 +50,7 @@ class ScanChecksPanelTest {
 
     @Test
     void thereAreNoAllOrNoneButtons() {
-        ScanChecksPanel panel = new ScanChecksPanel(registry, settings);
+        ScanChecksPanel panel = new ScanChecksPanel(registry, settings, Runnable::run, failure -> { });
 
         assertThat(com.mcpscanner.testutil.SwingTree.descendants(panel))
                 .noneMatch(c -> c instanceof javax.swing.JButton b
@@ -61,7 +64,7 @@ class ScanChecksPanelTest {
                 .thenAnswer(call -> enabled.getOrDefault(call.<String>getArgument(0), true));
         org.mockito.Mockito.doAnswer(call -> enabled.put(call.getArgument(0), call.getArgument(1)))
                 .when(settings).setEnabled(anyString(), anyBoolean());
-        ScanChecksPanel panel = new ScanChecksPanel(registry, settings);
+        ScanChecksPanel panel = new ScanChecksPanel(registry, settings, Runnable::run, failure -> { });
         assertThat(panel.selectAllHeader().state()).isEqualTo(SelectAllHeader.State.ALL);
 
         panel.selectAllHeader().toggle();
@@ -81,7 +84,7 @@ class ScanChecksPanelTest {
 
     @Test
     void defaultSortPlacesHighestSeverityFirst() {
-        ScanChecksPanel panel = new ScanChecksPanel(registry, settings);
+        ScanChecksPanel panel = new ScanChecksPanel(registry, settings, Runnable::run, failure -> { });
         JTable table = table(panel);
 
         AuditIssueSeverity first = severityAtView(table, 0);
@@ -91,7 +94,7 @@ class ScanChecksPanelTest {
 
     @Test
     void severityColumnSortKeyIsDescendingByDefault() {
-        ScanChecksPanel panel = new ScanChecksPanel(registry, settings);
+        ScanChecksPanel panel = new ScanChecksPanel(registry, settings, Runnable::run, failure -> { });
         JTable table = table(panel);
 
         List<? extends RowSorter.SortKey> keys = table.getRowSorter().getSortKeys();
@@ -103,7 +106,7 @@ class ScanChecksPanelTest {
 
     @Test
     void clickingSeverityHeaderReversesSort() {
-        ScanChecksPanel panel = new ScanChecksPanel(registry, settings);
+        ScanChecksPanel panel = new ScanChecksPanel(registry, settings, Runnable::run, failure -> { });
         JTable table = table(panel);
 
         table.getRowSorter().toggleSortOrder(ScanChecksTableModel.COLUMN_SEVERITY);
@@ -117,7 +120,7 @@ class ScanChecksPanelTest {
 
     @Test
     void severityColumnIsNonAscendingTopToBottom() {
-        ScanChecksPanel panel = new ScanChecksPanel(registry, settings);
+        ScanChecksPanel panel = new ScanChecksPanel(registry, settings, Runnable::run, failure -> { });
         JTable table = table(panel);
 
         for (int row = 1; row < table.getRowCount(); row++) {
@@ -125,6 +128,11 @@ class ScanChecksPanelTest {
             int current = rank(severityAtView(table, row));
             assertThat(current).isLessThanOrEqualTo(previous);
         }
+    }
+
+    private static String tooltipAt(JTable table, int row) {
+        java.awt.Rectangle cell = table.getCellRect(row, ScanChecksTableModel.COLUMN_NAME, false);
+        return table.getToolTipText(new java.awt.event.MouseEvent(table, 0, 0, 0, cell.x + 1, cell.y + 1, 0, false));
     }
 
     private static AuditIssueSeverity severityAtView(JTable table, int viewRow) {
@@ -147,8 +155,32 @@ class ScanChecksPanelTest {
     }
 
     @Test
+    void hoveringACheckShowsItsShortSummaryNotTheFullDescription() {
+        JTable table = table(new ScanChecksPanel(registry, settings, Runnable::run, failure -> { }));
+
+        for (int row = 0; row < table.getRowCount(); row++) {
+            Object name = table.getValueAt(row, ScanChecksTableModel.COLUMN_NAME);
+            ManagedCheck check = registry.all().stream()
+                    .filter(candidate -> candidate.descriptor().displayName().equals(name))
+                    .findFirst().orElseThrow();
+
+            assertThat(tooltipAt(table, row)).isEqualTo(Tooltips.text(check.descriptor().summary()));
+        }
+    }
+
+    @Test
+    void everyCheckTooltipWrapsToReadableLines() {
+        JTable table = table(new ScanChecksPanel(registry, settings, Runnable::run, failure -> { }));
+
+        for (int row = 0; row < table.getRowCount(); row++) {
+            assertThat(tooltipAt(table, row).lines())
+                    .allSatisfy(line -> assertThat(line.length()).isLessThanOrEqualTo(70));
+        }
+    }
+
+    @Test
     void disposeDetachesTheSettingsListenerItRegistered() {
-        ScanChecksPanel panel = new ScanChecksPanel(registry, settings);
+        ScanChecksPanel panel = new ScanChecksPanel(registry, settings, Runnable::run, failure -> { });
         @SuppressWarnings("unchecked")
         org.mockito.ArgumentCaptor<java.util.function.BiConsumer<String, Boolean>> added =
                 org.mockito.ArgumentCaptor.forClass(java.util.function.BiConsumer.class);

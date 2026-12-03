@@ -3,6 +3,8 @@ package com.mcpscanner.ui;
 import com.mcpscanner.auth.oauth.ScopeSelection;
 import com.mcpscanner.config.ExtensionConfigStore.PersistedScope;
 
+import com.mcpscanner.ui.widgets.SwingHtmlGuard;
+import com.mcpscanner.ui.widgets.Tooltips;
 import javax.swing.BorderFactory;
 import com.mcpscanner.ui.widgets.Contrast;
 import com.mcpscanner.ui.widgets.FadedWhenDisabled;
@@ -30,7 +32,7 @@ public final class ScopeTablePanel extends JPanel {
     private final JTable table;
     private final JTextField addField;
     private final JButton addButton;
-    private final JButton removeButton = new JButton("−");
+    private final JButton removeButton = SwingHtmlGuard.button("−");
     private static final double LOCKED_FADE = 0.55;
 
     private boolean locked;
@@ -52,10 +54,11 @@ public final class ScopeTablePanel extends JPanel {
                 return cell;
             }
         };
+        SwingHtmlGuard.guardTextColumns(table);
         this.addField = FadedWhenDisabled.install(new JTextField(20));
-        this.addButton = FadedWhenDisabled.install(new JButton("+"));
+        this.addButton = FadedWhenDisabled.install(SwingHtmlGuard.button("+"));
         FadedWhenDisabled.install(removeButton);
-        this.addButton.setToolTipText("Add scope");
+        Tooltips.set(this.addButton, "Add scope");
         this.addButton.getAccessibleContext().setAccessibleName("Add scope");
         this.addField.getAccessibleContext().setAccessibleName("New scope");
 
@@ -157,7 +160,7 @@ public final class ScopeTablePanel extends JPanel {
         addField.addActionListener(e -> onAdd());
         addField.addKeyListener(new BackspaceWatcher());
         addButton.addActionListener(e -> onAdd());
-        removeButton.setToolTipText("Remove the selected custom scope");
+        Tooltips.set(removeButton, "Remove the selected custom scope");
         removeButton.getAccessibleContext().setAccessibleName("Remove scope");
         removeButton.addActionListener(e -> removeSelected());
         refreshRemoveButton();

@@ -47,7 +47,7 @@ final class ForeignReferenceProbe {
         probe.kit().triplet().separate(PROBE, arms)
                 .filter(separation -> separation.candidate().sameResult(direct))
                 .ifPresent(separation -> probe.report(FindingKind.RESULT_AVAILABLE, FAMILY,
-                        witness == Witness.MARKER, observation(foreign, witness), separation.evidence(probe.owner())));
+                        PrincipalProbe.markerIf(witness == Witness.MARKER), observation(foreign, witness), separation.evidence(probe.owner())));
     }
 
     private String observation(ForeignObject foreign, Witness witness) {

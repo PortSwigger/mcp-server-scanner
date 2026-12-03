@@ -69,6 +69,29 @@ class StreamingFallbackTest {
     }
 
     @Test
+    void aSendOnceThatBurpRefusedAsStreamedIsNotResentAndHasNoAnswer() {
+        when(burp.sendRequest(any(HttpRequest.class), any(RequestOptions.class)))
+                .thenThrow(new IllegalStateException(STREAMED));
+
+        assertThat(fallback.sendOnce(burp, directProbe(), options).response()).isNull();
+        assertThat(unstreamed).isEmpty();
+        assertThat(rawSocket).isEmpty();
+        verify(burp, times(1)).sendRequest(any(HttpRequest.class), any(RequestOptions.class));
+    }
+
+    @Test
+    void aSendOnceOnARouteAlreadyKnownToStreamGoesOutsideBurpOnlyOnce() {
+        when(burp.sendRequest(any(HttpRequest.class), any(RequestOptions.class)))
+                .thenThrow(new IllegalStateException(STREAMED));
+        fallback.send(burp, directProbe(), options);
+        unstreamed.clear();
+
+        assertThat(fallback.sendOnce(burp, directProbe(), options)).isSameAs(unstreamedExchange);
+        assertThat(unstreamed).hasSize(1);
+        verify(burp, times(1)).sendRequest(any(HttpRequest.class), any(RequestOptions.class));
+    }
+
+    @Test
     void resendsAProbeTheScanCheckHttpRefusedAsStreamedWithoutAMessage() {
         when(burp.sendRequest(any(HttpRequest.class), any(RequestOptions.class)))
                 .thenThrow(new RuntimeException(new burp.StreamingRefusalStandIn()));

@@ -1,9 +1,11 @@
 package com.mcpscanner.ui;
 
 import com.mcpscanner.logging.McpEventLog;
+import com.mcpscanner.logging.McpEventLog.LogEntry;
 import com.mcpscanner.logging.RetainedLogEntries;
-import com.mcpscanner.logging.RetainedLogEntries.Eviction;
-
+import com.mcpscanner.ui.widgets.CoalescingEdtQueue;
+import com.mcpscanner.ui.widgets.SwingHtmlGuard;
+import com.mcpscanner.ui.widgets.Tooltips;
 import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
@@ -14,10 +16,13 @@ import javax.swing.JPanel;
 import javax.swing.JScrollBar;
 import javax.swing.JScrollPane;
 import javax.swing.ScrollPaneConstants;
-import javax.swing.SwingUtilities;
 import java.awt.BorderLayout;
 import java.awt.Toolkit;
 import java.awt.datatransfer.StringSelection;
+import java.util.IdentityHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.function.Consumer;
 
 public final class LoggerPanel extends JPanel {
@@ -29,9 +34,11 @@ public final class LoggerPanel extends JPanel {
     private final JScrollPane scrollPane;
     private final RetainedLogEntries entries = new RetainedLogEntries(MAX_ENTRIES);
     private final JComboBox<LogLevelFilter> levelFilter = new JComboBox<>(LogLevelFilter.values());
-    private final JButton clearButton = new JButton("Clear");
+    private final JButton clearButton = SwingHtmlGuard.button("Clear");
+    private final Map<LogEntry, HangingIndentLog.Line> shownLines = new IdentityHashMap<>();
+    private final CoalescingEdtQueue<LogEntry> arrivals = new CoalescingEdtQueue<>(this::appendOnEdt);
     private final McpEventLog eventLog;
-    private final Consumer<McpEventLog.LogEntry> logListener = this::onEntry;
+    private final Consumer<LogEntry> logListener = arrivals::offer;
 
     public LoggerPanel(McpEventLog eventLog) {
         super(new BorderLayout());
@@ -63,13 +70,13 @@ public final class LoggerPanel extends JPanel {
         JPanel row = new JPanel();
         row.setLayout(new BoxLayout(row, BoxLayout.LINE_AXIS));
 
-        JButton copyButton = new JButton("Copy all");
+        JButton copyButton = SwingHtmlGuard.button("Copy all");
         copyButton.addActionListener(e -> copyAll());
 
         clearButton.addActionListener(e -> clear());
-        levelFilter.setToolTipText("Show only entries of this level");
+        Tooltips.set(levelFilter, "Show only entries of this level");
         levelFilter.setMaximumSize(levelFilter.getPreferredSize());
-        JLabel showLabel = new JLabel("Show:");
+        JLabel showLabel = SwingHtmlGuard.label("Show:");
         showLabel.setLabelFor(levelFilter);
 
         row.add(showLabel);
@@ -83,40 +90,33 @@ public final class LoggerPanel extends JPanel {
         return row;
     }
 
-    private void onEntry(McpEventLog.LogEntry entry) {
-        SwingUtilities.invokeLater(() -> appendOnEdt(entry));
-    }
-
-    private void appendOnEdt(McpEventLog.LogEntry entry) {
-        LogLevelFilter filter = selectedFilter();
-        entries.add(entry).ifPresent(eviction -> forgetLine(eviction, filter));
-        if (!filter.accepts(entry.level())) {
-            return;
-        }
+    private void appendOnEdt(List<LogEntry> arrived) {
         boolean wasAtBottom = isScrolledToBottom();
-        textArea.appendLine(LogLine.of(entry));
+        arrived.forEach(this::append);
         if (wasAtBottom) {
             textArea.setCaretPosition(textArea.getDocument().getLength());
         }
     }
 
-    private void forgetLine(Eviction eviction, LogLevelFilter filter) {
-        if (filter.accepts(eviction.entry().level())) {
-            textArea.removeLines(shownLinesBefore(eviction.position(), filter), LogLine.lineCount(eviction.entry()));
+    private void append(LogEntry entry) {
+        entries.add(entry).ifPresent(this::forget);
+        if (selectedFilter().accepts(entry.level())) {
+            shownLines.put(entry, textArea.appendLine(LogLine.of(entry)));
         }
     }
 
-    private int shownLinesBefore(int position, LogLevelFilter filter) {
-        return entries.snapshot().subList(0, position).stream()
-                .filter(entry -> filter.accepts(entry.level())).mapToInt(LogLine::lineCount).sum();
+    private void forget(LogEntry evicted) {
+        Optional.ofNullable(shownLines.remove(evicted)).ifPresent(textArea::remove);
     }
 
     private void rerender() {
         LogLevelFilter filter = selectedFilter();
-        StringBuilder text = new StringBuilder();
-        entries.snapshot().stream().filter(entry -> filter.accepts(entry.level()))
-                .forEach(entry -> text.append(LogLine.of(entry)));
-        textArea.replaceAll(text.toString());
+        List<LogEntry> shown = entries.snapshot().stream().filter(entry -> filter.accepts(entry.level())).toList();
+        List<HangingIndentLog.Line> lines = textArea.replaceAll(shown.stream().map(LogLine::of).toList());
+        shownLines.clear();
+        for (int index = 0; index < shown.size(); index++) {
+            shownLines.put(shown.get(index), lines.get(index));
+        }
         textArea.setCaretPosition(textArea.getDocument().getLength());
     }
 

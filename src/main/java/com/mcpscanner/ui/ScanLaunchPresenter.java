@@ -3,6 +3,7 @@ package com.mcpscanner.ui;
 import com.mcpscanner.auth.AuthStrategy;
 import com.mcpscanner.mcp.McpToolDefinition;
 import com.mcpscanner.scan.CredentialedHeaders;
+import com.mcpscanner.scan.GeneratedArgumentNotes;
 import com.mcpscanner.scan.OutcomeReportingScan;
 import com.mcpscanner.scan.RunningScan;
 import com.mcpscanner.scan.ScanConnection;
@@ -119,6 +120,7 @@ final class ScanLaunchPresenter {
         }
         deps.authHolder().set(strategy);
         deps.eventLog().kept(startedMessage(summary, mode));
+        GeneratedArgumentNotes.of(scan.invokedTools()).forEach(deps.eventLog()::warn);
         inFlight = true;
         host.scanStarting();
         new ScanStartWorker(started, summary, mode, host.state()).execute();

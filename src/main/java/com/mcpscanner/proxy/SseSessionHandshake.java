@@ -13,6 +13,7 @@ import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeoutException;
+import java.util.function.BiConsumer;
 import java.util.function.LongSupplier;
 import java.util.function.Supplier;
 
@@ -36,9 +37,11 @@ final class SseSessionHandshake {
         this.timeout = timeout;
     }
 
-    ProxyResponse perform(MessagePoster poster, Map<String, String> headers) throws IOException, InterruptedException {
+    ProxyResponse perform(MessagePoster poster, Map<String, String> headers,
+                          BiConsumer<MessagePostResult, StreamedReply> answered)
+            throws IOException, InterruptedException {
         String protocolVersion = negotiatedProtocolVersion(headers);
-        ProxyResponse rejection = initialize(poster, headers, protocolVersion);
+        ProxyResponse rejection = initialize(poster, headers, protocolVersion, answered);
         if (rejection != null) {
             return rejection;
         }
@@ -46,15 +49,19 @@ final class SseSessionHandshake {
         return checked(notification, "notifications/initialized");
     }
 
-    private ProxyResponse initialize(MessagePoster poster, Map<String, String> headers, String protocolVersion)
+    private ProxyResponse initialize(MessagePoster poster, Map<String, String> headers, String protocolVersion,
+                                     BiConsumer<MessagePostResult, StreamedReply> answered)
             throws IOException, InterruptedException {
         long id = requestIds.getAsLong();
         String replyId = String.valueOf(id);
         CompletableFuture<StreamedReply> reply = replies.expect(replyId);
         try {
-            ProxyResponse rejection = checked(poster.post(initializeBody(id, protocolVersion), headers), "initialize");
+            MessagePostResult posted = poster.post(initializeBody(id, protocolVersion), headers);
+            ProxyResponse rejection = checked(posted, "initialize");
             if (rejection == null) {
-                requireMatchingReply(replies.await(reply, timeout).json(), id);
+                StreamedReply answer = replies.await(reply, timeout);
+                requireMatchingReply(answer.json(), id);
+                answered.accept(posted, answer);
             }
             return rejection;
         } catch (TimeoutException te) {

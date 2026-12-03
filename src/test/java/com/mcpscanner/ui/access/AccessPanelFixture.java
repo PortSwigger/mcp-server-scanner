@@ -43,7 +43,7 @@ final class AccessPanelFixture implements AutoCloseable {
     final AccessMatrix matrix;
     final OwnerRequests requests;
     private final AccessRuns runs = new AccessRuns(Executors.newSingleThreadExecutor());
-    private int otherUserCount = 1;
+    private OtherUsers otherUsers = new OtherUsers(1, List.of());
     private AccessPanel panel;
 
     AccessPanelFixture(AccessFixtures fixtures) {
@@ -52,15 +52,15 @@ final class AccessPanelFixture implements AutoCloseable {
         this.requests = new OwnerRequests(AccessPanelFixture::primaryRequest, new IdentityRequests(fixtures::roster));
     }
 
-    AccessPanelFixture otherUserCount(int count) {
-        otherUserCount = count;
+    AccessPanelFixture otherUsers(OtherUsers users) {
+        otherUsers = users;
         return this;
     }
 
     AccessPanel panel() throws Exception {
         if (panel == null) {
             panel = onEdt(() -> new AccessPanel(services(), tools -> approvals.add(tools), this::repeater,
-                    message -> { }));
+                    message -> { }, Runnable::run));
         }
         return panel;
     }
@@ -72,7 +72,7 @@ final class AccessPanelFixture implements AutoCloseable {
         return new AccessServices(matrix, runner, requests, confirmations, refreshes::incrementAndGet,
                 () -> {
                     panelRefreshes.incrementAndGet();
-                    return otherUserCount;
+                    return otherUsers;
                 });
     }
 

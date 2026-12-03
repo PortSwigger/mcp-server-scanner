@@ -26,6 +26,7 @@ public final class AutomationServer implements AutoCloseable {
     static final String SIGNED_IN_SESSION_PATH = "/signed-in-session";
     static final String AUTH_PROBE_PATH = "/auth-probe";
     static final String AUDIT_PATH_CANARY_PATH = "/audit-path-canary";
+    static final String SITE_MAP_ISSUES_PATH = "/site-map-issues";
 
     private static final ObjectMapper JSON = McpObjectMapper.INSTANCE;
     private static final String ORIGIN = "Origin";
@@ -46,7 +47,7 @@ public final class AutomationServer implements AutoCloseable {
 
     public AutomationServer(int port, HeadlessScanAll scanAll, LaunchedAudit audit, HeadlessCheckAccess checkAccess,
                             SendCanary sendCanary, SignedInSessionSeed signedInSession, AuthProbe authProbe,
-                            AuditPathCanary auditPathCanary) {
+                            AuditPathCanary auditPathCanary, SiteMapIssues siteMapIssues) {
         this.scanAll = scanAll;
         this.audit = audit;
         this.checkAccess = checkAccess;
@@ -68,6 +69,8 @@ public final class AutomationServer implements AutoCloseable {
                 posted -> jsonPost(posted, AuthProbeCommand.class, authProbe::run)));
         server.createContext(AUDIT_PATH_CANARY_PATH, exchange -> unlessFromABrowser(exchange,
                 posted -> jsonPost(posted, AuditPathCanaryCommand.class, auditPathCanary::run)));
+        server.createContext(SITE_MAP_ISSUES_PATH, exchange -> unlessFromABrowser(exchange,
+                requested -> jsonGet(requested, siteMapIssues::listed)));
         server.createContext(AUDIT_PATH, exchange -> unlessFromABrowser(exchange, this::audit));
         server.createContext(CHECK_ACCESS_PATH, exchange -> unlessFromABrowser(exchange, this::checkAccess));
     }
@@ -106,6 +109,14 @@ public final class AutomationServer implements AutoCloseable {
             return;
         }
         launch(exchange, commandType, command);
+    }
+
+    private static void jsonGet(HttpExchange exchange, Supplier<?> current) throws IOException {
+        if (!exchange.getRequestMethod().equals("GET")) {
+            respond(exchange, 405, Map.of("error", "GET only"));
+            return;
+        }
+        report(exchange, () -> Optional.of(current.get()), "never absent");
     }
 
     private void checkAccess(HttpExchange exchange) throws IOException {

@@ -39,9 +39,9 @@ public final class RemoveButtonColumn {
     }
 
     private JButton createButton() {
-        JButton button = new JButton(REMOVE_GLYPH);
+        JButton button = SwingHtmlGuard.button(REMOVE_GLYPH);
         button.setMargin(BUTTON_MARGIN);
-        button.setToolTipText(label);
+        Tooltips.set(button, label);
         button.getAccessibleContext().setAccessibleName(label);
         button.setBorderPainted(true);
         button.setContentAreaFilled(true);
@@ -59,7 +59,7 @@ public final class RemoveButtonColumn {
     private final class Renderer implements TableCellRenderer {
 
         private final JButton button = createButton();
-        private final JLabel empty = new JLabel("");
+        private final JLabel empty = SwingHtmlGuard.label("");
 
         @Override
         public Component getTableCellRendererComponent(JTable table, Object value, boolean isSelected,
@@ -71,7 +71,7 @@ public final class RemoveButtonColumn {
     private final class Editor extends AbstractCellEditor implements TableCellEditor {
 
         private final JButton button = createButton();
-        private final JLabel empty = new JLabel("");
+        private final JLabel empty = SwingHtmlGuard.label("");
         private JTable table;
         private int currentRow = -1;
 

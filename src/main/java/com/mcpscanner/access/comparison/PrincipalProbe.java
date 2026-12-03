@@ -11,6 +11,7 @@ import burp.api.montoya.scanner.audit.issues.AuditIssueConfidence;
 import com.mcpscanner.checks.api.Principal;
 
 import java.util.List;
+import java.util.Set;
 import java.util.function.Consumer;
 
 record PrincipalProbe(ProbeKit kit, Principal principal, OperationReply owner, AnonymousReply anonymous,
@@ -49,9 +50,12 @@ record PrincipalProbe(ProbeKit kit, Principal principal, OperationReply owner, A
         return false;
     }
 
-    void report(FindingKind kind, String family, boolean firm, String observation,
+    void report(FindingKind kind, String family, Set<Confirmation> confirmations, String observation,
                 List<HttpRequestResponse> evidence) {
-        findings.accept(new Finding(kind, family, firm ? AuditIssueConfidence.FIRM : AuditIssueConfidence.TENTATIVE,
-                observation, principal, evidence));
+        findings.accept(Finding.confirmedBy(confirmations, kind, family, observation, principal, evidence));
+    }
+
+    static Set<Confirmation> markerIf(boolean markerAppeared) {
+        return markerAppeared ? Set.of(Confirmation.PRIVATE_MARKER) : Set.of();
     }
 }

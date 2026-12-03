@@ -183,7 +183,7 @@ class ConsentStructureProbeTest {
         assertThat(probe(server)).isEmpty();
 
         assertThat(server.sentTo(AUTHORIZE)).hasSize(1);
-        assertThat(server.sentTo(ScriptedConsentServer.MANAGED_CLIENT)).isEmpty();
+        assertThat(server.sentTo(ScriptedConsentServer.MANAGED_CLIENT)).hasSize(1);
         verify(eventLog).info(PREFIX + "stopped " + MCP + " (rate limited: the server answered HTTP 429)");
     }
 

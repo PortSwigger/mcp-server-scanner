@@ -8,17 +8,20 @@ import java.util.Optional;
 
 final class CheckAccessReadiness {
 
-    static final String NO_COMPARISON = NoComparisonHint.sentence();
-
     private CheckAccessReadiness() {
     }
 
-    static Optional<String> blocker(AccessSnapshot snapshot, List<AccessRow> rows) {
+    static final String NOTHING_TICKED = "Tick the items to check";
+
+    static Optional<String> blocker(AccessSnapshot snapshot, List<AccessRow> ticked) {
         if (!snapshot.connected()) {
             return Optional.of("Connect to an MCP server first");
         }
-        if (rows.isEmpty()) {
+        if (snapshot.rows().isEmpty()) {
             return Optional.of("No tools or resources to compare");
+        }
+        if (ticked.isEmpty()) {
+            return Optional.of(NOTHING_TICKED);
         }
         return Optional.empty();
     }

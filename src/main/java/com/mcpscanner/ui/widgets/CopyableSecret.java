@@ -11,14 +11,14 @@ import java.util.function.Supplier;
 public final class CopyableSecret extends JPanel {
 
     private final SecretField secret;
-    private final JButton copy = new JButton("Copy");
+    private final JButton copy = SwingHtmlGuard.button("Copy");
 
     public CopyableSecret(String noun, Supplier<Clipboard> clipboard) {
         super(new BorderLayout(4, 0));
         this.secret = SecretField.readOnly(noun);
         setOpaque(false);
         UiStyle.monospaced(secret.textField());
-        copy.setToolTipText("Copy the " + noun + " to the clipboard");
+        Tooltips.set(copy, "Copy the " + noun + " to the clipboard");
         copy.addActionListener(event -> clipboard.get().setContents(new StringSelection(secret.value()), null));
         add(secret, BorderLayout.CENTER);
         add(copy, BorderLayout.EAST);

@@ -24,7 +24,7 @@ final class PeerReplayProbe {
     }
 
     void run(HttpRequest peerRequest) {
-        Optional<Leaf> selector = selectors.find(probe.ownerRequest(), ownerReferences.values());
+        Optional<Leaf> selector = selectors.find(probe.ownerRequest(), ownerReferences);
         if (selector.isEmpty()) {
             probe.decide(PROBE + ":no_object_selector");
             return;
@@ -38,7 +38,7 @@ final class PeerReplayProbe {
 
     private void report(Leaf selector, Separation separation) {
         String identity = probe.principal().name();
-        probe.report(FindingKind.RESULT_AVAILABLE, FAMILY, probe.ownerMarkerConfirms(separation.candidate()),
+        probe.report(FindingKind.RESULT_AVAILABLE, FAMILY, PrincipalProbe.markerIf(probe.ownerMarkerConfirms(separation.candidate())),
                 identity + "'s credentials returned exactly the owner's result for " + probe.kit().seed().label()
                         + ", which carries the owner's value in " + selector.label() + ", while the anonymous "
                         + "replay and " + identity + "'s request with " + selector.label()

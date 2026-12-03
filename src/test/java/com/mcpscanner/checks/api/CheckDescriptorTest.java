@@ -17,7 +17,7 @@ class CheckDescriptorTest {
 
     private static CheckDescriptor descriptor(List<String> references) {
         return new CheckDescriptor(
-                "id-1", "Display Name", "desc",
+                "id-1", "Display Name", "desc", "Summary.",
                 CheckKind.REQUEST, AuditIssueSeverity.MEDIUM, AuditIssueConfidence.FIRM,
                 true, references);
     }
@@ -62,7 +62,7 @@ class CheckDescriptorTest {
 
     @Test
     void rejectsMissingKind() {
-        assertThatThrownBy(() -> new CheckDescriptor("id", "Name", "desc", null,
+        assertThatThrownBy(() -> new CheckDescriptor("id", "Name", "desc", "Summary.", null,
                 AuditIssueSeverity.MEDIUM, AuditIssueConfidence.FIRM, true, List.of()))
                 .isInstanceOf(NullPointerException.class)
                 .hasMessageContaining("kind");
@@ -70,7 +70,7 @@ class CheckDescriptorTest {
 
     @Test
     void rejectsMissingHeadlineConfidence() {
-        assertThatThrownBy(() -> new CheckDescriptor("id", "Name", "desc", CheckKind.REQUEST,
+        assertThatThrownBy(() -> new CheckDescriptor("id", "Name", "desc", "Summary.", CheckKind.REQUEST,
                 AuditIssueSeverity.MEDIUM, null, true, List.of()))
                 .isInstanceOf(NullPointerException.class)
                 .hasMessageContaining("headlineConfidence");
@@ -78,14 +78,14 @@ class CheckDescriptorTest {
 
     @Test
     void rejectsBlankId() {
-        assertThatThrownBy(() -> new CheckDescriptor(" ", "Name", "desc", CheckKind.REQUEST,
+        assertThatThrownBy(() -> new CheckDescriptor(" ", "Name", "desc", "Summary.", CheckKind.REQUEST,
                 AuditIssueSeverity.MEDIUM, AuditIssueConfidence.FIRM, true, List.of()))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
     void carriesSeverityConfidenceKindReferencesAndCwes() {
-        CheckDescriptor descriptor = new CheckDescriptor("id", "Name", "desc", CheckKind.HOST,
+        CheckDescriptor descriptor = new CheckDescriptor("id", "Name", "desc", "Summary.", CheckKind.HOST,
                 AuditIssueSeverity.HIGH, AuditIssueConfidence.CERTAIN, false, List.of("https://ref"),
                 "background", List.of(new Cwe(22, "Path Traversal")));
 
@@ -99,7 +99,7 @@ class CheckDescriptorTest {
 
     @Test
     void issueNamePrefersTheBurpIssueNameOverTheDisplayName() {
-        CheckDescriptor named = new CheckDescriptor("id", "Display", "desc", CheckKind.REQUEST,
+        CheckDescriptor named = new CheckDescriptor("id", "Display", "desc", "Summary.", CheckKind.REQUEST,
                 AuditIssueSeverity.LOW, AuditIssueConfidence.FIRM, true, List.of(), Optional.of("Burp name"));
 
         assertThat(named.issueName()).isEqualTo("Burp name");

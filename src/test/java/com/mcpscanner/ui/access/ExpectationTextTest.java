@@ -1,10 +1,9 @@
 package com.mcpscanner.ui.access;
 
 import com.mcpscanner.checks.api.AccessExpectation;
+import com.mcpscanner.testutil.HtmlViews;
+import com.mcpscanner.testutil.TooltipBudget;
 import org.junit.jupiter.api.Test;
-
-import javax.swing.JList;
-import javax.swing.JLabel;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -41,21 +40,15 @@ class ExpectationTextTest {
     }
 
     @Test
-    void choiceRendererShowsTheOwnerLiterallyAndEscapesItsTooltip() {
-        ExpectationChoiceRenderer renderer = new ExpectationChoiceRenderer();
-        renderer.showOwner("<html><b>x</b>");
+    void matrixCellsRenderOwnerNamesLiterally() {
+        AccessCellRenderer renderer = new AccessCellRenderer(new AccessTableModel());
 
-        JLabel label = (JLabel) renderer.getListCellRendererComponent(new JList<>(), AccessExpectation.OWNER_ONLY, 0,
-                false, false);
-
-        assertThat(label.getText()).isEqualTo("Only <html><b>x</b>");
-        assertThat(label.getToolTipText()).doesNotContain("<").contains("&lt;html&gt;");
+        assertThat(HtmlViews.rendersLiterally(renderer)).isTrue();
     }
 
     @Test
-    void matrixCellsRenderOwnerNamesLiterally() {
-        AccessCellRenderer renderer = new AccessCellRenderer(new AccessTableModel((key, expectation) -> { }));
-
-        assertThat(renderer.getClientProperty("html.disable")).isEqualTo(Boolean.TRUE);
+    void everyExpectationTooltipIsShortEnoughToReadAtAGlance() {
+        assertThat(AccessExpectation.values()).allSatisfy(expectation -> assertThat(
+                TooltipBudget.isGlanceable(ExpectationText.tooltip(expectation, "a-long-user-name"))).isTrue());
     }
 }

@@ -10,7 +10,13 @@ import java.util.Optional;
 
 final class OwnedValuesTableModel extends AbstractTableModel {
 
-    static final String[] COLUMNS = {"Value", "Argument", "Source", "Scope", "Origin"};
+    static final String[] COLUMNS = {"Value", "Argument", "Found in", "Scope", "Origin"};
+    static final int VALUE = 0;
+    static final int ARGUMENT = 1;
+    static final int FOUND_IN = 2;
+    static final int SCOPE = 3;
+    static final String OWN = "Own";
+    static final String OWN_TOOLTIP = "Matched by this user's private marker, so it counts as this user's own ID.";
     private static final String NONE = "—";
 
     private List<OwnedValue> rows = List.of();
@@ -40,14 +46,25 @@ final class OwnedValuesTableModel extends AbstractTableModel {
     }
 
     @Override
+    public Class<?> getColumnClass(int column) {
+        return String.class;
+    }
+
+    Optional<String> tooltipAt(int row, int column) {
+        return column == SCOPE ? at(row).flatMap(OwnedValuesTableModel::mined)
+                .filter(mined -> mined.scope() == ValueScope.ATTRIBUTED).map(mined -> OWN_TOOLTIP)
+                : Optional.empty();
+    }
+
+    @Override
     public Object getValueAt(int row, int column) {
         OwnedValue value = rows.get(row);
         return switch (column) {
-            case 0 -> value.value();
-            case 1 -> value.argument();
-            case 2 -> mined(value).map(mined -> mined.source().operation() + " · " + mined.source().fieldPath())
+            case VALUE -> value.value();
+            case ARGUMENT -> value.argument();
+            case FOUND_IN -> mined(value).map(mined -> mined.source().operation() + " · " + mined.source().fieldPath())
                     .orElse(NONE);
-            case 3 -> mined(value).map(mined -> scope(mined.scope())).orElse(NONE);
+            case SCOPE -> mined(value).map(mined -> scope(mined.scope())).orElse(NONE);
             default -> value instanceof MinedValue ? "Collected" : "Entered";
         };
     }
@@ -59,7 +76,7 @@ final class OwnedValuesTableModel extends AbstractTableModel {
     private static String scope(ValueScope scope) {
         return switch (scope) {
             case PRIVATE -> "Private";
-            case ATTRIBUTED -> "Own (private marker)";
+            case ATTRIBUTED -> OWN;
             case SHARED -> "Shared";
         };
     }

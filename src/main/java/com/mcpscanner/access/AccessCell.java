@@ -7,30 +7,33 @@ import com.mcpscanner.checks.api.Principal;
 import java.util.List;
 import java.util.Optional;
 
-public record AccessCell(ListingState listing, Optional<AccessOutcome> outcome, boolean anomaly,
-                         List<AccessFinding> findings, Optional<Principal> sameCredentialsAs,
-                         Optional<String> notComparedReason) {
+public record AccessCell(ListingState listing, Optional<AccessOutcome> outcome, List<AccessFinding> findings,
+                         Optional<Principal> sameCredentialsAs, Optional<String> notComparedReason) {
 
     public AccessCell {
         findings = List.copyOf(findings);
     }
 
-    public AccessCell(ListingState listing, Optional<AccessOutcome> outcome, boolean anomaly,
-                      List<AccessFinding> findings, Optional<Principal> sameCredentialsAs) {
-        this(listing, outcome, anomaly, findings, sameCredentialsAs, Optional.empty());
+    public AccessCell(ListingState listing, Optional<AccessOutcome> outcome, List<AccessFinding> findings,
+                      Optional<Principal> sameCredentialsAs) {
+        this(listing, outcome, findings, sameCredentialsAs, Optional.empty());
     }
 
-    public static AccessCell of(ListingState listing, Optional<AccessOutcome> outcome, boolean anomaly) {
-        return new AccessCell(listing, outcome, anomaly, List.of(), Optional.empty());
+    public static AccessCell of(ListingState listing, Optional<AccessOutcome> outcome) {
+        return new AccessCell(listing, outcome, List.of(), Optional.empty());
     }
 
     AccessCell withNotComparedReason(Optional<String> reason) {
-        return new AccessCell(listing, outcome, anomaly, findings, sameCredentialsAs,
+        return new AccessCell(listing, outcome, findings, sameCredentialsAs,
                 reason.filter(why -> outcome.equals(Optional.of(AccessOutcome.NOT_RUN))));
     }
 
     public boolean checked() {
         return outcome.isPresent();
+    }
+
+    public boolean anomaly() {
+        return reported();
     }
 
     public boolean reported() {
@@ -45,7 +48,7 @@ public record AccessCell(ListingState listing, Optional<AccessOutcome> outcome, 
         return findings.stream().anyMatch(AccessFinding::breaksExpectation);
     }
 
-    boolean differsFromOwner() {
-        return outcome.filter(value -> value != AccessOutcome.SAME_RESULT).isPresent();
+    public boolean unreportedSameResult() {
+        return outcome.equals(Optional.of(AccessOutcome.SAME_RESULT)) && !reported();
     }
 }

@@ -46,7 +46,7 @@ final class VisibilityClassifier {
         List<MinedValue> values = new ArrayList<>();
         run.sightings().byArgument().forEach((argument, sightings) -> sightings.forEach(sighting ->
                 values.add(new MinedValue(argument, sighting.value(),
-                        new MinedSource(sighting.operation(), sighting.path()),
+                        new MinedSource(sighting.operation(), sighting.path(), sighting.pass()),
                         scope(new ArgumentValue(argument, sighting.value()), run.identityId(), sighting)))));
         return new IdentityMining(run.identityId(), values, run.requestsSent(), warnings(run, values));
     }

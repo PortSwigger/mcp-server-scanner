@@ -130,7 +130,7 @@ class McpScannerTabItemActionsTest {
     void scanThisToolAsksTheSameUnsafeToolQuestionAsTheScanBar() throws Exception {
         List<List<McpToolDefinition>> asked = new ArrayList<>();
         McpToolDefinition destructive = new McpToolDefinition("destroy", "", "{}");
-        fixture.scanPrompt = (parent, tools, count, invoker) -> {
+        fixture.scanPrompt = (parent, tools, invoker) -> {
             asked.add(tools);
             return new DestructiveScanConfirmation.Result(false, false);
         };
@@ -181,7 +181,6 @@ class McpScannerTabItemActionsTest {
     private McpScannerTab connectedTab() throws Exception {
         return fixture.connected(new ConnectResult(List.of(tool), List.of(resource), List.of(template),
                 List.of(prompt), ServerMetadata.empty()), tab -> {
-                    tab.setSendToShortcuts(SendToShortcuts.defaults());
                     tab.setSendToDestinations(List.of(SendToDestination.of("Repeater",
                             (request, title) -> sentTitles.add(title))));
                 });

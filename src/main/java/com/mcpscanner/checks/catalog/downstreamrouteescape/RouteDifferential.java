@@ -24,9 +24,8 @@ final class RouteDifferential {
             return Optional.empty();
         }
         ValueSender sender = senders.confirmations();
-        Optional<String> control = agreeing(probe.controls(), sender, evidence, this::anySignature, Optional.empty());
-        if (control.isEmpty() || control.equals(traversal)
-                || !contrastsDiffer(probe.contrasts(), traversal.get(), sender, evidence)) {
+        Optional<String> control = agreeingControl(probe.controls(), traversal.get(), sender, evidence);
+        if (control.isEmpty() || !contrastsDiffer(probe.contrasts(), traversal.get(), sender, evidence)) {
             return Optional.empty();
         }
         boolean repeatable = repeats(probe.traversals().get(0), traversal.get(), sender, accepted::signature)
@@ -39,6 +38,19 @@ final class RouteDifferential {
         return agreeing(traversals.subList(0, 1), senders.probes(), evidence, accepted::signature, Optional.empty())
                 .flatMap(candidate -> agreeing(traversals.subList(1, traversals.size()), senders.confirmations(),
                         evidence, accepted::signature, Optional.of(candidate)));
+    }
+
+    private Optional<String> agreeingControl(List<String> controls, String traversal, ValueSender sender,
+                                             List<SentValue> evidence) {
+        if (controls.isEmpty()) {
+            return Optional.empty();
+        }
+        Optional<String> first = agreeing(controls.subList(0, 1), sender, evidence,
+                this::anySignature, Optional.empty());
+        if (first.isEmpty() || first.get().equals(traversal)) {
+            return Optional.empty();
+        }
+        return agreeing(controls.subList(1, controls.size()), sender, evidence, this::anySignature, first);
     }
 
     private static Optional<String> agreeing(List<String> values, ValueSender sender, List<SentValue> evidence,

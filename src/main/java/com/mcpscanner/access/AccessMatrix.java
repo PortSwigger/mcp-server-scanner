@@ -23,6 +23,7 @@ public final class AccessMatrix {
     private final AccessOutcomes outcomes = new AccessOutcomes();
     private final AccessRowFactory rows;
     private final List<Runnable> listeners = new CopyOnWriteArrayList<>();
+    private volatile String baselineId = Principal.PRIMARY_ID;
 
     public AccessMatrix(Supplier<PrincipalRoster> roster, Supplier<Map<String, DiscoveryOutcome>> listings,
                         AccessExpectations expectations, List<Principal> synthetic) {
@@ -36,16 +37,16 @@ public final class AccessMatrix {
     public AccessSnapshot snapshot() {
         List<Principal> principals = principals();
         Map<String, DiscoveryOutcome> discovered = listings.get();
-        List<AccessRow> built = new CatalogUnion(principals, synthetic, discovered).items().stream()
+        List<AccessRow> built = catalog(principals, discovered).items().stream()
                 .map(item -> rows.row(item, principals, synthetic))
                 .toList();
         return new AccessSnapshot(discovered.get(Principal.PRIMARY_ID) instanceof DiscoveryOutcome.Listed,
-                principals, built);
+                principals, built, baselineIn(principals));
     }
 
     public Optional<AccessRow> row(AccessItemKey item) {
         List<Principal> principals = principals();
-        return new CatalogUnion(principals, synthetic, listings.get()).find(item)
+        return catalog(principals, listings.get()).find(item)
                 .map(listed -> rows.row(listed, principals, synthetic));
     }
 
@@ -80,6 +81,18 @@ public final class AccessMatrix {
         changed();
     }
 
+    public String baselineId() {
+        return baselineId;
+    }
+
+    public void setBaseline(String principalId) {
+        if (baselineId.equals(principalId)) {
+            return;
+        }
+        baselineId = principalId;
+        clearOutcomes();
+    }
+
     public void clearOutcomes() {
         outcomes.clear();
         changed();
@@ -95,6 +108,15 @@ public final class AccessMatrix {
 
     public void changed() {
         listeners.forEach(Runnable::run);
+    }
+
+    private CatalogUnion catalog(List<Principal> principals, Map<String, DiscoveryOutcome> discovered) {
+        return new CatalogUnion(principals, synthetic, discovered, baselineIn(principals));
+    }
+
+    private String baselineIn(List<Principal> principals) {
+        String chosen = baselineId;
+        return principals.stream().anyMatch(principal -> principal.id().equals(chosen)) ? chosen : Principal.PRIMARY_ID;
     }
 
     private List<Principal> principals() {

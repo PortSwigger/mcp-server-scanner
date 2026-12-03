@@ -3,6 +3,7 @@ package com.mcpscanner.ui;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.mcpscanner.mcp.McpObjectMapper;
+import com.mcpscanner.testutil.HtmlViews;
 import com.mcpscanner.testutil.SwingTree;
 import com.mcpscanner.ui.detail.DetailSection;
 
@@ -57,7 +58,7 @@ final class OverviewProbe {
     static List<JLabel> labelsWithHtmlEnabled(Container root) {
         return SwingTree.descendants(root).stream()
                 .filter(JLabel.class::isInstance).map(JLabel.class::cast)
-                .filter(label -> !Boolean.TRUE.equals(label.getClientProperty("html.disable")))
+                .filter(label -> !HtmlViews.rendersLiterally(label))
                 .toList();
     }
 
@@ -83,7 +84,7 @@ final class OverviewProbe {
     static boolean rendersHtmlDisabled(JTable table, int row, int column) {
         Component cell = table.getCellRenderer(row, column)
                 .getTableCellRendererComponent(table, table.getValueAt(row, column), false, false, row, column);
-        return Boolean.TRUE.equals(((JComponent) cell).getClientProperty("html.disable"));
+        return HtmlViews.rendersLiterally((JComponent) cell);
     }
 
     static String pngDataUri() {

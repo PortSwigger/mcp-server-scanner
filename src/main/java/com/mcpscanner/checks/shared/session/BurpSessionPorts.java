@@ -3,6 +3,7 @@ package com.mcpscanner.checks.shared.session;
 import burp.api.montoya.http.Http;
 import burp.api.montoya.http.RequestOptions;
 import burp.api.montoya.http.message.HttpRequestResponse;
+import burp.api.montoya.http.message.requests.HttpRequest;
 import burp.api.montoya.http.message.responses.HttpResponse;
 import com.mcpscanner.http.BurpMessages;
 import com.mcpscanner.http.FlatHeaders;
@@ -38,13 +39,23 @@ final class BurpSessionPorts {
         return send("POST", request.headers(), request.body());
     }
 
+    McpFlow.HttpResponse postOnce(McpRequests.Request request) {
+        return answer(streaming.sendOnce(http, toRequest("POST", request.headers(), request.body()), options));
+    }
+
     McpFlow.HttpResponse delete(Map<String, String> headers) {
         return send("DELETE", headers, null);
     }
 
     private McpFlow.HttpResponse send(String method, Map<String, String> headers, String body) {
-        HttpRequestResponse exchange = streaming.send(http,
-                messages.toRequest(endpoint, method, BurpMessages.multiValued(directDelivery(headers)), body), options);
+        return answer(streaming.send(http, toRequest(method, headers, body), options));
+    }
+
+    private HttpRequest toRequest(String method, Map<String, String> headers, String body) {
+        return messages.toRequest(endpoint, method, BurpMessages.multiValued(directDelivery(headers)), body);
+    }
+
+    private McpFlow.HttpResponse answer(HttpRequestResponse exchange) {
         if (exchange != null) {
             exchanges.accept(ScannerSentinelRemoval.from(exchange));
         }

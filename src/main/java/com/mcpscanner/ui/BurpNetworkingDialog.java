@@ -1,51 +1,34 @@
 package com.mcpscanner.ui;
 
 import com.mcpscanner.client.BurpNetworkingSetting;
-import com.mcpscanner.ui.widgets.WrappingText;
+import com.mcpscanner.ui.widgets.dialog.DialogAction;
+import com.mcpscanner.ui.widgets.dialog.DialogShell;
+import com.mcpscanner.ui.widgets.dialog.FactList;
+import com.mcpscanner.ui.widgets.dialog.FactList.Fact;
 
-import javax.swing.BorderFactory;
-import javax.swing.BoxLayout;
-import javax.swing.JOptionPane;
-import javax.swing.JPanel;
-import java.awt.Dimension;
-import java.awt.Window;
+import java.util.List;
 
 final class BurpNetworkingDialog {
 
     static final String TITLE = "Burp can't read this server's replies";
     static final String TURN_OFF_AND_RECONNECT = "Turn off and reconnect";
-    static final String CANCEL = "Cancel";
-    static final String EXPLANATION = "This server streams its replies (text/event-stream). Burp doesn't pass "
-            + "streamed replies to extensions, so the connection fails while \"" + BurpNetworkingSetting.NAME
+    static final String SENTENCE = "This server streams its replies (text/event-stream), and Burp doesn't pass "
+            + "streamed replies to extensions. The connection fails while \"" + BurpNetworkingSetting.NAME
             + "\" is on.";
-    static final String CONSEQUENCE = "Turning it off sends the extension's requests directly instead. Burp's "
-            + "client TLS certificates and upstream proxy won't apply to them until you turn it back on in Settings.";
-
-    private static final int MESSAGE_WIDTH = 440;
+    static final List<Fact> FACTS = List.of(
+            new Fact("If you turn it off", "The extension sends its requests directly and reconnects now."),
+            new Fact("What you lose", "Burp's client TLS certificates and upstream proxy no longer apply to those "
+                    + "requests."),
+            new Fact("To undo", "Turn it back on in Settings."));
 
     private BurpNetworkingDialog() {
     }
 
-    static boolean offerToTurnOff(Window owner) {
-        Object[] choices = {TURN_OFF_AND_RECONNECT, CANCEL};
-        int choice = JOptionPane.showOptionDialog(owner, message(), TITLE, JOptionPane.DEFAULT_OPTION,
-                JOptionPane.WARNING_MESSAGE, null, choices, TURN_OFF_AND_RECONNECT);
-        return choice == 0;
-    }
-
-    private static JPanel message() {
-        JPanel message = new JPanel();
-        message.setLayout(new BoxLayout(message, BoxLayout.Y_AXIS));
-        message.add(paragraph(EXPLANATION));
-        message.add(paragraph(CONSEQUENCE));
-        return message;
-    }
-
-    private static WrappingText paragraph(String text) {
-        WrappingText paragraph = new WrappingText(text);
-        paragraph.setBorder(BorderFactory.createEmptyBorder(0, 0, 8, 0));
-        paragraph.setSize(new Dimension(MESSAGE_WIDTH, Short.MAX_VALUE));
-        paragraph.setPreferredSize(new Dimension(MESSAGE_WIDTH, paragraph.getPreferredSize().height));
-        return paragraph;
+    static DialogShell<Boolean> shell() {
+        return DialogShell.asking(TITLE, false)
+                .saying(SENTENCE)
+                .showing(new FactList(FACTS))
+                .action(DialogAction.answering("Cancel", false))
+                .enterAction(DialogAction.answering(TURN_OFF_AND_RECONNECT, true));
     }
 }

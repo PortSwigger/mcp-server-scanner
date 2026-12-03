@@ -67,6 +67,18 @@ class RetryAfterHonouringHttpTest {
     }
 
     @Test
+    void neverResendsARequestTheRuleSaysMayWrite() {
+        server.replies(429, "30").replies(200, null);
+        http = honouring(RetryAfterWaits.onAnyThread(() -> true).resendingOnly(request -> false));
+
+        HttpRequestResponse exchange = http.sendRequest(request("mcp.test"));
+
+        assertThat(exchange.response().statusCode()).isEqualTo((short) 429);
+        assertThat(server.sent).hasSize(1);
+        assertThat(waits).isEmpty();
+    }
+
+    @Test
     void resendsThroughTheSameSendVariant() {
         server.replies(429, "1").replies(200, null);
 

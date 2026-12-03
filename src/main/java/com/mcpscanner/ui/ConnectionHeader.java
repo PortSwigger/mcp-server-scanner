@@ -6,6 +6,7 @@ import com.mcpscanner.ui.widgets.FadedWhenDisabled;
 import com.mcpscanner.ui.widgets.SwingHtmlGuard;
 import com.mcpscanner.ui.widgets.ThemeColors;
 
+import com.mcpscanner.ui.widgets.Tooltips;
 import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.JButton;
@@ -71,7 +72,7 @@ final class ConnectionHeader extends JPanel {
     }
 
     void showPrimaryPicker(JComponent picker) {
-        JLabel as = new JLabel("as");
+        JLabel as = SwingHtmlGuard.label("as");
         as.setLabelFor(picker);
         pickerSlot.add(as, BorderLayout.WEST);
         pickerSlot.add(picker, BorderLayout.CENTER);
@@ -104,10 +105,9 @@ final class ConnectionHeader extends JPanel {
         endpointField.setMinimumSize(new Dimension(ENDPOINT_FIELD_MIN_WIDTH, endpointField.getPreferredSize().height));
         FadedWhenDisabled.install(endpointField);
         FadedWhenDisabled.install(transportCombo);
-        endpointField.setToolTipText("MCP server URL, e.g. https://mcp.example.com/mcp. Press Enter to connect.");
+        Tooltips.set(endpointField, "MCP server URL, e.g. https://mcp.example.com/mcp. Press Enter to connect.");
         endpointField.addActionListener(event -> clickIfEnabled(connectButton));
-        transportCombo.setToolTipText("Auto tries HTTP 2026-07-28 (stateless Streamable HTTP), then "
-                + "HTTP 2025 (session-based Streamable HTTP, 2025-03-26 to 2025-11-25), then legacy SSE 2024-11-05");
+        Tooltips.set(transportCombo, "Auto tries the newest MCP HTTP transport, then older HTTP, then legacy SSE");
         connectButton.setMnemonic('C');
         connectHint.setForeground(ThemeColors.muted());
         connectHint.setVisible(false);
@@ -155,7 +155,7 @@ final class ConnectionHeader extends JPanel {
     }
 
     private static JLabel label(String text, char mnemonic, JComponent target) {
-        JLabel label = new JLabel(text);
+        JLabel label = SwingHtmlGuard.label(text);
         label.setDisplayedMnemonic(mnemonic);
         label.setLabelFor(target);
         return label;

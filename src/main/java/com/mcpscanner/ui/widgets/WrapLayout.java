@@ -5,11 +5,41 @@ import java.awt.Container;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Insets;
+import java.util.function.Consumer;
+
+import javax.swing.JComponent;
+import javax.swing.SwingUtilities;
 
 public final class WrapLayout extends FlowLayout {
 
+    private final Consumer<Container> relayout;
+    private int laidOutHeight = -1;
+
     public WrapLayout(int align, int hgap, int vgap) {
+        this(align, hgap, vgap, target -> SwingUtilities.invokeLater(() -> revalidate(target)));
+    }
+
+    WrapLayout(int align, int hgap, int vgap, Consumer<Container> relayout) {
         super(align, hgap, vgap);
+        this.relayout = relayout;
+    }
+
+    @Override
+    public void layoutContainer(Container target) {
+        super.layoutContainer(target);
+        int needed = preferredLayoutSize(target).height;
+        if (needed != laidOutHeight) {
+            laidOutHeight = needed;
+            relayout.accept(target);
+        }
+    }
+
+    private static void revalidate(Container target) {
+        if (target instanceof JComponent component) {
+            component.revalidate();
+        } else {
+            target.invalidate();
+        }
     }
 
     @Override
@@ -57,12 +87,16 @@ public final class WrapLayout extends FlowLayout {
     }
 
     private static int availableWidth(Container target) {
-        Container sizing = target;
-        while (sizing.getSize().width == 0 && sizing.getParent() != null) {
-            sizing = sizing.getParent();
+        int available = target.getWidth() > 0 ? target.getWidth() : Integer.MAX_VALUE;
+        int enclosingInsets = 0;
+        for (Container ancestor = target.getParent(); ancestor != null; ancestor = ancestor.getParent()) {
+            Insets insets = ancestor.getInsets();
+            enclosingInsets += insets.left + insets.right;
+            if (ancestor.getWidth() > 0) {
+                available = Math.min(available, ancestor.getWidth() - enclosingInsets);
+            }
         }
-        int width = sizing.getSize().width;
-        return width == 0 ? Integer.MAX_VALUE : width;
+        return available;
     }
 
     private void addRow(Dimension total, int rowWidth, int rowHeight) {

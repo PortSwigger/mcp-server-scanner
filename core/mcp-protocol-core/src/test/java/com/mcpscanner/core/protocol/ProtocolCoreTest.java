@@ -304,6 +304,7 @@ public final class ProtocolCoreTest {
         var rejected = McpResponses.parse("{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":-32602,\"message\":\"nope\"}}", 1024);
         expectFailure("initialize offering protocolVersion 2025-06-18 returned a JSON-RPC error: nope", () ->
             McpResponses.negotiate(rejected, "2025-06-18", Map.of()));
+        expectErrorReply(() -> McpResponses.negotiate(rejected, "2025-06-18", Map.of()));
         expectFailure("offered protocolVersion 2026-07-28 is not a supported initialize version", () ->
             McpResponses.negotiate(future, McpRequests.MODERN_VERSION, Map.of()));
         expectFailure("initialize offering protocolVersion 2025-06-18 failed: HTTP 500", () ->
@@ -430,6 +431,13 @@ public final class ProtocolCoreTest {
 
     private static void equal(Object expected, Object actual) {
         if (!java.util.Objects.equals(expected, actual)) throw new AssertionError("Expected " + expected + " got " + actual);
+    }
+
+    private static void expectErrorReply(Runnable action) {
+        try { action.run(); } catch (HandshakeErrorReplyException expected) {
+            return;
+        }
+        throw new AssertionError("Expected HandshakeErrorReplyException");
     }
 
     private static void expectFailure(String expectedMessagePart, Runnable action) {

@@ -2,8 +2,11 @@ package com.mcpscanner.client;
 
 import com.mcpscanner.config.ClientIdentityProvider;
 import com.mcpscanner.config.ResourceCap;
+import com.mcpscanner.core.protocol.McpResponses;
+import com.mcpscanner.http.ReceivedExchanges;
 import com.mcpscanner.logging.LogRedaction;
 import com.mcpscanner.logging.McpEventLog;
+import com.mcpscanner.mcp.McpMethods;
 import com.mcpscanner.mcp.McpToolDefinition;
 import com.mcpscanner.mcp.ServerMetadata;
 import java.net.http.HttpClient;
@@ -39,14 +42,20 @@ public class McpClientManager {
     private final AtomicBoolean sseProxyAvailable = new AtomicBoolean(true);
     private final OperationRequests operations;
     private volatile ToLongFunction<ResourceCap> resourceCaps = ResourceCap::defaultValue;
+    private volatile CapabilityProbe capabilityProbe = CapabilityProbe.NONE;
 
     public McpClientManager(McpEventLog eventLog) {
-        this(eventLog, ClientIdentityProvider.defaults(), JdkProtocolHttpTransport::new);
+        this(eventLog, ClientIdentityProvider.defaults(), JdkProtocolHttpTransport::new, ReceivedExchanges.NONE);
     }
 
     public McpClientManager(McpEventLog eventLog, ClientIdentityProvider identityProvider,
                             ProtocolHttpTransport httpTransport) {
-        this(eventLog, identityProvider, httpClient -> httpTransport);
+        this(eventLog, identityProvider, httpTransport, ReceivedExchanges.NONE);
+    }
+
+    public McpClientManager(McpEventLog eventLog, ClientIdentityProvider identityProvider,
+                            ProtocolHttpTransport httpTransport, ReceivedExchanges receivedExchanges) {
+        this(eventLog, identityProvider, httpClient -> httpTransport, receivedExchanges);
     }
 
     McpClientManager(McpEventLog eventLog, McpScannerSession scannerSession) {
@@ -57,14 +66,15 @@ public class McpClientManager {
     }
 
     private McpClientManager(McpEventLog eventLog, ClientIdentityProvider identityProvider,
-                             Function<HttpClient, ProtocolHttpTransport> transportFactory) {
+                             Function<HttpClient, ProtocolHttpTransport> transportFactory,
+                             ReceivedExchanges receivedExchanges) {
         this.eventLog = Objects.requireNonNull(eventLog, "eventLog");
         this.operations = new OperationRequests(eventLog);
         HttpClient httpClient = McpHttpClients.upstream();
         this.toolsListRecording = new ConnectToolsListRecording(
                 operations.counting(transportFactory.apply(httpClient)));
         this.scannerSession = new McpScannerSession(httpClient, toolsListRecording, eventLog,
-                sseProxyAvailable::get, identityProvider);
+                sseProxyAvailable::get, identityProvider, receivedExchanges);
     }
 
     public void setSseProxyAvailable(boolean available) {
@@ -114,7 +124,10 @@ public class McpClientManager {
     }
 
     private ConnectResult connectThenDiscover(McpServerConfig config) {
-        operations.measure("Connect", () -> scannerSession.connect(config));
+        operations.measure("Connect", () -> {
+            scannerSession.connect(config);
+            observeLegacyDiscovery();
+        });
         discoveryClient = new McpDiscoveryClient(scannerSession, eventLog, resourceCaps);
         eventLog.info("Connected to MCP server: " + LogRedaction.redactQuery(config.endpoint()));
         if (config.transport() == TransportType.SSE) {
@@ -124,7 +137,34 @@ public class McpClientManager {
                 () -> discoveryClient.discoverCatalog(this::notifyKnownTools));
         eventLog.info(formatDiscoverySummary(catalog.tools().size(), catalog.resources().size(),
                 catalog.resourceTemplates().size(), catalog.prompts().size()));
-        return catalog;
+        return catalog.withAnsweredCapabilities(operations.measure("Unadvertised capability probes",
+                () -> capabilityProbe.answered(scannerSession, catalog)));
+    }
+
+    private void observeLegacyDiscovery() {
+        if (scannerSession.transportType() != TransportType.STREAMABLE_HTTP) {
+            return;
+        }
+        try {
+            McpResponses.Reply reply = scannerSession.catalog(McpMethods.SERVER_DISCOVER, null);
+            if (reply.result() != null) {
+                eventLog.info("server/discover accepted under the negotiated older version");
+            } else if (reply.error() != null && methodNotFound(reply.error())) {
+                eventLog.info("server/discover method not found under the negotiated older version");
+            } else {
+                eventLog.info("server/discover returned another response under the negotiated older version");
+            }
+        } catch (RuntimeException failed) {
+            eventLog.info("server/discover observation failed under the negotiated older version");
+        }
+    }
+
+    private static boolean methodNotFound(Map<String, Object> error) {
+        return error.get("code") instanceof Number code && code.intValue() == -32601;
+    }
+
+    public void probeCapabilitiesWith(CapabilityProbe probe) {
+        capabilityProbe = Objects.requireNonNull(probe, "probe");
     }
 
     public void addConnectListener(Consumer<PrimaryConnection> listener) {
@@ -238,6 +278,7 @@ public class McpClientManager {
 
     public void shutdown() {
         disconnect();
+        scannerSession.stopBodyReaders();
     }
 
     public boolean isConnected() {

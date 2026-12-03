@@ -22,6 +22,7 @@ final class FakeSignedInConsent implements SignedInConsent {
             List.of(new SessionCookie("sid", SignedInServer.SESSION_COOKIE, "/")), SOURCE));
     private final List<BrowserConsentObservation> observations = new ArrayList<>();
     private final List<URI> cookieSessionsAskedFor = new ArrayList<>();
+    private boolean approved = true;
 
     static ScannerClient scannerClient(String clientId) {
         return scannerClient(clientId, URI.create(SignedInServer.ORIGIN));
@@ -42,6 +43,11 @@ final class FakeSignedInConsent implements SignedInConsent {
         return this;
     }
 
+    FakeSignedInConsent unapproved() {
+        approved = false;
+        return this;
+    }
+
     FakeSignedInConsent observed(BrowserConsentObservation observation) {
         observations.add(observation);
         return this;
@@ -58,7 +64,12 @@ final class FakeSignedInConsent implements SignedInConsent {
     }
 
     @Override
-    public Optional<SignedInSession> cookieSession(URI authorizationEndpoint) {
+    public boolean approvesSignInAt(URI authorizationEndpoint, URI mcpEndpoint) {
+        return approved;
+    }
+
+    @Override
+    public Optional<SignedInSession> cookieSession(URI authorizationEndpoint, URI mcpEndpoint) {
         cookieSessionsAskedFor.add(authorizationEndpoint);
         return session;
     }

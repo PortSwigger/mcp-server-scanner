@@ -1382,10 +1382,10 @@ class OAuthAuthorizationFlowTest {
             boolean initial = calls.incrementAndGet() == 1;
             byte[] body = (initial
                     ? "{\"access_token\":\"initial\",\"refresh_token\":\"refresh\",\"token_type\":\"Bearer\",\"expires_in\":300}"
-                    : "{\"error\":\"invalid_grant\",\"error_description\":\"secret-marker\"}")
+                    : "{\"error\":\"temporarily_unavailable\",\"error_description\":\"secret-marker\"}")
                     .getBytes(StandardCharsets.UTF_8);
             exchange.getResponseHeaders().add("Content-Type", "application/json");
-            exchange.sendResponseHeaders(initial ? 200 : 400, body.length);
+            exchange.sendResponseHeaders(initial ? 200 : 503, body.length);
             try (OutputStream out = exchange.getResponseBody()) {
                 out.write(body);
             }

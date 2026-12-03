@@ -29,7 +29,6 @@ import java.util.ArrayDeque;
 import java.util.List;
 import java.util.Optional;
 import java.util.Queue;
-import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -42,6 +41,8 @@ final class MiningUiFixture implements AutoCloseable {
     static final McpToolDefinition LIST_DOCUMENTS = readOnly("list_documents", "{\"type\":\"object\",\"properties\":{}}");
     static final McpToolDefinition GET_DOCUMENT = readOnly("get_document",
             "{\"type\":\"object\",\"properties\":{\"doc_id\":{\"type\":\"string\"}}}");
+    static final McpToolDefinition ARCHIVE_LOGS = readOnly("archive_logs", "{\"type\":\"object\",\"properties\":"
+            + "{\"label\":{\"type\":\"string\",\"default\":\"test\"}},\"required\":[\"label\"]}");
     static final McpToolDefinition ARCHIVE_DOCUMENT = new McpToolDefinition("archive_document", "",
             "{\"type\":\"object\",\"properties\":{\"doc_id\":{\"type\":\"string\"}}}");
 
@@ -104,43 +105,39 @@ final class MiningUiFixture implements AutoCloseable {
         final Queue<Boolean> confirmAnswers = new ArrayDeque<>();
         final Queue<ClearChoice> clearAnswers = new ArrayDeque<>();
         final Queue<Optional<EnteredValue>> enteredAnswers = new ArrayDeque<>();
-        final Queue<Optional<Set<String>>> toolAnswers = new ArrayDeque<>();
         final List<String> asked = new CopyOnWriteArrayList<>();
-        final List<List<String>> offeredTools = new CopyOnWriteArrayList<>();
         final List<ToolsToCall> confirmedTools = new CopyOnWriteArrayList<>();
         final List<ToolsToCall> mineFirstTools = new CopyOnWriteArrayList<>();
+        final List<CollectingPlan> mineFirstPlans = new CopyOnWriteArrayList<>();
+        final List<ClearCounts> clearCounts = new CopyOnWriteArrayList<>();
 
         @Override
-        public MineFirstChoice mineFirst(Component parent, ToolsToCall tools) {
+        public MineFirstChoice mineFirst(Component parent, CollectingPlan plan) {
             asked.add("mine-first");
-            mineFirstTools.add(tools);
+            mineFirstTools.add(plan.tools());
+            mineFirstPlans.add(plan);
             return Optional.ofNullable(mineFirstAnswers.poll()).orElse(MineFirstChoice.CANCEL);
         }
 
         @Override
-        public boolean confirmMining(Component parent, ToolsToCall tools) {
+        public boolean confirmMining(Component parent, CollectingPlan plan) {
             asked.add("confirm-mining");
-            confirmedTools.add(tools);
+            confirmedTools.add(plan.tools());
             return Optional.ofNullable(confirmAnswers.poll()).orElse(true);
         }
 
         @Override
-        public ClearChoice clearMined(Component parent, String userName) {
-            asked.add("clear " + userName);
+        public ClearChoice clearMined(Component parent, ClearCounts counts) {
+            asked.add("clear " + counts.userName());
+            clearCounts.add(counts);
             return Optional.ofNullable(clearAnswers.poll()).orElse(ClearChoice.CANCEL);
         }
 
         @Override
-        public Optional<EnteredValue> enterValue(Component parent, Optional<EnteredValue> current) {
-            asked.add("enter " + current.map(EnteredValue::value).orElse("new"));
+        public Optional<EnteredValue> enterValue(Component parent, String userName,
+                                                 Optional<EnteredValue> current) {
+            asked.add("enter " + current.map(EnteredValue::value).orElse("new") + " for " + userName);
             return Optional.ofNullable(enteredAnswers.poll()).flatMap(answer -> answer);
-        }
-
-        @Override
-        public Optional<Set<String>> chooseWriteTools(Component parent, List<McpToolDefinition> tools,
-                                                      Set<String> selected) {
-            offeredTools.add(tools.stream().map(McpToolDefinition::name).toList());
-            return Optional.ofNullable(toolAnswers.poll()).flatMap(answer -> answer);
         }
     }
 }

@@ -3,12 +3,15 @@ package com.mcpscanner.checks.shared.session;
 import org.junit.jupiter.api.RepeatedTest;
 import org.junit.jupiter.api.Test;
 
+import java.time.Duration;
+
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 class UnissuedSessionIdTest {
 
@@ -38,7 +41,10 @@ class UnissuedSessionIdTest {
     void aReservedIdIsNeverTheControl() {
         List<String> issued = IntStream.rangeClosed(2, 9).mapToObj(index -> "session-00000" + index).toList();
 
-        assertThat(UnissuedSessionId.resembling(issued, Set.of("session-000001"))).isEqualTo("session-000000");
+        String control = UnissuedSessionId.resembling(issued, Set.of("session-000001"));
+
+        assertThat(control).matches("session-[0-9]{6}").isNotEqualTo("session-000001").isNotIn(issued);
+        assertThat(Long.parseLong(control.substring("session-".length()))).isGreaterThan(9 + 10_000);
     }
 
     @Test
@@ -49,10 +55,30 @@ class UnissuedSessionIdTest {
     }
 
     @Test
-    void idsThatDifferInOnePlaceFallBackToASameClassDrawThere() {
+    void aCounterIdKeepsItsShapeButIsFarFromEveryIssuedNumber() {
         List<String> issued = List.of("session-000001", "session-000002");
 
-        assertThat(UnissuedSessionId.resembling(issued, Set.of())).matches("session-00000[0-9]").isNotIn(issued);
+        String control = UnissuedSessionId.resembling(issued, Set.of());
+
+        assertThat(control).matches("session-[0-9]{6}");
+        assertThat(Long.parseLong(control.substring("session-".length()))).isGreaterThanOrEqualTo(2 + 10_000);
+    }
+
+    @Test
+    void aSequentialNumericIdIsNeverDrawnNearTheSessionsOtherUsersHold() {
+        List<String> issued = List.of("123879", "123880", "123883", "123887");
+
+        for (int draw = 0; draw < 200; draw++) {
+            String control = UnissuedSessionId.resembling(issued, Set.of());
+            assertThat(control).matches("[0-9]{6}");
+            long value = Long.parseLong(control);
+            assertThat(value < 123879 - 10_000 || value > 123887 + 10_000).as(control).isTrue();
+        }
+    }
+
+    @Test
+    void aCounterTooShortToDrawFarFromFallsBackToARandomUnissuedId() {
+        assertThat(UnissuedSessionId.resembling(List.of("s01", "s02", "s07"), Set.of())).startsWith("invalid-");
     }
 
     @Test
@@ -109,5 +135,13 @@ class UnissuedSessionIdTest {
     @Test
     void randomIdsAreDistinctAndInTheSameShape() {
         assertThat(UnissuedSessionId.random()).startsWith("invalid-").isNotEqualTo(UnissuedSessionId.random());
+    }
+
+    @Test
+    void anIssuedIdOfManyDigitRunsIsReadWellUnderASecond() {
+        List<String> issued = List.of("1".repeat(100_000) + "x", "1x".repeat(50_000));
+
+        assertTimeoutPreemptively(Duration.ofMillis(900),
+                () -> assertThat(UnissuedSessionId.resembling(issued, Set.of())).isNotIn(issued));
     }
 }

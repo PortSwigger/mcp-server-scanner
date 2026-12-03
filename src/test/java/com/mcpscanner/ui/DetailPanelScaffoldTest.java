@@ -9,6 +9,7 @@ import com.mcpscanner.mcp.McpResourceTemplateDefinition;
 import com.mcpscanner.mcp.McpToolDefinition;
 import com.mcpscanner.scan.ScanMode;
 import com.mcpscanner.scan.ScanTarget;
+import com.mcpscanner.testutil.HtmlViews;
 import com.mcpscanner.ui.detail.DetailSession;
 import com.mcpscanner.ui.detail.DetailTabs;
 import com.mcpscanner.testutil.MontoyaTestFactory;
@@ -85,8 +86,8 @@ class DetailPanelScaffoldTest {
     void headingAndNameDisableHtml() {
         ToolDetailPanel detail = new ToolDetailPanel();
 
-        assertThat(detail.headingLabel().getClientProperty("html.disable")).isEqualTo(Boolean.TRUE);
-        assertThat(detail.nameBesideTitle().getClientProperty("html.disable")).isEqualTo(Boolean.TRUE);
+        assertThat(HtmlViews.rendersLiterally(detail.headingLabel())).isTrue();
+        assertThat(HtmlViews.rendersLiterally(detail.nameBesideTitle())).isTrue();
     }
 
     @Test

@@ -20,10 +20,9 @@ final class SessionBindingDescriptor {
     static final CheckDescriptor DESCRIPTOR = new CheckDescriptor(
             ID,
             "MCP session binding across identities",
-            "Once per host and compared identity, on a stateful MCP server, replays a captured tool call or "
-                    + "resource read with another identity's credentials on the owner's Mcp-Session-Id, with "
-                    + "anonymous and own-session controls. Reports a session that returns the owner's result to "
-                    + "another identity, or that another identity's credential rebinds.",
+            "Finds stateful MCP servers that let another user's credentials use or take over someone "
+                    + "else's session, exposing their results. Needs at least one compared user.",
+            "Tests whether another user's credentials can use or take over an existing MCP session.",
             CheckKind.REQUEST,
             AuditIssueSeverity.HIGH,
             AuditIssueConfidence.FIRM,

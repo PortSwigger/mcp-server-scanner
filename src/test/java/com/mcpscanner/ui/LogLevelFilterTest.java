@@ -8,9 +8,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 class LogLevelFilterTest {
 
     @Test
-    void allAcceptsEveryLevelButDebug() {
-        assertThat(Level.values()).filteredOn(level -> level != Level.DEBUG).allMatch(LogLevelFilter.ALL::accepts);
-        assertThat(LogLevelFilter.ALL.accepts(Level.DEBUG)).isFalse();
+    void allAcceptsEveryLevelIncludingDebug() {
+        assertThat(Level.values()).allMatch(LogLevelFilter.ALL::accepts);
     }
 
     @Test

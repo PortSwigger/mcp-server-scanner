@@ -1,5 +1,7 @@
 package com.mcpscanner.ui;
 
+import com.mcpscanner.testutil.HtmlViews;
+import com.mcpscanner.ui.widgets.SelectAllHeader;
 import com.mcpscanner.testutil.InMemoryPreferences;
 import burp.api.montoya.logging.Logging;
 import burp.api.montoya.persistence.PersistedObject;
@@ -7,12 +9,14 @@ import com.mcpscanner.mcp.McpToolDefinition;
 import com.mcpscanner.mcp.ToolAnnotations;
 import com.mcpscanner.config.ExtensionConfigStore;
 import com.mcpscanner.testutil.SwingTree;
+import com.mcpscanner.ui.widgets.Tooltips;
 import org.junit.jupiter.api.Test;
 
 import javax.swing.JCheckBox;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JTable;
+import javax.swing.plaf.basic.BasicHTML;
 import javax.swing.table.TableCellRenderer;
 import java.awt.Color;
 import java.awt.Component;
@@ -311,8 +315,7 @@ class ToolTablePanelTest {
 
         panel.table().setRowSelectionInterval(0, 0);
 
-        assertThat(panel.detailPanel().headingLabel()
-                .getClientProperty("html.disable")).isEqualTo(Boolean.TRUE);
+        assertThat(HtmlViews.rendersLiterally(panel.detailPanel().headingLabel())).isTrue();
     }
 
     @Test
@@ -321,31 +324,27 @@ class ToolTablePanelTest {
 
         Component component = renderNameCell(0);
 
-        assertThat(((JComponent) component).getClientProperty("html.disable"))
-                .isEqualTo(Boolean.TRUE);
+        assertThat(HtmlViews.rendersLiterally((JComponent) component)).isTrue();
     }
 
     @Test
-    void annotationTooltipEscapesServerSuppliedTitle() {
+    void annotationTooltipShowsAServerSuppliedTitleLiterally() {
         ToolAnnotations annotations = new ToolAnnotations("<html><img src=http://x>", true, null, null, null);
 
-        String tooltip = ToolTableModel.annotationTooltip(annotations);
+        String tooltip = Tooltips.text(ToolTableModel.annotationTooltip(annotations));
 
         assertThat(tooltip).doesNotStartWithIgnoringCase("<html>");
-        assertThat(tooltip).doesNotContain("<html>");
-        assertThat(tooltip).doesNotContain("<img");
-        assertThat(tooltip).contains("&lt;html&gt;&lt;img src=http://x&gt;");
+        assertThat(tooltip).contains("title=<html><img src=http://x>");
     }
 
     @Test
-    void annotationTooltipNeverHtmlInterpretedEvenWhenServerValueLeads() {
-        ToolAnnotations annotations = new ToolAnnotations("<html><b>x</b>", null, null, null, null);
+    void aLongAnnotationTooltipShowsTheServerSuppliedTitleLiterally() {
+        ToolAnnotations annotations = new ToolAnnotations("<html><b>x</b>", true, false, true, false);
 
-        String tooltip = ToolTableModel.annotationTooltip(annotations);
+        String tooltip = Tooltips.text(ToolTableModel.annotationTooltip(annotations));
 
-        assertThat(tooltip.trim().toLowerCase()).doesNotStartWith("<html>");
-        assertThat(tooltip).doesNotContain("<b>");
-        assertThat(tooltip).contains("&lt;b&gt;");
+        assertThat(BasicHTML.isHTMLString(tooltip)).isFalse();
+        assertThat(tooltip).contains("<html><b>x</b>").doesNotContain("&lt;");
     }
 
     private Component renderNameCell(int row) {

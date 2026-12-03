@@ -13,12 +13,11 @@ final class FileTraversalDescriptor {
     static final CheckDescriptor DESCRIPTOR = new CheckDescriptor(
             "file-traversal",
             "MCP file path traversal",
-            "Sends Unix and Windows traversal paths (absolute, encoded, double-encoded, mixed-separator, "
-                    + "NUL-terminated and escaping the field's own directory at several depths) and every case "
-                    + "spelling of .git paths through every MCP field, host files first and strongest form first, "
-                    + "stopping at the field's first confirmed whole-file read. It "
-                    + "reports recognisable file content that a matched missing-file path does not return, plus "
-                    + "filter bypasses and prefix-sibling root boundary failures.",
+            "Finds MCP fields that read files outside the intended directory through path traversal, "
+                    + "exposing configuration, credentials or source code. It reports recognisable file "
+                    + "content that a missing file does not return, plus bypassable filters and directory boundary "
+                    + "flaws.",
+            "Tests whether MCP fields can read files outside the intended directory through path traversal.",
             CheckKind.INSERTION_POINT,
             AuditIssueSeverity.HIGH,
             AuditIssueConfidence.FIRM,

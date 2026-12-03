@@ -21,13 +21,10 @@ final class SiblingRouteAuthParityDescriptor {
     static final CheckDescriptor DESCRIPTOR = new CheckDescriptor(
             ID,
             "MCP sibling route authentication parity",
-            "Once per host, confirms that the MCP endpoint refuses a catalog listing without credentials, then "
-                    + "replays it without credentials on the routes MCP servers commonly mount beside the endpoint "
-                    + "(mcp_message, messages, messages/, message, sse, mcp, mcp/; on Streamable HTTP a route "
-                    + "unauthenticated-request-execution sweeps is reported only when its nonexistent-route "
-                    + "control would make that check suppress it) and, on the legacy SSE "
-                    + "transport, on the message route the server advertised. Reports a route that returns the "
-                    + "same result as the authenticated request.",
+            "Finds routes beside the MCP endpoint, such as alternative message or SSE paths, that answer "
+                    + "without the credentials the endpoint itself requires. Runs only when the endpoint refuses "
+                    + "unauthenticated requests.",
+            "Tests whether routes beside the MCP endpoint answer without the credentials the endpoint requires.",
             CheckKind.HOST,
             AuditIssueSeverity.LOW,
             AuditIssueConfidence.FIRM,

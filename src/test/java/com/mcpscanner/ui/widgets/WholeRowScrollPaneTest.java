@@ -27,6 +27,33 @@ class WholeRowScrollPaneTest {
         assertThat(scroll.getViewport().getHeight() % ROW_HEIGHT).isNotZero();
     }
 
+    @Test
+    void scrolledToTheBottomTheLastRowStaysWholeAfterAnotherLayout() throws Exception {
+        WholeRowScrollPane scroll = laidOut(40, 230);
+        SwingUtilities.invokeAndWait(() -> {
+            JTable table = (JTable) scroll.getViewport().getView();
+            table.scrollRectToVisible(table.getCellRect(39, 0, true));
+            scroll.doLayout();
+            scroll.getViewport().doLayout();
+
+            assertThat(scroll.getViewport().getViewRect().contains(table.getCellRect(39, 0, true))).isTrue();
+        });
+    }
+
+    @Test
+    void aFrozenRowHeaderEndsOnTheSameWholeRowAsTheTable() throws Exception {
+        WholeRowScrollPane scroll = laidOut(40, 230);
+        SwingUtilities.invokeAndWait(() -> {
+            JTable frozen = new JTable(new DefaultTableModel(40, 1));
+            frozen.setRowHeight(ROW_HEIGHT);
+            scroll.setRowHeaderView(frozen);
+            scroll.doLayout();
+
+            assertThat(scroll.getRowHeader().getHeight()).isEqualTo(scroll.getViewport().getHeight());
+            assertThat(scroll.getRowHeader().getHeight() % ROW_HEIGHT).isZero();
+        });
+    }
+
     private static WholeRowScrollPane laidOut(int rows, int height) throws Exception {
         JTable table = new JTable(new DefaultTableModel(rows, 2));
         table.setRowHeight(ROW_HEIGHT);

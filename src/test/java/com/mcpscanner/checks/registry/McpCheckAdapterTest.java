@@ -39,7 +39,7 @@ import static org.mockito.Mockito.verify;
 class McpCheckAdapterTest {
 
     private static final CheckDescriptor DESCRIPTOR = new CheckDescriptor(
-            "demo-active", "Demo", "desc",
+            "demo-active", "Demo", "desc", "Summary.",
             CheckKind.REQUEST, AuditIssueSeverity.MEDIUM, AuditIssueConfidence.FIRM,
             true, List.of());
 
@@ -60,7 +60,7 @@ class McpCheckAdapterTest {
     @Test
     void checkNameUsesBurpIssueNameWhenPresent() {
         CheckDescriptor withBurpName = new CheckDescriptor(
-                "demo-active", "UI Display", "desc",
+                "demo-active", "UI Display", "desc", "Summary.",
                 CheckKind.REQUEST, AuditIssueSeverity.MEDIUM, AuditIssueConfidence.FIRM,
                 true, List.of(), Optional.of("Burp Issue Name"));
 

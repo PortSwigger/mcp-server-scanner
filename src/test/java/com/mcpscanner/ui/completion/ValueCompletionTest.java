@@ -22,7 +22,9 @@ class ValueCompletionTest {
     private final FakeCompletionGateway gateway = new FakeCompletionGateway();
     private final RecordingCompletionDialogs dialogs = new RecordingCompletionDialogs();
     private final List<Boolean> ranInBackground = new ArrayList<>();
-    private final ValueCompletion completion = new ValueCompletion(gateway, this::runRecordingBackground, dialogs);
+    private final List<String> copied = new ArrayList<>();
+    private final ValueCompletion completion = new ValueCompletion(gateway, this::runRecordingBackground, dialogs,
+            copied::add);
 
     @Test
     void offersOneEnabledAskItemWhenTheServerCanBeAsked() {
@@ -62,11 +64,11 @@ class ValueCompletionTest {
         completion.forTemplateVariables("repo://{owner}").menuFor("owner");
 
         assertThat(gateway.requests()).isEmpty();
-        assertThat(dialogs.askedFor()).isEmpty();
+        assertThat(dialogs.shown()).isEmpty();
     }
 
     @Test
-    void clickingAsksForTheTypedValueThenSendsAPromptCompletionOffTheEdtAndShowsTheValues() {
+    void askingSendsAPromptCompletionForTheTypedValueOffTheEdtAndShowsTheValues() {
         dialogs.typeValue("py");
         gateway.answerWith(request -> new CompletionOutcome.Values(List.of("python", "pytorch"), 2, false));
         JPopupMenu menu = completion.forPromptArguments("code_review").menuFor("language").orElseThrow();
@@ -75,14 +77,14 @@ class ValueCompletionTest {
 
         itemOf(menu).doClick();
 
-        assertThat(dialogs.askedFor()).containsExactly("language");
         assertThat(gateway.requests()).containsExactly(
                 new CompletionRequest(new CompletionReference.Prompt("code_review"), "language", "py"));
         assertThat(ranInBackground).containsExactly(true);
         assertThat(dialogs.shown()).singleElement().satisfies(shown -> {
             assertThat(shown.parent()).isSameAs(invoker);
-            assertThat(shown.title()).isEqualTo("Values for language");
-            assertThat(shown.text()).startsWith("python\npytorch\n").contains("Shown: 2 of 2");
+            assertThat(shown.argumentName()).isEqualTo("language");
+            assertThat(shown.values()).isEqualTo(new ServerValues(List.of("python", "pytorch"),
+                    "2 values from the server"));
         });
     }
 
@@ -95,8 +97,8 @@ class ValueCompletionTest {
     }
 
     @Test
-    void cancellingTheValuePromptSendsNothing() {
-        dialogs.cancelInput();
+    void closingWithoutAskingSendsNothing() {
+        dialogs.closeWithoutAsking();
 
         itemOf(completion.forPromptArguments("code_review").menuFor("language").orElseThrow()).doClick();
 
@@ -111,7 +113,8 @@ class ValueCompletionTest {
         itemOf(completion.forPromptArguments("p").menuFor("a").orElseThrow()).doClick();
 
         assertThat(dialogs.shown()).singleElement()
-                .satisfies(shown -> assertThat(shown.text()).isEqualTo("The server could not be asked: HTTP 500"));
+                .satisfies(shown -> assertThat(shown.values().heading())
+                        .isEqualTo("The server could not be asked: HTTP 500"));
     }
 
     @Test
@@ -123,10 +126,27 @@ class ValueCompletionTest {
         itemOf(completion.forPromptArguments("p").menuFor("a").orElseThrow()).doClick();
 
         assertThat(dialogs.shown()).singleElement()
-                .satisfies(shown -> assertThat(shown.text()).isEqualTo("The server could not be asked: boom"));
+                .satisfies(shown -> assertThat(shown.values().heading())
+                        .isEqualTo("The server could not be asked: boom"));
     }
 
-    private void runRecordingBackground(Supplier<String> work, Consumer<String> showOnEdt) {
+    @Test
+    void thePickedValueIsCopiedToTheClipboard() {
+        dialogs.pick("python");
+
+        itemOf(completion.forPromptArguments("p").menuFor("a").orElseThrow()).doClick();
+
+        assertThat(copied).containsExactly("python");
+    }
+
+    @Test
+    void closingCopiesNothing() {
+        itemOf(completion.forPromptArguments("p").menuFor("a").orElseThrow()).doClick();
+
+        assertThat(copied).isEmpty();
+    }
+
+    private void runRecordingBackground(Supplier<ServerValues> work, Consumer<ServerValues> showOnEdt) {
         ranInBackground.add(true);
         showOnEdt.accept(work.get());
     }

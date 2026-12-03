@@ -6,6 +6,7 @@ import com.mcpscanner.ui.widgets.PrimaryActionButton;
 import com.mcpscanner.ui.widgets.SecretField;
 import com.mcpscanner.ui.widgets.SwingHtmlGuard;
 import com.mcpscanner.ui.widgets.ThemeColors;
+import com.mcpscanner.ui.widgets.Tooltips;
 import com.mcpscanner.ui.widgets.WarningBanner;
 
 import javax.swing.BorderFactory;
@@ -44,7 +45,7 @@ public final class CredentialPrompt extends JPanel {
     private final PrimaryActionButton saveAndConnect = new PrimaryActionButton("Save and connect");
     private final HyperlinkLabel otherCredentials = new HyperlinkLabel("Other credentials…");
     private final PrimaryActionButton action = new PrimaryActionButton("");
-    private final JButton dismiss = new JButton("Cancel");
+    private final JButton dismiss = SwingHtmlGuard.button("Cancel");
     private Optional<CredentialNeed> shown = Optional.empty();
     private Optional<CredentialNeed> dismissed = Optional.empty();
 
@@ -67,7 +68,7 @@ public final class CredentialPrompt extends JPanel {
         fixWidth(token, TOKEN_WIDTH);
         saveAndConnect.setPrimary(true);
         action.setPrimary(true);
-        otherCredentials.setToolTipText("Opens the primary user in Users to choose custom headers or OAuth sign-in");
+        Tooltips.set(otherCredentials, "Choose custom headers or OAuth sign-in for the primary user");
         assemble(icon(), title, Box.createHorizontalGlue(), token, saveAndConnect, otherCredentials, action, dismiss);
         wire();
         setVisible(false);
@@ -124,8 +125,8 @@ public final class CredentialPrompt extends JPanel {
         CredentialPromptText text = CredentialPromptText.of(need, primaryName(), mode);
         title.setText(text.title());
         title.setForeground(UIManager.getColor("Label.foreground"));
-        setToolTipText(SwingHtmlGuard.escapeHtml(text.detail()));
-        title.setToolTipText(getToolTipText());
+        Tooltips.set(this, text.detail());
+        Tooltips.set(title, text.detail());
     }
 
     private void render(CredentialNeed need) {
@@ -207,7 +208,7 @@ public final class CredentialPrompt extends JPanel {
     }
 
     private static JLabel icon() {
-        JLabel icon = new JLabel("▲");
+        JLabel icon = SwingHtmlGuard.label("▲");
         icon.setForeground(ThemeColors.warning());
         return icon;
     }

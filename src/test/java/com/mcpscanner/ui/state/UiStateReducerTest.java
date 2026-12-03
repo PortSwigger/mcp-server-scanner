@@ -347,6 +347,36 @@ class UiStateReducerTest {
     }
 
     @Test
+    void terminalAuthFailureOfTheSavedSessionBeingConnectedSignsInAgain() {
+        Cancellable worker = Mockito.mock(Cancellable.class);
+        UiConnectionState connecting = UiConnectionState.connecting(savedSessionAttempt(), worker,
+                ConnectPhase.CONNECT, "Listing tools…");
+
+        UiStateReducer.Reduction result = reducer.reduce(connecting, UiAction.AuthTerminallyFailed.INSTANCE);
+
+        assertThat(result.state()).isInstanceOf(UiConnectionState.Disconnected.class);
+        assertThat(result.sideEffects()).containsExactly(
+                UiSideEffect.ReleaseConnectionAuth.INSTANCE,
+                UiSideEffect.RetireConnection.INSTANCE,
+                new UiSideEffect.CancelConnect(worker),
+                UiSideEffect.RunDisconnect.INSTANCE,
+                UiSideEffect.ClearOAuthStrategy.INSTANCE,
+                UiSideEffect.ClearAutoDiscoveredOAuthFields.INSTANCE,
+                UiSideEffect.ClearInventory.INSTANCE,
+                UiSideEffect.SignInAgain.INSTANCE);
+    }
+
+    @Test
+    void terminalAuthFailureDuringAFreshSignInLeavesTheAttemptToReportItsOwnFailure() {
+        UiConnectionState connecting = connecting();
+
+        UiStateReducer.Reduction result = reducer.reduce(connecting, UiAction.AuthTerminallyFailed.INSTANCE);
+
+        assertThat(result.state()).isSameAs(connecting);
+        assertThat(result.sideEffects()).isEmpty();
+    }
+
+    @Test
     void terminalAuthFailureOutsideConnectedIsIgnored() {
         UiStateReducer.Reduction result = reducer.reduce(
                 UiConnectionState.disconnected(), UiAction.AuthTerminallyFailed.INSTANCE);
@@ -461,6 +491,11 @@ class UiStateReducerTest {
                 List.<McpResourceTemplateDefinition>of(),
                 List.<McpPromptDefinition>of(),
                 ServerMetadata.empty());
+    }
+
+    private static ConnectAttempt savedSessionAttempt() {
+        return ConnectAttempt.withSnapshot("https://mcp.example.com/mcp", TransportType.AUTO, "mcp.example.com",
+                "OAuth 2.1", Mockito.mock(com.mcpscanner.auth.AuthStrategy.class));
     }
 
     private static UiConnectionState connecting() {

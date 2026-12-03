@@ -119,7 +119,7 @@ class SharedOAuthSessionStepUpTest {
         MutableClock clock = new MutableClock(Instant.parse("2026-01-01T00:00:00Z"));
         SharedOAuthSession session = session(clock, request -> {
             if (exchanges.size() > 1) {
-                return new TokenResponse(400, Map.of("error", "invalid_grant",
+                return new TokenResponse(503, Map.of("error", "temporarily_unavailable",
                         "error_description", "secret-marker"));
             }
             return tokenResponse(exchanges.size() - 1);
@@ -142,12 +142,33 @@ class SharedOAuthSessionStepUpTest {
     }
 
     @Test
+    void refreshRejectedForAForgottenClientIsTerminalAtOnceAndNotifiesTheListener() {
+        SharedOAuthSession session = session(Clock.systemUTC(), request -> exchanges.size() > 1
+                ? new TokenResponse(401, Map.of("error", "invalid_client", "error_description", "secret-marker"))
+                : tokenResponse(0));
+        McpEventLog log = new McpEventLog(null);
+        OAuthAuthCodeStrategy strategy = strategy(session, ignored -> AuthorizationApproval.DENIED,
+                Clock.systemUTC(), log);
+        AtomicInteger listenerCalls = new AtomicInteger();
+        strategy.setTerminalFailureListener(listenerCalls::incrementAndGet);
+
+        assertThat(strategy.refresh()).isFalse();
+        assertThat(strategy.refresh()).isFalse();
+
+        assertThat(strategy.isTerminallyFailed()).isTrue();
+        assertThat(listenerCalls).hasValue(1);
+        assertThat(exchanges).hasSize(2);
+        assertThat(log.snapshot()).anyMatch(entry -> entry.message().contains("invalid_client"))
+                .noneMatch(entry -> entry.message().contains("secret-marker"));
+    }
+
+    @Test
     void successfulSharedRefreshResetsConsecutiveFailureCount() {
         MutableClock clock = new MutableClock(Instant.parse("2026-01-01T00:00:00Z"));
         SharedOAuthSession session = session(clock, request -> {
             int requestCount = exchanges.size();
             if (requestCount == 2 || requestCount == 3 || requestCount >= 5) {
-                return new TokenResponse(400, Map.of("error", "invalid_grant"));
+                return new TokenResponse(503, Map.of());
             }
             return tokenResponse(requestCount - 1);
         });
@@ -243,6 +264,27 @@ class SharedOAuthSessionStepUpTest {
         assertThat(provider.headers()).containsEntry("Authorization", "Bearer access-3");
         assertThat(recovery.recover(challenge())).isEqualTo(RecoveryResult.STOP);
         assertThat(prompts).hasSize(1);
+    }
+
+    @Test
+    void aRetiredSignInNeitherPromptsForScopesNorSendsItsToken() {
+        SharedOAuthSession session = session();
+        List<Set<String>> prompts = new ArrayList<>();
+        var strategy = strategy(session, scopes -> {
+            prompts.add(scopes);
+            return AuthorizationApproval.APPROVED;
+        });
+        var provider = strategy.sharedCredentialProvider().orElseThrow();
+
+        strategy.retire();
+
+        assertThat(provider.beginOperation("tools/list").recover(challenge())).isEqualTo(RecoveryResult.DENIED);
+        assertThat(prompts).isEmpty();
+        assertThat(authorizations).hasSize(1);
+        org.assertj.core.api.Assertions.assertThatThrownBy(provider::headers)
+                .isInstanceOf(OAuthException.class).hasMessageContaining("signed in again");
+        org.assertj.core.api.Assertions.assertThatThrownBy(strategy::headers)
+                .isInstanceOf(OAuthException.class).hasMessageContaining("signed in again");
     }
 
     @Test

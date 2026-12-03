@@ -399,4 +399,34 @@ public class DeletedTypesTest {
                     .because("Issue evidence is always the raw exchange: a tester reproduces a finding by sending "
                             + "its evidence to Repeater, which masked credentials or tokens would break. Log "
                             + "redaction lives in logging.LogRedaction and never touches issue evidence.");
+
+    @ArchTest
+    static final ArchRule write_read_back_must_not_return =
+            noClasses().should().haveFullyQualifiedName("com.mcpscanner.access.WritePlanner")
+                    .orShould().haveFullyQualifiedName("com.mcpscanner.access.WritePlan")
+                    .orShould().haveFullyQualifiedName("com.mcpscanner.access.WritePlans")
+                    .orShould().haveFullyQualifiedName("com.mcpscanner.access.SelfRecord")
+                    .orShould().haveFullyQualifiedName("com.mcpscanner.access.WriteCanary")
+                    .orShould().haveFullyQualifiedName("com.mcpscanner.access.ToolInputs")
+                    .orShould().haveFullyQualifiedName("com.mcpscanner.access.comparison.WriteReadBack")
+                    .orShould().haveFullyQualifiedName("com.mcpscanner.access.comparison.WriteReadBacks")
+                    .orShould().haveFullyQualifiedName("com.mcpscanner.access.comparison.WriteCanaries")
+                    .orShould().haveFullyQualifiedName("com.mcpscanner.access.comparison.RecordChange")
+                    .orShould().haveFullyQualifiedName("com.mcpscanner.checks.api.crossidentity.ResultFields")
+                    .orShould().haveFullyQualifiedName("com.mcpscanner.identity.RegistryOwnedValuesById")
+                    .orShould().haveFullyQualifiedName("com.mcpscanner.scan.IdentityWriteValues")
+                    .because("Removed on 2026-11-25: reading the owner's record back after a peer's write, with "
+                            + "per-user canaries and the owner's selector injected into write calls, fitted only one "
+                            + "server shape (a no-argument 'my account' read tool plus a write with an "
+                            + "optional same-named selector) and was not worth maintaining.");
+
+    @ArchTest
+    static final ArchRule collect_ids_write_tool_chooser_must_not_return =
+            noClasses().should().haveFullyQualifiedName("com.mcpscanner.ui.access.WriteToolOptInControl")
+                    .orShould().haveFullyQualifiedName("com.mcpscanner.ui.access.WriteToolChooser")
+                    .orShould().haveFullyQualifiedName("com.mcpscanner.ui.access.WriteToolTicks")
+                    .orShould().haveFullyQualifiedName("com.mcpscanner.access.mining.WriteToolOptIn")
+                    .because("Removed on 2026-11-27: Collect IDs calls only the tools ticked in the Access "
+                            + "table, the one selection Check access also reads; a second list of chosen tools "
+                            + "let the two disagree.");
 }

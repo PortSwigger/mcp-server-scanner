@@ -14,7 +14,7 @@ public final class DetailLabels {
     }
 
     public static JLabel literal(String text) {
-        return SwingHtmlGuard.disableHtml(new JLabel(text));
+        return SwingHtmlGuard.label(text);
     }
 
     public static JLabel muted(String text) {

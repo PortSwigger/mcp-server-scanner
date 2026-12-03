@@ -80,7 +80,7 @@ class ScanEntryPointsTest {
     void setUp() {
         when(fixture.session.scannerHeaders())
                 .thenReturn(Map.of("Mcp-Session-Id", "live", "MCP-Protocol-Version", "2024-11-05"));
-        fixture.scanPrompt = (parent, tools, count, invoker) -> {
+        fixture.scanPrompt = (parent, tools, invoker) -> {
             confirmationPrompts.add(tools);
             return new DestructiveScanConfirmation.Result(true, false);
         };
@@ -96,7 +96,8 @@ class ScanEntryPointsTest {
         McpScannerTab tab = connectedWithEverythingTicked();
         onEdt(() -> click(scanButton(tab)));
 
-        assertThat(families(awaitLaunch())).isEqualTo(EnumSet.complementOf(EnumSet.of(RequestFamily.CLIENT_REGISTRATION)));
+        assertThat(families(awaitLaunch())).isEqualTo(EnumSet.complementOf(EnumSet.of(
+                RequestFamily.CLIENT_REGISTRATION, RequestFamily.SERVER_DISCOVER)));
     }
 
     @ParameterizedTest
@@ -192,7 +193,7 @@ class ScanEntryPointsTest {
 
     @Test
     void scanningOneDestructiveToolNeedsConfirmationAndStopsWhenDeclined() throws Exception {
-        fixture.scanPrompt = (parent, tools, count, invoker) -> {
+        fixture.scanPrompt = (parent, tools, invoker) -> {
             confirmationPrompts.add(tools);
             return new DestructiveScanConfirmation.Result(false, false);
         };
@@ -219,8 +220,8 @@ class ScanEntryPointsTest {
         onEdt(() -> scanSelectedRow(tools(tab).table(), tools(tab).detailPanel().header(), 0));
         McpScannerTabFixture.flushEdt();
 
-        assertThat(asked).singleElement().satisfies(lines -> assertThat(lines.items())
-                .anyMatch(item -> item.contains("doc_id=d-alice-0001 (collected)")));
+        assertThat(asked).singleElement().satisfies(lines -> assertThat(lines.rows())
+                .anyMatch(row -> row.get(2).contains("doc_id=d-alice-0001 (collected)")));
         verify(fixture.scanLauncher, never()).launchScan(any(ScanMode.class), anyString(), any(GeneratedScan.class), anyMap());
     }
 

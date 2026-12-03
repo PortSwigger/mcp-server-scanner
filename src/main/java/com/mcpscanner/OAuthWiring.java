@@ -25,12 +25,12 @@ record OAuthWiring(BoundedHostResolver dnsResolver,
                    OAuthMetadataDiscoverer discoverer,
                    OptionalGrantAuthFactory optionalGrants) {
 
-    static OAuthWiring create(MontoyaApi api, ExtensionFoundation foundation, Http http) {
+    static OAuthWiring create(MontoyaApi api, ExtensionFoundation foundation, Http http,
+                              SuspiciousDestinationConfirmer destinationConfirmer) {
         McpEventLog eventLog = foundation.eventLog();
         BoundedHostResolver dnsResolver = HostResolver.defaultResolver();
         DefaultSuspiciousDestinationGate gate = DefaultSuspiciousDestinationGate.prompting(
-                SuspiciousDestinationConfirmer.swing(eventLog, () -> api.userInterface().swingUtils().suiteFrame()),
-                dnsResolver, eventLog);
+                destinationConfirmer, dnsResolver, eventLog);
         ActiveCallbackListeners callbackListeners = new ActiveCallbackListeners();
         return new OAuthWiring(dnsResolver, gate, callbackListeners,
                 authorizationFlow(api, foundation, http, gate, callbackListeners, BrowserLauncher.desktop(eventLog)),

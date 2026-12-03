@@ -4,6 +4,7 @@ import com.mcpscanner.checks.api.Principal;
 import com.mcpscanner.ui.widgets.SwingHtmlGuard;
 import com.mcpscanner.ui.widgets.ThemeColors;
 
+import com.mcpscanner.ui.widgets.Tooltips;
 import javax.swing.JCheckBox;
 import javax.swing.JScrollPane;
 import javax.swing.JTable;
@@ -87,7 +88,7 @@ final class IdentityTable extends JTable {
             public String getToolTipText(MouseEvent event) {
                 int column = columnAtPoint(event.getPoint());
                 return column >= 0 && convertColumnIndexToModel(column) == IdentityTableModel.ACCESS
-                        ? model.accessHeading() : null;
+                        ? Tooltips.text(model.accessHeading()) : null;
             }
         };
     }
@@ -126,7 +127,7 @@ final class IdentityTable extends JTable {
         public Component getTableCellRendererComponent(JTable table, Object value, boolean selected,
                                                        boolean focused, int row, int column) {
             super.getTableCellRendererComponent(table, value, selected, focused, row, column);
-            setToolTipText(SwingHtmlGuard.escapeHtml(String.valueOf(value)));
+            Tooltips.set(this, String.valueOf(value));
             if (!selected) {
                 setForeground(column == IdentityTableModel.STATUS ? statusColour(String.valueOf(value))
                         : table.getForeground());

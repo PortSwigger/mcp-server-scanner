@@ -8,6 +8,7 @@ import burp.api.montoya.http.message.requests.HttpRequest;
 import burp.api.montoya.http.message.responses.HttpResponse;
 import com.mcpscanner.http.ForwardingHttp;
 import com.mcpscanner.mcp.RetryAfter;
+import com.mcpscanner.mcp.Sleeper;
 import com.mcpscanner.mcp.TooManyRequests;
 
 import java.time.Clock;
@@ -19,7 +20,7 @@ import java.util.function.Function;
 
 public final class RetryAfterHonouringHttp extends ForwardingHttp {
 
-    public static final Duration MAX_WAIT = Duration.ofMinutes(5);
+    public static final Duration MAX_WAIT = RetryAfter.LONGEST_HONOURED;
 
     private final CheckLog log;
     private final Predicate<String> firstNotice;
@@ -84,6 +85,10 @@ public final class RetryAfterHonouringHttp extends ForwardingHttp {
         String host = hostOf(request);
         if (!waits.onWaitingThread()) {
             notWaiting(host, "not waiting on a concurrent probe");
+            return first;
+        }
+        if (!waits.resendable(request)) {
+            notWaiting(host, "a request that may write is never resent");
             return first;
         }
         return honourableWait(first.response(), host)

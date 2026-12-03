@@ -11,6 +11,7 @@ public final class LabelledRenderer<T> extends DefaultListCellRenderer {
     private final Function<? super T, String> label;
 
     private LabelledRenderer(Class<T> type, Function<? super T, String> label) {
+        SwingHtmlGuard.disableHtml(this);
         this.type = type;
         this.label = label;
     }

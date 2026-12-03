@@ -11,6 +11,7 @@ import com.mcpscanner.ui.sendto.SendToDestination;
 import com.mcpscanner.ui.widgets.SideDrawer;
 
 import javax.swing.AbstractButton;
+import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JMenuItem;
 import javax.swing.JTable;
@@ -60,8 +61,22 @@ final class EditionTabProbe {
         });
     }
 
+    static List<Component> visibleComponentsInSection(McpScannerTab tab, String section) throws Exception {
+        return fromEdt(() -> {
+            SideDrawer drawer = drawer(tab);
+            drawer.expand(section);
+            return SwingTree.visibleDescendants(drawer);
+        });
+    }
+
     static List<String> texts(List<Component> components) {
         return components.stream().map(EditionTabProbe::textOf).flatMap(Optional::stream).toList();
+    }
+
+    static List<String> tooltips(List<Component> components) {
+        return components.stream().filter(JComponent.class::isInstance)
+                .map(component -> ((JComponent) component).getToolTipText())
+                .filter(java.util.Objects::nonNull).distinct().toList();
     }
 
     static boolean isLabelled(String text, String label) {

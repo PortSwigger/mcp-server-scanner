@@ -13,6 +13,7 @@ import com.mcpscanner.checks.api.CheckLog;
 import com.mcpscanner.checks.api.ConnectionScoped;
 import com.mcpscanner.checks.api.ImplementedKind;
 import com.mcpscanner.checks.api.McpCheck;
+import com.mcpscanner.checks.api.NeedsHeldCredentials;
 import com.mcpscanner.checks.api.ReplyRequirement;
 import com.mcpscanner.checks.api.RetryAfterHonouringHttp;
 import com.mcpscanner.checks.api.RetryAfterWaits;
@@ -22,6 +23,8 @@ import com.mcpscanner.checks.shared.scancontext.CurrentInvocation;
 import com.mcpscanner.checks.shared.scancontext.CurrentScan;
 import com.mcpscanner.checks.shared.scancontext.ScanContext;
 import com.mcpscanner.checks.shared.scancontext.ScanNotices;
+import com.mcpscanner.http.CancellableHttp;
+import com.mcpscanner.http.CancelledScanSend;
 import com.mcpscanner.http.ConnectionReuse;
 import com.mcpscanner.http.ScanQueueBypass;
 import com.mcpscanner.http.ConnectionReusingHttp;
@@ -44,8 +47,13 @@ import java.util.function.Supplier;
 
 public abstract class McpCheckAdapter<C extends McpCheck> implements ActiveScanCheck, ManagedCheck, ConnectionScoped {
 
+    private static final SkipReason FOREIGN_ORIGIN = SkipReason.notApplicable("the request is not on the connected"
+            + " server's origin, and the extension sends the connected server's and compared users' credentials only"
+            + " to that origin");
     private static final String RESENT_OUTSIDE_BURP = "Burp refused a streamed reply, so probes were sent again outside"
             + " Burp; a probe Burp had already put on the wire reached the server twice";
+    private static final SkipReason CANCELLED_MID_RUN = new SkipReason(SkipReason.Kind.SCAN_CANCELLED,
+            "no probe was sent after the scan was cancelled");
     private static final String MISSING_REPLY = "Burp gave the extension no reply: it withholds streamed replies,"
             + " and a timeout or dropped connection looks the same";
 
@@ -179,22 +187,38 @@ public abstract class McpCheckAdapter<C extends McpCheck> implements ActiveScanC
 
     private AuditResult run(HttpRequestResponse baseRequestResponse, AuditInsertionPoint insertionPoint,
                             StreamingRefusalWatch watch) {
+        CancellableHttp cancellable = new CancellableHttp(watch, scanCancelled(CurrentScan.get()));
         try (ExchangeLease lease = upstreamEvidence.retaining()) {
             lease.hold(baseRequestResponse);
             List<AuditIssue> issues = CurrentInvocation.holding(lease, () ->
-                    reportable(runUnderLease(baseRequestResponse, insertionPoint, watch, lease)));
+                    reportable(runUnderLease(baseRequestResponse, insertionPoint, cancellable, lease)));
             instrumentation.reported(descriptor().id(), issues);
             warnIfProbesWereResent(watch);
+            noteStoppedByCancel(baseRequestResponse, cancellable);
             return AuditResult.auditResult(issuesToReturnToBurp(issues, watch));
         }
     }
 
     private List<AuditIssue> runUnderLease(HttpRequestResponse baseRequestResponse, AuditInsertionPoint insertionPoint,
-                                           StreamingRefusalWatch watch, ExchangeLease lease) {
+                                           Http http, ExchangeLease lease) {
         String checkId = descriptor().id();
-        AuditResult result = ScanCheckLogging.runAndLog(eventLog, checkId, requests -> runApplicableCheck(
-                baseRequestResponse, insertionPoint, probeHttp(checkId, watch, requests, lease)));
+        AuditResult result = ScanCheckLogging.runAndLog(eventLog, checkId, requests -> untilCancelled(() ->
+                runApplicableCheck(baseRequestResponse, insertionPoint, probeHttp(checkId, http, requests, lease))));
         return upstreamEvidence.translate(result.auditIssues());
+    }
+
+    private static AuditResult untilCancelled(Supplier<AuditResult> audit) {
+        try {
+            return audit.get();
+        } catch (CancelledScanSend stopped) {
+            return AuditResult.auditResult(List.of());
+        }
+    }
+
+    private void noteStoppedByCancel(HttpRequestResponse baseRequestResponse, CancellableHttp cancellable) {
+        if (cancellable.refusedAfterCancel()) {
+            log.notRun(SkipSubject.of(baseRequestResponse), CANCELLED_MID_RUN);
+        }
     }
 
     private List<AuditIssue> reportable(List<AuditIssue> translated) {
@@ -229,11 +253,17 @@ public abstract class McpCheckAdapter<C extends McpCheck> implements ActiveScanC
     private Http probeHttp(String checkId, Http http, RequestTally requests, ExchangeLease lease) {
         return instrumentation.probeHttp(checkId, new RetainingHttp(new RetryAfterHonouringHttp(
                 CountingHttp.counting(http, requests), log, CurrentScan::firstNotice,
-                RetryAfterWaits.onThisThreadOnly(scanStillRunning(CurrentScan.get()))), lease));
+                RetryAfterWaits.onThisThreadOnly(scanStillRunning(CurrentScan.get()))
+                        .resendingOnly(connectionReuse::resendable)), lease));
     }
 
     private static BooleanSupplier scanStillRunning(Optional<ScanContext> scan) {
-        return () -> scan.map(context -> !context.cancelled()).orElse(true);
+        BooleanSupplier cancelled = scanCancelled(scan);
+        return () -> !cancelled.getAsBoolean();
+    }
+
+    private static BooleanSupplier scanCancelled(Optional<ScanContext> scan) {
+        return () -> scan.map(ScanContext::cancelled).orElse(false);
     }
 
     public final List<AuditIssue> lateIssues(List<AuditIssue> issues) {
@@ -276,6 +306,9 @@ public abstract class McpCheckAdapter<C extends McpCheck> implements ActiveScanC
         }
         if (!ReplyRequirement.permits(check, baseRequestResponse)) {
             return Optional.of(SkipReason.notification());
+        }
+        if (check instanceof NeedsHeldCredentials needs && !needs.holdsCredentialsFor(baseRequestResponse.httpService())) {
+            return Optional.of(FOREIGN_ORIGIN);
         }
         if (runsOncePerCall() && probeCalls.include(baseRequestResponse)) {
             return Optional.of(SkipReason.notApplicable("a probe call repeats its base call; checked there"));

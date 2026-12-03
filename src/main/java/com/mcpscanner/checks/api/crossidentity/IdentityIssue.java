@@ -16,12 +16,18 @@ import java.util.List;
 import java.util.Objects;
 
 public record IdentityIssue(String name, AuditIssueSeverity severity, AuditIssueConfidence confidence,
-                            String background, String strength, IdentityObservation observation) {
+                            String background, String strength, String remediation,
+                            IdentityObservation observation) {
 
     public static final String REMEDIATION = "Bind every MCP tool and resource dispatch to the authenticated "
             + "principal: check object ownership or tenant membership and the required role or scope on each call, "
             + "and never treat an Mcp-Session-Id as a credential or let another principal's credential rebind a "
             + "session.";
+
+    public IdentityIssue(String name, AuditIssueSeverity severity, AuditIssueConfidence confidence, String background,
+                         String strength, IdentityObservation observation) {
+        this(name, severity, confidence, background, strength, REMEDIATION, observation);
+    }
 
     public static ConsolidationAction consolidate(AuditIssue existing, AuditIssue candidate) {
         return IssueIdentity.keepStrongerOfSameSubject(existing, candidate);
@@ -33,7 +39,7 @@ public record IdentityIssue(String name, AuditIssueSeverity severity, AuditIssue
 
     public AuditIssue render(OperationSeed seed, ReplayedOperation replayed, List<Cwe> cwes,
                              List<String> references) {
-        return AuditIssue.auditIssue(name, detail(seed, replayed), REMEDIATION, seed.request().url(), severity, confidence,
+        return AuditIssue.auditIssue(name, detail(seed, replayed), remediation, seed.request().url(), severity, confidence,
                 IssueMetadataRenderer.background(background, cwes, references),
                 "", severity, evidence().toArray(HttpRequestResponse[]::new));
     }

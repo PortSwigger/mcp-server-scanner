@@ -6,6 +6,7 @@ import javax.swing.JScrollPane;
 import javax.swing.SwingUtilities;
 import javax.swing.text.BadLocationException;
 import java.awt.geom.Rectangle2D;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -23,7 +24,7 @@ class HangingIndentLogTest {
         SwingUtilities.invokeAndWait(() -> {
             HangingIndentLog log = new HangingIndentLog(PREFIX.length());
             JScrollPane scroll = new JScrollPane(log);
-            log.replaceAll(PREFIX + MESSAGE + URL + "\n");
+            log.replaceAll(List.of(PREFIX + MESSAGE + URL + "\n"));
             layOut(scroll, 300);
 
             if (log.getWidth() > scroll.getViewport().getWidth()) {
@@ -43,7 +44,7 @@ class HangingIndentLogTest {
         SwingUtilities.invokeAndWait(() -> {
             HangingIndentLog log = new HangingIndentLog(PREFIX.length());
             JScrollPane scroll = new JScrollPane(log);
-            log.replaceAll(PREFIX + URL + "\n");
+            log.replaceAll(List.of(PREFIX + URL + "\n"));
             layOut(scroll, 300);
             int narrow = log.getPreferredSize().height;
             layOut(scroll, 3000);
@@ -57,12 +58,14 @@ class HangingIndentLogTest {
         AtomicReference<String> text = new AtomicReference<>();
         SwingUtilities.invokeAndWait(() -> {
             HangingIndentLog log = new HangingIndentLog(PREFIX.length());
-            log.replaceAll("first\nsecond\n");
-            log.appendLine("third\nfourth\n");
-            log.removeLines(1, 2);
+            HangingIndentLog.Line second = log.replaceAll(List.of("first\n", "second\n")).get(1);
+            HangingIndentLog.Line third = log.appendLine("third\nfourth\n");
+            log.appendLine("fifth\n");
+            log.remove(second);
+            log.remove(third);
             text.set(log.getText());
         });
-        assertThat(text.get().lines()).containsExactly("first", "fourth");
+        assertThat(text.get().lines()).containsExactly("first", "fifth");
     }
 
     private static void layOut(JScrollPane scroll, int width) {

@@ -14,6 +14,7 @@ import java.util.regex.Pattern;
 public final class RetryAfter {
 
     public static final String HEADER = "Retry-After";
+    public static final Duration LONGEST_HONOURED = Duration.ofMinutes(5);
 
     private static final Pattern DELAY_SECONDS = Pattern.compile("\\d+");
     private static final int MAXIMUM_EXACT_DIGITS = 18;

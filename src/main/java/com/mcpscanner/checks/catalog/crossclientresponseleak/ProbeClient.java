@@ -5,6 +5,7 @@ import burp.api.montoya.http.message.HttpRequestResponse;
 import com.mcpscanner.checks.api.CheckLog;
 import com.mcpscanner.checks.catalog.crossclientresponseleak.TrialOutcome.Verdict;
 import com.mcpscanner.checks.shared.session.ProbeSessions;
+import com.mcpscanner.checks.shared.session.SessionCleanup;
 import com.mcpscanner.mcp.McpMethods;
 import com.mcpscanner.core.connection.HttpProbeSession;
 import com.mcpscanner.core.protocol.McpFlow;
@@ -49,11 +50,7 @@ final class ProbeClient implements AutoCloseable {
 
     @Override
     public void close() {
-        try {
-            session.close();
-        } catch (RuntimeException failedTermination) {
-            log.info("probe session DELETE failed: " + describe(failedTermination));
-        }
+        SessionCleanup.delete(session);
     }
 
     private Optional<McpFlow.HttpResponse> send(String params, long requestId) {
