@@ -6,6 +6,7 @@ import com.mcpscanner.ui.widgets.DotIcon;
 import com.mcpscanner.ui.widgets.SwingHtmlGuard;
 import com.mcpscanner.ui.widgets.ThemeColors;
 
+import com.mcpscanner.ui.widgets.Tooltips;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
 import javax.swing.JLabel;
@@ -43,7 +44,7 @@ public class StatusCluster extends JPanel {
     public void update(ConnectionStatus status) {
         dotIcon.setColor(colorFor(status.state()));
         label.setText(status.message());
-        label.setToolTipText(SwingHtmlGuard.escapeHtml(status.message()));
+        Tooltips.set(label, status.message());
         label.getAccessibleContext().setAccessibleName("Connection status: " + status.message());
         busyIndicator.setVisible(status.state() == ConnectionState.CONNECTING);
         revalidate();

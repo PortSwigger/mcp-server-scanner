@@ -11,11 +11,11 @@ import com.mcpscanner.checks.api.Principal;
 import com.mcpscanner.checks.api.crossidentity.SyntheticLabel;
 import com.mcpscanner.ui.widgets.Edt;
 import com.mcpscanner.ui.widgets.PrimaryActionButton;
-import com.mcpscanner.ui.widgets.ThemeColors;
 
-import javax.swing.JLabel;
+import com.mcpscanner.ui.widgets.Tooltips;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Supplier;
 
 final class CheckAccessControl {
 
@@ -24,17 +24,22 @@ final class CheckAccessControl {
     private final CheckAccessRunner runner;
     private final WriteReplayApproval approval;
     private final PrimaryActionButton button = new PrimaryActionButton(LABEL);
-    private final JLabel scope = new JLabel();
-    private final NoComparisonHint noComparisonHint = new NoComparisonHint();
+    private final AccessTicks ticks;
+    private String scope = "";
+    private final NoComparisonHint noComparisonHint;
     private Optional<AccessRun> current = Optional.empty();
-    private List<AccessRow> visibleRows = List.of();
+    private AccessSnapshot snapshot = new AccessSnapshot(false, List.of(), List.of());
     private Optional<String> blocker = Optional.empty();
     private LaunchGate launchGate = LaunchGate.DIRECT;
+    private Runnable idle = () -> { };
 
-    CheckAccessControl(CheckAccessRunner runner, WriteReplayApproval approval) {
+    CheckAccessControl(CheckAccessRunner runner, WriteReplayApproval approval, Supplier<OtherUsers> otherUsers,
+                       AccessTicks ticks) {
         this.runner = runner;
+        this.ticks = ticks;
+        ticks.addListener(() -> show(snapshot));
         this.approval = approval;
-        scope.setForeground(ThemeColors.muted());
+        this.noComparisonHint = new NoComparisonHint(otherUsers);
         button.addActionListener(event -> startOrCancel());
     }
 
@@ -42,12 +47,20 @@ final class CheckAccessControl {
         return button;
     }
 
-    JLabel scope() {
+    String scope() {
         return scope;
+    }
+
+    AccessTicks ticks() {
+        return ticks;
     }
 
     NoComparisonHint noComparisonHint() {
         return noComparisonHint;
+    }
+
+    void onIdle(Runnable listener) {
+        idle = listener;
     }
 
     void gateLaunches(LaunchGate gate) {
@@ -62,10 +75,11 @@ final class CheckAccessControl {
         return running() ? Optional.of("A check is already running") : blocker;
     }
 
-    void show(AccessSnapshot snapshot, List<AccessRow> rows) {
-        visibleRows = rows;
-        blocker = CheckAccessReadiness.blocker(snapshot, rows);
-        showScope(snapshot, rows);
+    void show(AccessSnapshot next) {
+        snapshot = next;
+        List<AccessRow> ticked = ticks.tickedOf(next.rows());
+        blocker = CheckAccessReadiness.blocker(next, ticked);
+        showScope(ticked.size());
         if (!running()) {
             showIdle();
         }
@@ -75,7 +89,7 @@ final class CheckAccessControl {
         if (blocker().isPresent()) {
             return;
         }
-        current = runner.start(rows, approval, new ButtonProgress());
+        current = runner.start(rows, ticks::ticked, approval, new ButtonProgress());
         current.ifPresent(run -> showProgress(0, rows.size()));
     }
 
@@ -87,36 +101,31 @@ final class CheckAccessControl {
         if (running()) {
             cancel();
         } else {
-            launchGate.run(() -> start(visibleRows));
+            launchGate.run(() -> start(ticks.tickedOf(snapshot.rows())));
         }
     }
 
-    private void showScope(AccessSnapshot snapshot, List<AccessRow> rows) {
+    private void showScope(int ticked) {
         List<Principal> compared = snapshot.comparedIdentities();
-        scope.setText(primaryPrincipal(snapshot).filter(principal -> !compared.isEmpty())
-                .map(principal -> CheckAccessScope.describe(rows.size(), principal, compared)).orElse(""));
-        scope.setVisible(!scope.getText().isEmpty());
-        noComparisonHint.setVisible(CheckAccessReadiness.suggestsComparing(snapshot));
-    }
-
-    private static Optional<Principal> primaryPrincipal(AccessSnapshot snapshot) {
-        return snapshot.principals().stream()
-                .filter(principal -> principal.id().equals(Principal.PRIMARY_ID)).findFirst();
+        int total = snapshot.rows().size();
+        scope = snapshot.baseline().filter(principal -> !compared.isEmpty())
+                .map(principal -> CheckAccessScope.describe(ticked, total, principal, compared)).orElse("");
+        noComparisonHint.show(snapshot);
     }
 
     private void showIdle() {
         button.setText(LABEL);
         button.setPrimary(true);
         button.setEnabled(blocker.isEmpty());
-        button.setToolTipText(blocker.orElse("Replay each item as every compared user, " + SyntheticLabel.ALWAYS_COMPARED
-                + ", and compare"));
+        Tooltips.set(button, blocker.orElse(scope.isEmpty() ? "Replay each item as every compared user, "
+                + SyntheticLabel.ALWAYS_COMPARED + ", and compare" : "Replays " + scope));
     }
 
     private void showProgress(int done, int total) {
         button.setText("Cancel check (" + done + "/" + total + ")");
         button.setPrimary(false);
         button.setEnabled(true);
-        button.setToolTipText("Stop after the items being checked");
+        Tooltips.set(button, "Stop after the items being checked");
     }
 
     private final class ButtonProgress implements AccessRunListener {
@@ -134,6 +143,7 @@ final class CheckAccessControl {
             Edt.run(() -> {
                 current = Optional.empty();
                 showIdle();
+                idle.run();
             });
         }
     }

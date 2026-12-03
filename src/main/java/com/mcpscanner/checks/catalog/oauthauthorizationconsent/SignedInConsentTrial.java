@@ -2,7 +2,6 @@ package com.mcpscanner.checks.catalog.oauthauthorizationconsent;
 
 import burp.api.montoya.http.Http;
 import burp.api.montoya.http.message.HttpRequestResponse;
-import com.mcpscanner.auth.AuthStrategy;
 import com.mcpscanner.checks.api.BrowserConsentObservation;
 import com.mcpscanner.checks.api.CheckLog;
 import com.mcpscanner.checks.api.HostCheck;
@@ -22,23 +21,20 @@ import com.mcpscanner.logging.McpEventLog;
 import java.net.URI;
 import java.util.List;
 import java.util.Optional;
-import java.util.function.Supplier;
 
 final class SignedInConsentTrial implements HostTrial {
 
     private final HostCheck check;
     private final CheckLog log;
     private final McpEventLog eventLog;
-    private final Supplier<AuthStrategy> authStrategy;
     private final SignedInConsent consent;
     private final OAuthAuthorizationConsentIssues issues;
 
-    SignedInConsentTrial(HostCheck check, CheckLog log, McpEventLog eventLog, Supplier<AuthStrategy> authStrategy,
-                         SignedInConsent consent, OAuthAuthorizationConsentIssues issues) {
+    SignedInConsentTrial(HostCheck check, CheckLog log, McpEventLog eventLog, SignedInConsent consent,
+                         OAuthAuthorizationConsentIssues issues) {
         this.check = check;
         this.log = log;
         this.eventLog = eventLog;
-        this.authStrategy = authStrategy;
         this.consent = consent;
         this.issues = issues;
     }
@@ -85,10 +81,9 @@ final class SignedInConsentTrial implements HostTrial {
         whyNoCookieSession.ifPresent(reason -> run.skips().notRun(run.subject(), reason));
         Optional<SignedInSession> session = whyNoCookieSession.isPresent()
                 ? Optional.empty()
-                : consent.cookieSession(server.authorizationEndpoint());
+                : consent.cookieSession(server.authorizationEndpoint(), URI.create(run.mcpEndpoint()));
         if (session.isPresent()) {
-            return new HeadlessConsentProbes(run, server, session.get(), consent, log, eventLog,
-                    new TokenAccess(run.http(), run.hostBase().request(), authStrategy)).findings();
+            return new HeadlessConsentProbes(run, server, session.get(), consent, log, eventLog).findings();
         }
         List<BrowserConsentObservation> observations = consent.browserObservations(server.authorizationEndpoint());
         if (observations.isEmpty() && whyNoCookieSession.isEmpty()) {
@@ -97,13 +92,20 @@ final class SignedInConsentTrial implements HostTrial {
         return BrowserObservationFindings.findings(observations);
     }
 
-    private static Optional<SkipReason> whyNoCookieSession(SignedInRun run, AuthorizationServer server) {
+    private Optional<SkipReason> whyNoCookieSession(SignedInRun run, AuthorizationServer server) {
         if (!HttpUris.isSecureOrLoopback(server.authorizationEndpoint())) {
             return Optional.of(SignedInSkips.plainHttpAuthorization(server.authorizationEndpoint()));
         }
         return server.whyEndpointsLeaveIssuerOrigin()
                 .or(() -> whyResourceLeavesMcpOrigin(run, server.resource()))
-                .map(SignedInSkips::splitOrigins);
+                .map(SignedInSkips::splitOrigins)
+                .or(() -> whyUnapproved(URI.create(run.mcpEndpoint()), server.authorizationEndpoint()));
+    }
+
+    private Optional<SkipReason> whyUnapproved(URI mcpEndpoint, URI authorizationEndpoint) {
+        return consent.approvesSignInAt(authorizationEndpoint, mcpEndpoint)
+                ? Optional.empty()
+                : Optional.of(SignedInSkips.unapprovedServer(authorizationEndpoint.getHost(), mcpEndpoint.getHost()));
     }
 
     private static Optional<String> whyResourceLeavesMcpOrigin(SignedInRun run, URI resource) {

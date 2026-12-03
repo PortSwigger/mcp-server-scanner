@@ -14,9 +14,11 @@ final class OAuthRefreshGrantDescriptor {
     static final CheckDescriptor DESCRIPTOR = new CheckDescriptor(
             "oauth-refresh-grant",
             "MCP OAuth refresh grant validation",
-            "Runs refresh_token grants on the extension's own OAuth session to test whether the authorization "
-                    + "server authenticates confidential clients and refuses scope expansion. Rotated tokens are "
-                    + "adopted into the live session.",
+            "Finds authorization servers whose refresh grant does not authenticate confidential clients "
+                    + "or lets a client widen its scope, asking for a scope it makes up when the session already "
+                    + "holds every advertised one. It runs on the extension's own OAuth session, and any "
+                    + "rotated tokens replace the live session's tokens.",
+            "Tests whether refresh grants authenticate confidential clients and refuse extra scopes.",
             CheckKind.HOST,
             AuditIssueSeverity.MEDIUM,
             AuditIssueConfidence.FIRM,

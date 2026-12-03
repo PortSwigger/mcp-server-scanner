@@ -13,17 +13,23 @@ class ScopeSelectionTest {
     @Test
     void picksTheFirstAdvertisedPrivilegeScopeNotAlreadyGranted() {
         assertThat(selection.extraScope(Set.of("mcp:tools", "mcp:resources", "mcp:admin"), Set.of("mcp:tools")))
-                .contains("mcp:admin");
+                .isEqualTo(new ExtraScope("mcp:admin", true));
     }
 
     @Test
     void neverPicksIdentityOrOfflineScopes() {
         assertThat(selection.extraScope(Set.of("openid", "profile", "email", "offline_access", "address", "phone"),
-                Set.of())).isEmpty();
+                Set.of())).isEqualTo(ExtraScope.UNADVERTISED);
     }
 
     @Test
-    void findsNothingWhenEverythingIsGranted() {
-        assertThat(selection.extraScope(Set.of("a"), Set.of("a"))).isEmpty();
+    void fallsBackToAnUnadvertisedScopeWhenEveryAdvertisedScopeIsGranted() {
+        assertThat(selection.extraScope(Set.of("a"), Set.of("a"))).isEqualTo(ExtraScope.UNADVERTISED);
+    }
+
+    @Test
+    void theUnadvertisedScopeIsMadeUpByTheExtension() {
+        assertThat(ExtraScope.UNADVERTISED.advertised()).isFalse();
+        assertThat(ExtraScope.UNADVERTISED.name()).startsWith("mcp-scanner-");
     }
 }

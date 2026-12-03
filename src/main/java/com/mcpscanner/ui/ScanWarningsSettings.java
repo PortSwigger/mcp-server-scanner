@@ -2,6 +2,7 @@ package com.mcpscanner.ui;
 
 import com.mcpscanner.config.ExtensionConfigStore;
 import com.mcpscanner.ui.widgets.Plurals;
+import com.mcpscanner.ui.widgets.SwingHtmlGuard;
 
 import javax.swing.JButton;
 import javax.swing.JLabel;
@@ -9,15 +10,13 @@ import javax.swing.JLabel;
 final class ScanWarningsSettings {
 
     static final String LABEL = "Scan warnings";
-    static final String EXPLANATION =
-            "Before scanning tools the server doesn't mark as read-only, the extension asks you to confirm, because "
-                    + "scanning can change or delete data. Ticking \"Don't ask me again for this server\" skips "
-                    + "that question for that server. Reset to ask again on every server.";
+    static final String EXPLANATION = "Scanning tools not marked read-only can change data, so the extension "
+            + "asks first. Reset to ask again on servers where you chose \"Don't ask again\".";
     static final String RESET = "Reset “Don't ask again”";
 
     private final ExtensionConfigStore configStore;
-    private final JButton resetButton = new JButton(RESET);
-    private final JLabel status = new JLabel(" ");
+    private final JButton resetButton = SwingHtmlGuard.button(RESET);
+    private final JLabel status = SwingHtmlGuard.label(" ");
 
     ScanWarningsSettings(ExtensionConfigStore configStore) {
         this.configStore = configStore;

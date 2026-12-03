@@ -1,12 +1,22 @@
 package com.mcpscanner.checks.api.crossidentity;
 
+import com.mcpscanner.mcp.McpObjectMapper;
+
+import java.util.LinkedHashMap;
 import java.util.Map;
 
 public record FakeReply(int status, String body, Map<String, String> headers) {
 
+    private static final String CONTENT_TYPE = "Content-Type";
+
     public static FakeReply result(String text) {
         return json("{\"jsonrpc\":\"2.0\",\"id\":7,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\""
                 + text + "\"}]}}");
+    }
+
+    public static FakeReply data(String json) {
+        return json("{\"jsonrpc\":\"2.0\",\"id\":7,\"result\":{\"content\":[{\"type\":\"text\",\"text\":"
+                + McpObjectMapper.INSTANCE.valueToTree(json) + "}]}}");
     }
 
     public static FakeReply toolError(String text) {
@@ -20,6 +30,10 @@ public record FakeReply(int status, String body, Map<String, String> headers) {
 
     public static FakeReply resource(String text) {
         return json("{\"jsonrpc\":\"2.0\",\"id\":7,\"result\":{\"contents\":[{\"uri\":\"x\",\"text\":\"" + text + "\"}]}}");
+    }
+
+    public static FakeReply status(int status, String body) {
+        return new FakeReply(status, body, Map.of());
     }
 
     public static FakeReply unauthorized() {
@@ -44,10 +58,17 @@ public record FakeReply(int status, String body, Map<String, String> headers) {
         return new FakeReply(200, body, Map.of());
     }
 
+    public FakeReply streamed() {
+        Map<String, String> streamHeaders = new LinkedHashMap<>(headers);
+        streamHeaders.put(CONTENT_TYPE, "text/event-stream");
+        return new FakeReply(status, "event: message\ndata: " + body + "\n\n", streamHeaders);
+    }
+
     public String raw() {
-        StringBuilder raw = new StringBuilder("HTTP/1.1 ").append(status).append(" X\r\n")
-                .append("Content-Type: application/json\r\n");
-        headers.forEach((name, value) -> raw.append(name).append(": ").append(value).append("\r\n"));
+        Map<String, String> rawHeaders = new LinkedHashMap<>(Map.of(CONTENT_TYPE, "application/json"));
+        rawHeaders.putAll(headers);
+        StringBuilder raw = new StringBuilder("HTTP/1.1 ").append(status).append(" X\r\n");
+        rawHeaders.forEach((name, value) -> raw.append(name).append(": ").append(value).append("\r\n"));
         return raw.append("\r\n").append(body).toString();
     }
 }

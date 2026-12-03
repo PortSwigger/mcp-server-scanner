@@ -50,7 +50,7 @@ public final class LabeledForm extends JPanel {
     }
 
     private Row addLabeledRow(String label, JComponent field, int fill) {
-        JLabel labelComponent = new JLabel(label);
+        JLabel labelComponent = SwingHtmlGuard.label(label);
         labelComponent.setLabelFor(field);
         JLabel marker = requiredMarker();
         add(labelCell(labelComponent, marker), labelConstraints());
@@ -59,9 +59,9 @@ public final class LabeledForm extends JPanel {
     }
 
     private static JLabel requiredMarker() {
-        JLabel marker = new JLabel(REQUIRED_MARKER);
+        JLabel marker = SwingHtmlGuard.label(REQUIRED_MARKER);
         marker.setForeground(ThemeColors.error());
-        marker.setToolTipText("Required");
+        Tooltips.set(marker, "Required");
         marker.setVisible(false);
         return marker;
     }

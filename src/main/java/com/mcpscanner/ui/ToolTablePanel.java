@@ -4,8 +4,11 @@ import com.mcpscanner.config.ExtensionConfigStore;
 import com.mcpscanner.mcp.McpMethods;
 import com.mcpscanner.mcp.McpToolDefinition;
 import com.mcpscanner.mcp.ToolAnnotations;
+import com.mcpscanner.ui.widgets.SelectAllHeader;
+import com.mcpscanner.ui.widgets.SwingHtmlGuard;
 import com.mcpscanner.ui.widgets.ThemeColors;
 
+import com.mcpscanner.ui.widgets.Tooltips;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
 import javax.swing.JComponent;
@@ -24,7 +27,6 @@ import static com.mcpscanner.ui.SelectableInventoryTableModel.SELECT_COLUMN_INDE
 
 public class ToolTablePanel extends AbstractInventoryTablePanel<McpToolDefinition, ToolDetailPanel> {
 
-    private static final int SELECT_COLUMN_WIDTH = 56;
     private static final int ANNOTATIONS_COLUMN_WIDTH = 130;
     private static final int ANNOTATIONS_MIN_WIDTH = 110;
     private static final int NAME_COLUMN_WIDTH = 200;
@@ -39,7 +41,7 @@ public class ToolTablePanel extends AbstractInventoryTablePanel<McpToolDefinitio
     }
 
     ToolTablePanel(InventoryTicks ticks) {
-        this(ticks, ticks.shown() ? List.of(new JButton("Select read-only")) : List.of());
+        this(ticks, ticks.shown() ? List.of(SwingHtmlGuard.button("Select read-only")) : List.of());
     }
 
     private ToolTablePanel(InventoryTicks ticks, List<JButton> selectReadOnlyButton) {
@@ -100,8 +102,8 @@ public class ToolTablePanel extends AbstractInventoryTablePanel<McpToolDefinitio
 
     private void configureSelectColumn() {
         TableColumn selectColumn = column(SELECT_COLUMN_INDEX);
-        selectColumn.setMaxWidth(SELECT_COLUMN_WIDTH);
-        selectColumn.setMinWidth(SELECT_COLUMN_WIDTH);
+        selectColumn.setMaxWidth(SelectAllHeader.COLUMN_WIDTH);
+        selectColumn.setMinWidth(SelectAllHeader.COLUMN_WIDTH);
         selectColumn.setCellRenderer(new SelectCellRenderer());
     }
 
@@ -123,7 +125,7 @@ public class ToolTablePanel extends AbstractInventoryTablePanel<McpToolDefinitio
     }
 
     private void installToolbarActions(JButton selectReadOnlyButton) {
-        selectReadOnlyButton.setToolTipText("Tick only the tools the server annotates as read-only");
+        Tooltips.set(selectReadOnlyButton, "Tick only the tools the server annotates as read-only");
         selectReadOnlyButton.addActionListener(e -> applyReadOnlyPreset());
     }
 
@@ -182,12 +184,16 @@ public class ToolTablePanel extends AbstractInventoryTablePanel<McpToolDefinitio
             checkBox.setEnabled(TickableCellRenderer.isTickable(table, row, column));
             checkBox.setBackground(isSelected ? table.getSelectionBackground() : table.getBackground());
             checkBox.setForeground(isSelected ? table.getSelectionForeground() : table.getForeground());
-            checkBox.setToolTipText(annotationTooltipAt(table, row));
+            Tooltips.set(checkBox, annotationTooltipAt(table, row));
             return checkBox;
         }
     }
 
     private static final class AnnotationsCellRenderer extends DefaultTableCellRenderer {
+
+        AnnotationsCellRenderer() {
+            SwingHtmlGuard.disableHtml(this);
+        }
 
         @Override
         public Component getTableCellRendererComponent(JTable table, Object value,
@@ -195,7 +201,7 @@ public class ToolTablePanel extends AbstractInventoryTablePanel<McpToolDefinitio
                                                        int row, int column) {
             JLabel label = (JLabel) super.getTableCellRendererComponent(
                     table, value, isSelected, hasFocus, row, column);
-            label.setToolTipText(annotationTooltipAt(table, row));
+            Tooltips.set(label, annotationTooltipAt(table, row));
             if (!isSelected) {
                 label.setForeground(ToolTableModel.LABEL_DESTRUCTIVE.equals(value)
                         ? ThemeColors.error() : table.getForeground());

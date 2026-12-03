@@ -8,10 +8,16 @@ import java.util.function.Consumer;
 public final class SignedInConsentSetting {
 
     private final ExtensionConfigStore configStore;
+    private final SignInServerApprovals approvals;
     private final List<Consumer<Boolean>> listeners = new CopyOnWriteArrayList<>();
 
     public SignedInConsentSetting(ExtensionConfigStore configStore) {
         this.configStore = Objects.requireNonNull(configStore, "configStore must not be null");
+        this.approvals = new SignInServerApprovals(configStore);
+    }
+
+    public SignInServerApprovals approvals() {
+        return approvals;
     }
 
     public boolean optedIn() {

@@ -1,6 +1,7 @@
 package com.mcpscanner.identity;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.MissingNode;
 import com.mcpscanner.mcp.McpObjectMapper;
 
 import java.io.IOException;
@@ -16,15 +17,20 @@ public final class AuthorisationRefusal {
     }
 
     public static boolean refuses(int status, String body) {
-        return status == 401 || status == 403 || refusesInBody(body);
+        return refuses(status, parsed(body));
     }
 
-    private static boolean refusesInBody(String body) {
+    public static boolean refuses(int status, JsonNode message) {
+        return status == 401 || status == 403 || refusedError(message.path("error"))
+                || refusedToolResult(message.path("result"));
+    }
+
+    private static JsonNode parsed(String body) {
         try {
             JsonNode reply = McpObjectMapper.INSTANCE.readTree(body);
-            return reply != null && (refusedError(reply.path("error")) || refusedToolResult(reply.path("result")));
+            return reply == null ? MissingNode.getInstance() : reply;
         } catch (IOException | RuntimeException unreadable) {
-            return false;
+            return MissingNode.getInstance();
         }
     }
 

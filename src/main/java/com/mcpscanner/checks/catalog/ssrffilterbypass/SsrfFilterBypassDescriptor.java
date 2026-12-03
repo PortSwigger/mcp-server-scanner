@@ -13,10 +13,10 @@ final class SsrfFilterBypassDescriptor {
     static final CheckDescriptor DESCRIPTOR = new CheckDescriptor(
             "ssrf-filter-bypass",
             "MCP SSRF address filter bypass",
-            "In the URL argument of fetch, browse and scrape tools, confirms that a loopback URL is refused, "
-                    + "then sends loopback in alternate address spellings (IPv4-mapped IPv6, hexadecimal, "
-                    + "decimal, octal and shortened IPv4). Reports a spelling whose reply is no longer "
-                    + "the refusal when the same spelling of the Burp Collaborator address is fetched.",
+            "Finds fetch, browse and scrape tools whose block on loopback addresses can be bypassed with "
+                    + "another spelling of the address, reopening access to internal services. Runs only when the "
+                    + "tool refuses a plain loopback URL, and needs Burp Collaborator.",
+            "Tests whether other spellings of a loopback address get past a fetch tool's address filter.",
             CheckKind.INSERTION_POINT,
             AuditIssueSeverity.HIGH,
             AuditIssueConfidence.FIRM,

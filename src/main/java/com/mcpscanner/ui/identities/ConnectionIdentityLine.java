@@ -5,6 +5,7 @@ import com.mcpscanner.identity.StaleConnection;
 import com.mcpscanner.ui.widgets.SwingHtmlGuard;
 import com.mcpscanner.ui.widgets.ThemeColors;
 
+import com.mcpscanner.ui.widgets.Tooltips;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
 import javax.swing.JButton;
@@ -62,7 +63,7 @@ public final class ConnectionIdentityLine extends JPanel {
         Optional<StaleConnection> stale = services.staleConnection();
         identity.setText(ConnectionIdentityText.line(connected));
         identity.setForeground(stale.isPresent() ? ThemeColors.warning() : UIManager.getColor("Label.foreground"));
-        identity.setToolTipText(stale.map(ConnectionIdentityText::hint).map(SwingHtmlGuard::escapeHtml).orElse(null));
+        Tooltips.set(identity, stale.map(ConnectionIdentityText::hint).orElse(null));
         action.show(stale);
         revalidate();
         repaint();

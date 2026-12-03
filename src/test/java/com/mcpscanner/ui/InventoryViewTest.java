@@ -1,5 +1,6 @@
 package com.mcpscanner.ui;
 
+import com.mcpscanner.ui.widgets.SelectAllHeader;
 import com.mcpscanner.mcp.McpResourceDefinition;
 import com.mcpscanner.mcp.McpToolDefinition;
 import com.mcpscanner.testutil.MontoyaTestFactory;

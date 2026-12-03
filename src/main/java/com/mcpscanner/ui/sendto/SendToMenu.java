@@ -1,6 +1,7 @@
 package com.mcpscanner.ui.sendto;
 
 import com.mcpscanner.ui.widgets.Blockers;
+import com.mcpscanner.ui.widgets.SwingHtmlGuard;
 
 import javax.swing.JMenuItem;
 import javax.swing.JPopupMenu;
@@ -61,7 +62,7 @@ public final class SendToMenu {
 
     private JMenuItem itemFor(SendToDestination destination, SendToRequest request, Optional<String> reason,
                               SendToShortcuts keys) {
-        JMenuItem item = new JMenuItem("Send to " + destination.name());
+        JMenuItem item = SwingHtmlGuard.literal(new JMenuItem(), "Send to " + destination.name());
         Blockers.apply(item, reason, null);
         keys.keyStrokeFor(destination.name()).ifPresent(item::setAccelerator);
         item.addActionListener(event -> send(destination, request));

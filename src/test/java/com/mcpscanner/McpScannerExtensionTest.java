@@ -138,7 +138,9 @@ class McpScannerExtensionTest {
                 eq(ScanCheckType.PER_REQUEST));
         verify(scanner).registerActiveScanCheck(argThat(activeManagedWithId("session-binding")),
                 eq(ScanCheckType.PER_REQUEST));
-        verify(scanner, times(0 + 4 + 16)).registerActiveScanCheck(any(ActiveScanCheck.class), any(ScanCheckType.class));
+        verify(scanner).registerActiveScanCheck(argThat(activeManagedWithId("unadvertised-capability")),
+                eq(ScanCheckType.PER_REQUEST));
+        verify(scanner, times(0 + 4 + 17)).registerActiveScanCheck(any(ActiveScanCheck.class), any(ScanCheckType.class));
     }
 
     @Test
@@ -281,6 +283,9 @@ class McpScannerExtensionTest {
         assertThat(SwingTree.descendants((Container) settings.getValue().uiComponent()))
                 .filteredOn(JLabel.class::isInstance).map(label -> ((JLabel) label).getText())
                 .contains("Scan warnings", "Extension scan workers", "Collect IDs requests per user");
+        assertThat(SwingTree.descendants((Container) settings.getValue().uiComponent()))
+                .filteredOn(AbstractButton.class::isInstance).map(box -> ((AbstractButton) box).getText())
+                .contains("Test OAuth consent with my sign-in");
     }
 
     @Test

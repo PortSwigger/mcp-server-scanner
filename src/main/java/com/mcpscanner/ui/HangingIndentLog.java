@@ -4,11 +4,15 @@ import com.mcpscanner.ui.widgets.UiStyle;
 
 import javax.swing.JTextPane;
 import javax.swing.text.BadLocationException;
-import javax.swing.text.Element;
+import javax.swing.text.Position;
 import javax.swing.text.SimpleAttributeSet;
 import javax.swing.text.StyleConstants;
+import javax.swing.text.StyledDocument;
+import java.util.List;
 
 final class HangingIndentLog extends JTextPane {
+
+    record Line(Position start, int length) {}
 
     private final int hangingColumns;
 
@@ -19,21 +23,23 @@ final class HangingIndentLog extends JTextPane {
         UiStyle.monospaced(this);
     }
 
-    void replaceAll(String text) {
-        setText(text);
-        hang(0, getDocument().getLength());
+    List<Line> replaceAll(List<String> lines) {
+        StyledDocument fresh = (StyledDocument) getEditorKit().createDefaultDocument();
+        List<Line> shown = lines.stream().map(line -> append(fresh, line)).toList();
+        setDocument(fresh);
+        return shown;
     }
 
-    void appendLine(String line) {
-        int start = getDocument().getLength();
-        insert(start, line);
-        hang(start, line.length());
+    Line appendLine(String line) {
+        return append(getStyledDocument(), line);
     }
 
-    void removeLines(int first, int count) {
-        Element lines = getDocument().getDefaultRootElement();
-        int start = lines.getElement(first).getStartOffset();
-        remove(start, lines.getElement(first + count - 1).getEndOffset() - start);
+    void remove(Line line) {
+        try {
+            getDocument().remove(line.start().getOffset(), line.length());
+        } catch (BadLocationException impossible) {
+            throw new IllegalStateException(impossible);
+        }
     }
 
     @Override
@@ -41,27 +47,22 @@ final class HangingIndentLog extends JTextPane {
         return true;
     }
 
-    private void insert(int offset, String text) {
+    private Line append(StyledDocument document, String text) {
         try {
-            getDocument().insertString(offset, text, null);
+            int start = document.getLength();
+            document.insertString(start, text, null);
+            hang(document, start, text.length());
+            return new Line(document.createPosition(start), text.length());
         } catch (BadLocationException impossible) {
             throw new IllegalStateException(impossible);
         }
     }
 
-    private void remove(int offset, int length) {
-        try {
-            getDocument().remove(offset, length);
-        } catch (BadLocationException impossible) {
-            throw new IllegalStateException(impossible);
-        }
-    }
-
-    private void hang(int start, int length) {
+    private void hang(StyledDocument document, int start, int length) {
         float indent = getFontMetrics(getFont()).charWidth('0') * (float) hangingColumns;
         SimpleAttributeSet paragraph = new SimpleAttributeSet();
         StyleConstants.setLeftIndent(paragraph, indent);
         StyleConstants.setFirstLineIndent(paragraph, -indent);
-        getStyledDocument().setParagraphAttributes(start, length, paragraph, false);
+        document.setParagraphAttributes(start, length, paragraph, false);
     }
 }

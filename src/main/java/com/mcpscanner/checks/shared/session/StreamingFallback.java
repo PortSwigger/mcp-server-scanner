@@ -64,6 +64,22 @@ public final class StreamingFallback {
         }
     }
 
+    HttpRequestResponse sendOnce(Http http, HttpRequest probe, RequestOptions options) {
+        if (sendsOutsideBurp(probe)) {
+            return refusedByBurp(http, probe);
+        }
+        try {
+            return http.sendRequest(probe, options);
+        } catch (RuntimeException failure) {
+            if (!BurpStreamingRefusal.refused(failure)) {
+                throw failure;
+            }
+            streamingRoutes.streamed(probe);
+            OutsideBurpSends.reportRefusal(http);
+            return HttpRequestResponse.httpRequestResponse(ScannerSentinelRemoval.from(probe), null);
+        }
+    }
+
     private HttpRequestResponse refusedByBurp(Http http, HttpRequest probe) {
         OutsideBurpSends.reportRefusal(http);
         return outsideBurp(http, probe);

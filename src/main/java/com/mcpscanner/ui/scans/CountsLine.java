@@ -8,6 +8,7 @@ import com.mcpscanner.ui.widgets.HyperlinkLabel;
 import com.mcpscanner.ui.widgets.SeverityColors;
 import com.mcpscanner.ui.widgets.SeverityLabels;
 import com.mcpscanner.ui.widgets.SeverityOrder;
+import com.mcpscanner.ui.widgets.SwingHtmlGuard;
 
 import javax.swing.BorderFactory;
 import javax.swing.JLabel;
@@ -69,6 +70,6 @@ final class CountsLine extends JPanel {
     }
 
     private static JLabel separator() {
-        return new JLabel(ScanText.SEPARATOR);
+        return SwingHtmlGuard.label(ScanText.SEPARATOR);
     }
 }

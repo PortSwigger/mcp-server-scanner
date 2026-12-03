@@ -2,9 +2,9 @@ package com.mcpscanner.ui.access;
 
 import com.mcpscanner.checks.api.Principal;
 import com.mcpscanner.identity.AnonymousComparison;
+import com.mcpscanner.ui.widgets.ShortenedNames;
 
 import java.util.List;
-import java.util.stream.Collectors;
 
 final class CheckAccessScope {
 
@@ -13,14 +13,17 @@ final class CheckAccessScope {
     private CheckAccessScope() {
     }
 
-    static String describe(int items, Principal primary, List<Principal> compared) {
-        return items + (items == 1 ? " item" : " items") + " · " + primary.name() + " vs "
+    static String describe(int ticked, int total, Principal primary, List<Principal> compared) {
+        return items(ticked, total) + " · " + primary.name() + " vs "
                 + AnonymousComparison.alongside(comparedNames(compared));
     }
 
+    private static String items(int ticked, int total) {
+        String noun = total == 1 ? " item" : " items";
+        return ticked == total ? total + noun : ticked + " of " + total + noun;
+    }
+
     private static String comparedNames(List<Principal> compared) {
-        String named = compared.stream().limit(NAMED_USERS).map(Principal::name).collect(Collectors.joining(", "));
-        int unnamed = compared.size() - NAMED_USERS;
-        return unnamed > 0 ? named + " +" + unnamed + " more" : named;
+        return ShortenedNames.of(compared.stream().map(Principal::name).toList(), NAMED_USERS);
     }
 }

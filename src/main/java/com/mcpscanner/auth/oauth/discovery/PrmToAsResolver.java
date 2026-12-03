@@ -44,7 +44,7 @@ public class PrmToAsResolver {
         if (prmJson.isEmpty()) {
             return Optional.empty();
         }
-        if (!MetadataParsers.matchesProtectedResource(prmJson.get(), mcpEndpoint)) {
+        if (!ProtectedResourceBinding.accepts(prmJson.get(), prmDocUrl, mcpEndpoint)) {
             throw new OAuthException("Protected resource metadata resource does not match the MCP endpoint");
         }
         Optional<URI> asIssuerOpt = extractAuthorizationServer(prmJson.get());

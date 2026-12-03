@@ -5,9 +5,11 @@ import com.mcpscanner.identity.IdentityAuthKind;
 import com.mcpscanner.identity.IdentityRole;
 import com.mcpscanner.mcp.McpToolDefinition;
 import com.mcpscanner.testutil.SwingTree;
+import com.mcpscanner.testutil.TooltipBudget;
 import com.mcpscanner.ui.access.AccessPanel;
 import com.mcpscanner.ui.completion.ValueCompletion;
 import com.mcpscanner.ui.identities.PrimaryUserPicker;
+import com.mcpscanner.ui.identities.CompareWithButton;
 import com.mcpscanner.ui.identities.ScanAsChip;
 import com.mcpscanner.ui.scans.ScansPanel;
 import com.mcpscanner.ui.widgets.HyperlinkLabel;
@@ -27,6 +29,7 @@ import static com.mcpscanner.ui.EditionTabProbe.texts;
 import static com.mcpscanner.ui.EditionTabProbe.tickBoxColumnsOf;
 import static com.mcpscanner.ui.EditionTabProbe.tickableInventoryPanels;
 import static com.mcpscanner.ui.EditionTabProbe.toolRowMenuTexts;
+import static com.mcpscanner.ui.EditionTabProbe.tooltips;
 import static com.mcpscanner.ui.McpScannerTabFixture.drawer;
 import static com.mcpscanner.ui.McpScannerTabFixture.fromEdt;
 import static com.mcpscanner.ui.McpScannerTabFixture.onEdt;
@@ -37,12 +40,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 class McpScannerTabCommunityTest {
 
     private static final List<Class<?>> PROFESSIONAL_PARTS = List.of(ScanBar.class, ScanChecksPanel.class,
-            RequestFamiliesPanel.class, AccessPanel.class, ScansPanel.class, ScanAsChip.class,
+            RequestFamiliesPanel.class, AccessPanel.class, ScansPanel.class, ScanAsChip.class, CompareWithButton.class,
             PrimaryUserPicker.class, SignedInConsentOption.class);
     private static final List<String> PROFESSIONAL_TEXTS = List.of("Scan", "Select read-only", "Collect IDs",
-            "Add peer", "Add lower-privilege user", "Make primary user", "Scan as", "Refresh as all users",
+            "Add peer", "Add lower-privilege user", "Make primary user", "Scan as", "Re-list as all users",
             "Add user", "Sign in all", "Compared users", "Scan warnings", "Extension scan workers",
-            SignedInConsentOption.LABEL);
+            SignedInConsentOption.LABEL, SettingsPanel.PASSIVE_SCAN_LABEL);
     private static final List<String> CROSS_IDENTITY_TEXTS = List.of("Private marker",
             "Finding it in another user's reply", "Compared user", "do not compare users");
 
@@ -148,5 +151,11 @@ class McpScannerTabCommunityTest {
     @Test
     void asksTheServerForValues() throws Exception {
         assertThat(promptArgumentMenuLabel(tab)).contains(ValueCompletion.MENU_LABEL);
+    }
+
+    @Test
+    void everyTooltipIsShortEnoughToReadAtAGlance() throws Exception {
+        assertThat(tooltips(everyComponentInEverySection(tab))).isNotEmpty()
+                .allSatisfy(tooltip -> assertThat(TooltipBudget.isGlanceable(tooltip)).as(tooltip).isTrue());
     }
 }

@@ -105,12 +105,21 @@ class RequestFamilyShapeTest {
     }
 
     @Test
-    void loggingPingSubscribeAndDiscoverShapes() {
+    void loggingPingAndSubscribeShapes() {
         assertThat(params("logging/setLevel", 0).path("level").asText()).isEqualTo("debug");
         assertThat(params("ping", 0).has("_meta")).isTrue();
         assertThat(params("resources/subscribe", 0).path("uri").asText()).isEqualTo("file:///notes.txt");
         assertThat(params("resources/unsubscribe", 0).path("uri").asText()).isEqualTo("file:///notes.txt");
-        assertThat(message("server/discover", 0).params()).isEmpty();
+    }
+
+    @Test
+    void modernServerDiscoverHasNoParams() {
+        ServerSurface modern = new ServerSurface(SampleSurfaces.fullInventory(),
+                SampleSurfaces.full().capabilities(), McpRequests.MODERN_VERSION);
+        List<McpMessage> modernMessages = SampleSurfaces.jsonRpc(RequestGenerator.standard()
+                .scanAll(modern, family -> family == RequestFamily.SERVER_DISCOVER));
+
+        assertThat(modernMessages).singleElement().satisfies(message -> assertThat(message.params()).isEmpty());
     }
 
     @Test

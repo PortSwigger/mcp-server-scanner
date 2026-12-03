@@ -22,6 +22,7 @@ import org.junit.jupiter.api.Test;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -210,19 +211,20 @@ class AccessMiningTest {
     }
 
     @Test
-    void asksAboutWriteCallsOncePerRunAndNamesTheUserBeingMined() throws Exception {
+    void aRefusedFirstPassAsksOnceForEveryUserAndSendsNoWrite() throws Exception {
         McpToolDefinition archive = new McpToolDefinition("archive_document", "",
                 "{\"type\":\"object\",\"properties\":{\"doc_id\":{\"type\":\"string\"}}}");
         inventory.set(Optional.of(ScanInventory.toolsOnly(List.of(LIST_DOCUMENTS, archive))));
-        mining.preferences().setWriteTools(WriteToolOptIn.ALL);
-        List<String> askedFor = new java.util.concurrent.CopyOnWriteArrayList<>();
+        List<List<String>> askedFor = new java.util.concurrent.CopyOnWriteArrayList<>();
+        CompletableFuture<MiningReport> finished = new CompletableFuture<>();
 
-        runToCompletion((user, calls) -> {
-            askedFor.add(user);
+        assertThat(mining.start(listener(finished), batch -> {
+            askedFor.add(batch.users().stream().map(WriteBatch.UserWrites::user).toList());
             return false;
-        });
+        }, MiningSelection.readOnlyPlus(Set.of("archive_document")), Set.of())).isPresent();
+        finished.get(5, TimeUnit.SECONDS);
 
-        assertThat(askedFor).containsExactly("alice");
+        assertThat(askedFor).singleElement().asList().contains("alice");
         assertThat(server.sent()).noneMatch(sent -> sent.call().operation().equals("tools/call archive_document"));
     }
 

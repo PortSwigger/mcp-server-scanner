@@ -56,6 +56,24 @@ class SessionIdGuessabilityTest {
     }
 
     @Test
+    void strictlySequentialSixDigitIdsAreGuessable() {
+        assertThat(weaknesses(List.of("574116", "574117", "574118", "574119", "574120", "574121", "574122",
+                "574123"))).anySatisfy(reason -> assertThat(reason).contains("increase"));
+    }
+
+    @Test
+    void sequentialIdsWithGapsFromOtherClientsSessionsAreGuessable() {
+        assertThat(weaknesses(List.of("574116", "574118", "574119", "574123", "574124", "574127", "574128",
+                "574131"))).anySatisfy(reason -> assertThat(reason).contains("increase"));
+    }
+
+    @Test
+    void sequentialIdsCrossingADigitBoundaryAreGuessable() {
+        assertThat(weaknesses(List.of("99996", "99997", "99999", "100000", "100002", "100003", "100004",
+                "100006"))).anySatisfy(reason -> assertThat(reason).contains("increase"));
+    }
+
+    @Test
     void millisecondTimestampIdsAreGuessable() {
         long start = 1_762_700_000_000L;
         assertThat(weaknesses(ids(index -> Long.toString(start + index * 37L))))

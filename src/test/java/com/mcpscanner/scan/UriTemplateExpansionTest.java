@@ -5,11 +5,13 @@ import com.mcpscanner.scan.UriTemplateExpansion.Variable;
 import org.junit.jupiter.api.Test;
 
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 class UriTemplateExpansionTest {
 
@@ -173,5 +175,20 @@ class UriTemplateExpansionTest {
     @Test
     void keepsAHyphenatedVariableName() {
         assertThat(UriTemplateExpansion.match("notes://{note-id}", "notes://n-1")).contains(Map.of("note-id", "n-1"));
+    }
+
+    @Test
+    void aTemplateOfManyReservedVariablesAnswersAMismatchedUriWellUnderASecond() {
+        String template = "x://{+a}{+b}{+c}{+d}{+e}{+f}{+g}{+h}!";
+        String uri = "x://" + "a".repeat(5_000);
+
+        assertTimeoutPreemptively(Duration.ofMillis(900),
+                () -> assertThat(UriTemplateExpansion.match(template, uri)).isEmpty());
+    }
+
+    @Test
+    void adjacentReservedVariablesStillMatch() {
+        assertThat(UriTemplateExpansion.match("x://{+a}/{+b}!", "x://one/two/three!"))
+                .contains(Map.of("a", "one", "b", "two/three"));
     }
 }

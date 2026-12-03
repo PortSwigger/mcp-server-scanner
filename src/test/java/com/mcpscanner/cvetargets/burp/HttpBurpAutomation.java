@@ -13,6 +13,7 @@ import com.mcpscanner.automation.LaunchedScan;
 import com.mcpscanner.automation.ScanAllCommand;
 import com.mcpscanner.automation.SendCanaryCommand;
 import com.mcpscanner.automation.SendCanaryReport;
+import com.mcpscanner.automation.SiteMapIssue;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -21,9 +22,11 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.util.List;
 import java.util.Optional;
 
-final class HttpBurpAutomation implements BurpAutomation, SendLatencyCanary, AuthProbeCanary, AuditSendCanary {
+final class HttpBurpAutomation implements BurpAutomation, SendLatencyCanary, AuthProbeCanary, AuditSendCanary,
+        PassiveHandOffCanary {
 
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final Duration SCAN_ALL_TIMEOUT = Duration.ofMinutes(5);
@@ -73,6 +76,11 @@ final class HttpBurpAutomation implements BurpAutomation, SendLatencyCanary, Aut
     @Override
     public Optional<AuditSnapshot> audit() {
         return reported("/audit", AuditSnapshot.class, "Audit status");
+    }
+
+    @Override
+    public List<SiteMapIssue> siteMapIssues() {
+        return reported("/site-map-issues", SiteMapIssue[].class, "Site map issues").map(List::of).orElseThrow();
     }
 
     @Override

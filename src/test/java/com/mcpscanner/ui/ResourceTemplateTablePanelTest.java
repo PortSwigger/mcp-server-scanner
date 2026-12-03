@@ -1,6 +1,7 @@
 package com.mcpscanner.ui;
 
 import com.mcpscanner.mcp.McpResourceTemplateDefinition;
+import com.mcpscanner.testutil.HtmlViews;
 import org.junit.jupiter.api.Test;
 
 import javax.swing.JComponent;
@@ -72,7 +73,7 @@ class ResourceTemplateTablePanelTest {
         panel.table().setRowSelectionInterval(0, 0);
 
         ResourceTemplateDetailPanel detail = panel.detailPanel();
-        assertThat(detail.headingLabel().getClientProperty("html.disable")).isEqualTo(Boolean.TRUE);
+        assertThat(HtmlViews.rendersLiterally(detail.headingLabel())).isTrue();
         assertThat(OverviewProbe.labelsWithHtmlEnabled(detail.overview())).isEmpty();
         assertThat(OverviewProbe.labelsWithHtmlEnabled(detail.extraHeaderLine())).isEmpty();
     }
@@ -87,7 +88,7 @@ class ResourceTemplateTablePanelTest {
         Component component = table.getCellRenderer(0, column).getTableCellRendererComponent(
                 table, table.getValueAt(0, column), false, false, 0, column);
 
-        assertThat(((JComponent) component).getClientProperty("html.disable")).isEqualTo(Boolean.TRUE);
+        assertThat(HtmlViews.rendersLiterally((JComponent) component)).isTrue();
     }
 
     private List<McpResourceTemplateDefinition> createTemplates(int count) {

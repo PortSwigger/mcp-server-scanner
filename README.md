@@ -6,15 +6,16 @@ Discovers MCP tools, resources, resource templates, and prompts, builds JSON-RPC
 
 ## Burp editions
 
-- **Burp Suite Community:** connect (including OAuth sign-in), browse tools, resources, templates and prompts, ask the server for values, and send requests to Repeater and Organizer. Scanning, Check access and Collect IDs are not available.
-- **Burp Suite Professional:** everything, including scanning, Check access and Collect IDs. The out-of-band checks also need Burp Collaborator.
+- **Burp Suite Community:** connect (including OAuth sign-in), browse tools, resources, templates and prompts, ask the server for values, and send requests to Repeater and Organizer. Scanning, Check access and Collect IDs are not available, and Connect sends no capability probes.
+- **Burp Suite Professional:** everything, including scanning, Check access and Collect IDs. After discovery, Connect also probes completion, logging and resource subscription when the server does not advertise them (see [Requests sent by Scan](#requests-sent-by-scan)). The out-of-band checks also need Burp Collaborator.
 
 ## Features
 
 - **Protocol and transports:** Auto detects modern `server/discover` HTTP, initialize-based Streamable HTTP, then legacy SSE. Explicit modes are available. A local proxy lets Burp's scanner consume `text/event-stream` replies.
 - **Auth:** each user has its own credentials: none, a bearer token, custom headers, or an OAuth 2.1 sign-in with PKCE. All OAuth users sign in through one shared OAuth client. It supports pre-registered clients, hosted Client ID Metadata Documents, and legacy dynamic client registration, with protected-resource and OAuth/OIDC authorization-server discovery.
 - **Access control between users:** scan as one user and compare what other users, a caller with no credential and a caller with a fake token can list, call and read.
-- **Active checks:** 17 scan checks, listed under [Checks](#checks).
+- **Active checks:** 18 scan checks, listed under [Checks](#checks).
+- **Passive scanning of what the extension receives (Professional):** every reply the extension gets from a target (Connect, discovery, scans, Check access, Collect IDs, OAuth, and replies read outside Burp) is added to one passive-only Burp audit, so Burp's passive checks and installed passive-scan extensions (such as secret scanners) see MCP tool output. Turn it off with **Passively scan responses the extension receives** in Settings.
 
 Aimed at MCP server **operators** auditing their own deployments.
 
@@ -44,12 +45,14 @@ An issue attaches only the exchanges that prove it; other requests the check sen
 | **MCP OAuth authorization code redeemed more than once** (part of the check above) | per host | Medium / Certain when a second sequential or concurrent redemption returns a working token |
 | **MCP sibling route authentication parity** | per host | Low / Firm when the main route refuses a catalog listing without credentials and a sibling route (`/mcp_message`, `/messages`, `/message`, `/sse`, `/mcp/` and similar) or the advertised legacy SSE message route answers it |
 | **MCP session lifecycle** | per host | High / Firm when probe session IDs are guessable (repeated, increasing, known time-based formats — UUID v1/v6/v7, ULID, KSUID, Snowflake, ObjectId — whose clock and counter fields leave under 64 random bits, or under 64 varying bits after hex/base64 decoding; up to 30 probe sessions when the first eight are borderline) and a bare ID runs a request without credentials; Low / Firm for guessable IDs alone (Tentative when only the live session's ID repeats); Low / Firm when a session still answers ping, or still opens its GET event stream (while a never-issued ID's stream is refused), after a successful DELETE. Runs only when the server issues `Mcp-Session-Id`, or on legacy SSE (guessability only, on probe streams of its own, skipped when the message route carries no session id); uses its own probe sessions and never touches the scanner's |
+| **MCP unadvertised capabilities** | per host (retried until conclusive) | Information / Firm when the server answers a capability-gated method (`completion/complete`, `logging/setLevel`, `resources/subscribe`, or the tool, prompt and resource listings) with a result of that method's shape although its `initialize` reply does not declare the capability ("MCP capability answered but not advertised"). It opens a probe session of its own, probes only undeclared capabilities with well-formed requests, sends `completion/complete` and `resources/subscribe` only to a prompt or resource selected in the same scan, asks `logging/setLevel` for `debug` (the most verbose level, so it never lowers what the server logs), removes any subscription it makes, and never calls a tool, reads a resource or gets a prompt. A request for an unknown method decides how much an empty result proves, so a server that answers every method with `{}` stays silent |
 
 ### Requests sent by Scan
 
 The **Requests** section picks which request families Scan builds and two insertion-point options:
 
 - **Offer MCP headers as insertion points**: fuzz `Mcp-Method`, `Mcp-Name`, `MCP-Protocol-Version` and `Mcp-Session-Id`.
+- **Completion, logging and subscription**: Scan builds `completion/complete`, `logging/setLevel` and `resources/subscribe` requests when the server advertises the capability. In the Professional edition, Connect also sends one `completion/complete` when `completions` is not advertised, and Scan includes completion when it answered; Connect sends nothing that changes server state, so it never probes `logging/setLevel` or `resources/subscribe`. **Ask server for values** is still offered only when the server advertises `completions`.
 - **Fuzz request metadata (_meta) on every request**: off by default. The `params._meta` envelope is handled by the same server code on every request, so by default a scan fuzzes it once per server, on one base request (a listing or lifecycle request when the scan has one), and leaves it alone on the rest. Turn it on to fuzz `_meta` on every request.
 
 ## Build
@@ -58,7 +61,7 @@ The **Requests** section picks which request families Scan builds and two insert
 ./gradlew shadowJar
 ```
 
-Output: `build/libs/mcp-server-scanner-extension-2.2.0-all.jar`.
+Output: `build/libs/mcp-server-scanner-extension-2.3.0-all.jar`.
 
 Requires Java 17.
 
@@ -75,7 +78,7 @@ For OAuth, the **OAuth client** section of the **Client** tab is shared by every
 
 ### Testing OAuth consent with your sign-in (Professional)
 
-The OAuth consent check can also test whether the authorization server skips or wrongly remembers consent for a user who is already signed in: consent granted to any client, consent remembered by client name, redirect host or client ID prefix, or consent not asked again for a broader scope. This acts on your account, so it is off by default. Turn it on per project with **Test OAuth consent with my sign-in** under the Checks section; the choice is saved in the project, never in your user settings, and Burp Suite Community does not show it.
+The OAuth consent check can also test whether the authorization server skips or wrongly remembers consent for a user who is already signed in: consent granted to any client, consent remembered by client name, redirect host or client ID prefix, or consent not asked again for a broader scope. This acts on your account, so it is off by default. Turn it on per project with **Test OAuth consent with my sign-in** in the extension's Settings (also in Burp: Settings > Extensions > MCP Server Scanner); the choice is saved in the project, never in your user settings, and Burp Suite Community does not show it. Your sign-in is used only at an authorization server on the MCP server's own host, or one you signed in to with OAuth at Connect, or one you approve by name: when a scan meets another authorization server, the test is skipped there (the Logger says why) and the setting offers **Approve <host>…**. Approved host names are saved in the project; cookies and tokens never are. The token the test obtains is never sent to the MCP server.
 
 The check uses one of two signed-in sessions:
 
@@ -88,6 +91,8 @@ What it does to your account: it registers probe OAuth clients and deletes them 
 
 Use **Send to Repeater** on a discovered tool, resource, template, or prompt to edit and replay a request. The local proxy supplies the primary user's credentials and transport session headers when sending it upstream.
 
+Burp's Logger omits streamed (`text/event-stream`) replies from every tool, so a Repeater request to a server that streams its replies does not appear there; with **Handle auth and sessions in Burp tools** on, Logger shows the extension's hops as Extensions entries rather than Repeater entries.
+
 ### Testing access control between users
 
 The **Users** tab has the **Primary user** and the **Compared users**. Each compared user has a name, its access compared with the primary user (**Same (peer)**, **Less access** or **More access**) and its own credentials. Add one with **Add user ▾**: a bearer token, custom headers, an OAuth 2.1 sign-in, or no credentials. **Sign in all** signs in every OAuth user that needs it. Credentials stay in memory and are never saved to the project. Secret fields are masked; click the eye to show a value.
@@ -98,7 +103,7 @@ Tick **Compare** for the users to compare with the primary user. Check access al
 
 Each user can also have an optional **Private marker:** text only that user should ever see. When it shows up in another user's result, that is evidence of a leak.
 
-Each user also keeps **owned values**: argument names with that user's own ids, such as `documentId → 42`. Tools that take an object id need a real one. A made-up id fails for every user, so an access bug stays hidden. A value is either **entered** (typed in, or owned objects saved by an earlier version) or **collected** from the server's replies by **Collect IDs** in the Access tab, in which case it records the operation and field it came from and whether it is **private** to that user or **shared** with others. Owned values are saved in the Burp project, never with reply text or credentials, and collected ones can be removed with "Clear collected IDs…" for one user or all. For each argument a tool call uses the user's first entered value, else its first private collected value; shared values are never used as owned ids.
+Each user also keeps **owned values**: argument names with that user's own ids, such as `documentId → 42`. Tools that take an object id need a real one. A made-up id fails for every user, so an access bug stays hidden. A value is either **entered** (typed in, or owned objects saved by an earlier version) or **collected** from the server's replies by **Collect IDs** in the Access tab, in which case it records the operation and field it came from, the pass that found it and the collected ID that call was sent (shown under "How this ID was found"), and whether it is **private** to that user or **shared** with others. Owned values are saved in the Burp project, never with reply text or credentials, and collected ones can be removed with "Clear collected IDs…" for one user or all. For each argument a tool call uses the user's first entered value, else its first private collected value; shared values are never used as owned ids.
 
 After Connect, each compared user lists the server's tools and resources in its own MCP session. The **Access** tab shows what each user lists. After **Check access**, it also shows what each can call. Set **Who should reach it** per item, and mark items **Anyone — same result for everyone** to silence them.
 
@@ -115,7 +120,7 @@ Cross-user testing is **Check access**, not a scan check. Check access lists too
 
 It works on modern HTTP, initialize-based Streamable HTTP and legacy SSE. Burp scans of captured traffic (for example from Claude Desktop) no longer replay requests as other users.
 
-Next to **Scan**, a chip reads **Scan as alice · compare bob ▾**. With nobody ticked, it reads **Scan as alice · no comparison ▾**. Its menu is a shortcut to the same choices as the Users tab: pick the primary user, and tick who to compare. Users without credentials are greyed out and marked "(needs credentials)".
+Next to **Scan**, a chip reads **Scan as alice ▾**; its menu picks the primary user, the same choice as the Users tab. Who Check access compares is chosen in the Check access toolbar, next to **Baseline**: a button reads **Compare with bob, carol ▾** (more than three names end in "+N more"; with nobody ticked, **Compare with no signed-in users ▾**). Its menu ticks who to compare, the same ticks as the Users tab's Compare column. Users without credentials are greyed out and marked "(needs credentials)".
 
 If the primary user has no credentials and the server refuses its tool calls, the strip under the endpoint says how many calls were refused and offers **Add credentials for** that user, and the Users tab is marked **▲**. This happens when a server accepts the connection anonymously but refuses the real work.
 
@@ -149,6 +154,8 @@ Scans are intrusive: they send malformed JSON-RPC requests, fuzz tool arguments 
 
 This tool is designed for MCP server **operators** auditing their own deployments. It is not designed for opportunistic scans against MCP servers you do not control.
 
+The connected server's credentials, and the compared users' credentials, are sent only to the connected server's origin (scheme, host and port; with the **Always (risky)** redirect mode, also to the origin the connection was redirected to). When you scan a request to another MCP server, for example from Proxy history, checks use only the credentials that request already carries; the session binding and OAuth refresh grant checks, which need the connected server's credentials, do not run for it and the Logger tab says why.
+
 ## Known limitations
 
 - **Scanning needs Burp Suite Professional**: see [Burp editions](#burp-editions).
@@ -156,7 +163,7 @@ This tool is designed for MCP server **operators** auditing their own deployment
 - **Requests outside Burp's networking**: with **Send requests through Burp** on (the default), the MCP connection's requests (including the event-stream request that checks whether an SSE server needs sign-in) go through Burp, so its upstream proxy, client TLS certificates and TLS settings apply; with it off, they go directly through Java's HTTP client. OAuth sign-in, Check access, Collect IDs and scan requests always go through Burp. The OAuth checks send their authorization-server requests through Burp but outside its scan queue, so a server's `RateLimit-*` headers cannot make Burp slow down the whole scan. Burp refuses streamed (`text/event-stream`) replies to extensions, so a few requests always go directly even with the setting on: the legacy SSE event stream, the retry of a probe whose reply Burp refused as a stream, and probes that must read an open stream. Burp's upstream proxy does not apply to those. There is no workaround while Burp withholds streamed replies from extensions.
 - **SSE proxy port**: the local SSE proxy binds to an ephemeral loopback port. Firewall or network policies that block loopback traffic will break SSE-transport scans.
 - **OAuth callback port**: the OAuth callback listener defaults to an ephemeral port (port 0). If your authorization server requires strict redirect-URI pre-registration, set a fixed callback port in the OAuth section before initiating the flow.
-- **Project file sensitivity**: tool toggles, the user list and owned values (without credentials), the shared OAuth client settings, dynamic-registration client URIs and the **Test OAuth consent with my sign-in** choice are persisted in the Burp project file (cookies used for that test stay in Burp's cookie jar), never in your Burp user preferences, which hold only the settings you save as your defaults. Dynamic-registration management tokens stay in memory only, so **Copy management token** works until the extension unloads; tokens saved by earlier versions are deleted when the project loads. Issue evidence is the raw exchange, so issues Burp saves in the project can hold the bearer tokens, API keys, OAuth tokens and client secrets that were sent or returned. Treat the project file as sensitive and restrict access accordingly.
+- **Project file sensitivity**: tool toggles, the user list and owned values (without credentials), the shared OAuth client settings, dynamic-registration client URIs and the **Test OAuth consent with my sign-in** choice with its approved sign-in server host names are persisted in the Burp project file (cookies used for that test stay in Burp's cookie jar), never in your Burp user preferences, which hold only the settings you save as your defaults. Dynamic-registration management tokens stay in memory only, so **Copy management token** works until the extension unloads; tokens saved by earlier versions are deleted when the project loads. Issue evidence is the raw exchange, so issues Burp saves in the project can hold the bearer tokens, API keys, OAuth tokens and client secrets that were sent or returned. Treat the project file as sensitive and restrict access accordingly.
 - **Check access precision**: an object or tool every user may legitimately read (a global help tool, a team document) can show a possible finding on the Access grid. Set its **Who should reach it** to **Anyone — same result for everyone** in the Access tab. Replaying write tools as another identity needs the same confirmation as Scan.
 - **Auth-bypass check on SSE transport**: the SSE event stream remains authenticated while an operation POST is tested without credentials. An accepted POST therefore does not by itself prove that the server permits a fully unauthenticated session. The auth-bypass check is fully reliable on Streamable HTTP transport.
 

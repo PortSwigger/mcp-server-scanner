@@ -4,6 +4,7 @@ import com.mcpscanner.engine.ScanSnapshot;
 import com.mcpscanner.ui.detail.DetailLabels;
 import com.mcpscanner.ui.widgets.OffEdtFeed;
 import com.mcpscanner.ui.widgets.ScrollableForm;
+import com.mcpscanner.ui.widgets.SwingHtmlGuard;
 import com.mcpscanner.ui.widgets.TitledPanel;
 import com.mcpscanner.ui.widgets.UiReads;
 
@@ -37,7 +38,7 @@ public final class ScansPanel extends JPanel implements TitledPanel {
     private final JPanel list = new JPanel();
     private final JLabel emptyState = Named.as(EMPTY_STATE,
             DetailLabels.muted("No extension scans yet. Use Scan with extension to start one."));
-    private final JButton clearFinished = new JButton("Clear finished");
+    private final JButton clearFinished = SwingHtmlGuard.button("Clear finished");
     private Runnable titleChanged = () -> { };
     private String title = TITLE;
 

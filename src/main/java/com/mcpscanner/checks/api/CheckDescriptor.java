@@ -12,6 +12,7 @@ public record CheckDescriptor(
         String id,
         String displayName,
         String description,
+        String summary,
         CheckKind kind,
         AuditIssueSeverity headlineSeverity,
         AuditIssueConfidence headlineConfidence,
@@ -25,6 +26,7 @@ public record CheckDescriptor(
         requireNonBlank(id, "id");
         requireNonBlank(displayName, "displayName");
         Objects.requireNonNull(description, "description must not be null");
+        requireNonBlank(summary, "summary");
         Objects.requireNonNull(kind, "kind must not be null");
         Objects.requireNonNull(headlineSeverity, "headlineSeverity must not be null");
         Objects.requireNonNull(headlineConfidence, "headlineConfidence must not be null");
@@ -42,12 +44,13 @@ public record CheckDescriptor(
             String id,
             String displayName,
             String description,
+            String summary,
             CheckKind kind,
             AuditIssueSeverity headlineSeverity,
             AuditIssueConfidence headlineConfidence,
             boolean defaultEnabled,
             List<String> references) {
-        this(id, displayName, description, kind, headlineSeverity, headlineConfidence, defaultEnabled,
+        this(id, displayName, description, summary, kind, headlineSeverity, headlineConfidence, defaultEnabled,
                 references, Optional.empty(), "", List.of());
     }
 
@@ -55,6 +58,7 @@ public record CheckDescriptor(
             String id,
             String displayName,
             String description,
+            String summary,
             CheckKind kind,
             AuditIssueSeverity headlineSeverity,
             AuditIssueConfidence headlineConfidence,
@@ -62,7 +66,7 @@ public record CheckDescriptor(
             List<String> references,
             String issueBackground,
             List<Cwe> cwes) {
-        this(id, displayName, description, kind, headlineSeverity, headlineConfidence, defaultEnabled,
+        this(id, displayName, description, summary, kind, headlineSeverity, headlineConfidence, defaultEnabled,
                 references, Optional.empty(), issueBackground, cwes);
     }
 
@@ -70,13 +74,14 @@ public record CheckDescriptor(
             String id,
             String displayName,
             String description,
+            String summary,
             CheckKind kind,
             AuditIssueSeverity headlineSeverity,
             AuditIssueConfidence headlineConfidence,
             boolean defaultEnabled,
             List<String> references,
             Optional<String> burpIssueName) {
-        this(id, displayName, description, kind, headlineSeverity, headlineConfidence, defaultEnabled,
+        this(id, displayName, description, summary, kind, headlineSeverity, headlineConfidence, defaultEnabled,
                 references, burpIssueName, "", List.of());
     }
 

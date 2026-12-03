@@ -8,6 +8,7 @@ import com.mcpscanner.client.ProtocolHttpTransport;
 import com.mcpscanner.config.ClientIdentityProvider;
 import com.mcpscanner.config.RedirectMode;
 import com.mcpscanner.config.ResourceCap;
+import com.mcpscanner.http.ReceivedExchanges;
 import com.mcpscanner.mcp.McpOperationFraming;
 import com.mcpscanner.mcp.ResendableRequests;
 
@@ -44,6 +45,7 @@ public final class TestSseProxies {
         private McpOperationFraming.Framer operationFramer;
         private ResendableRequests resendableRequests = new ResendableRequests();
         private ConnectionLossWatch connectionLossWatch = ConnectionLossWatch.disabled();
+        private ReceivedExchanges receivedExchanges = ReceivedExchanges.NONE;
 
         private Builder(McpScannerSession session) {
             this.session = session;
@@ -109,6 +111,11 @@ public final class TestSseProxies {
             return this;
         }
 
+        public Builder receivedExchanges(ReceivedExchanges receivedExchanges) {
+            this.receivedExchanges = receivedExchanges;
+            return this;
+        }
+
         Builder managedSessions(SseScanSession... sessions) {
             managedSessions.addAll(List.of(sessions));
             return this;
@@ -119,7 +126,7 @@ public final class TestSseProxies {
             ProtocolHttpTransport transport = recording.captures().recording(upstreamTransport != null
                     ? upstreamTransport : new JdkProtocolHttpTransport(client));
             ProxySettings settings = new ProxySettings(client, transport, responseTimeout, identityProvider,
-                    redirectMode, postBodyLimit, pendingResponseBudget, answerServerPings);
+                    redirectMode, postBodyLimit, pendingResponseBudget, answerServerPings, receivedExchanges);
             return new SseProxyServer(session, settings, this::nextManagedSession, toolCallReplies, recording,
                     operationFramer != null ? operationFramer : session, resendableRequests, connectionLossWatch);
         }

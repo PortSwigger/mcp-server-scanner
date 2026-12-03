@@ -4,16 +4,21 @@ import burp.api.montoya.http.Http;
 import burp.api.montoya.http.message.requests.HttpRequest;
 import burp.api.montoya.http.message.HttpRequestResponse;
 import com.mcpscanner.http.ScanQueueBypass;
+import com.mcpscanner.mcp.RetryAfter;
 import com.mcpscanner.testutil.BurpEmptyResponse;
 import com.mcpscanner.testutil.MontoyaTestFactory;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.net.URI;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 
 import static com.mcpscanner.checks.shared.oauth.ScriptedHttp.json;
 import static com.mcpscanner.checks.shared.oauth.ScriptedHttp.status;
+import static com.mcpscanner.checks.shared.oauth.ScriptedHttp.withHeader;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
@@ -40,6 +45,45 @@ class OAuthHttpTest {
         assertThat(sent.method()).isEqualTo("GET");
         assertThat(sent.headerValue("Accept")).isEqualTo("text/html");
         assertThat(sent.headerValue("Cookie")).isEqualTo("sid=1");
+    }
+
+    @Test
+    void anUnresolvableHostIsNoAnswerFromThatHostNotACrash() {
+        Http http = mock(Http.class);
+        when(http.sendRequest(any(HttpRequest.class)))
+                .thenThrow(new RuntimeException(new java.net.UnknownHostException("as.internal")));
+        OAuthHttp oauth = new OAuthHttp(http);
+
+        assertThat(oauth.getJson(URI.create("https://as.internal/doc"))).isEmpty();
+        assertThat(oauth.noAnswer()).contains(OAuthHttp.NoAnswer.UNREACHABLE);
+        assertThat(oauth.unreachableHosts()).containsExactly("as.internal");
+    }
+
+    @Test
+    void aRefusedConnectionNamedOnlyInTheMessageIsAlsoNoAnswer() {
+        Http http = mock(Http.class);
+        when(http.sendRequest(any(HttpRequest.class)))
+                .thenThrow(new RuntimeException("java.net.ConnectException: Connection refused"));
+
+        assertThat(new OAuthHttp(http).getJson(DOC)).isEmpty();
+    }
+
+    @Test
+    void aSingleExchangeWithAnUnreachableHostHasNoAnswer() {
+        Http http = mock(Http.class);
+        when(http.sendRequest(any(HttpRequest.class)))
+                .thenThrow(new RuntimeException(new java.net.UnknownHostException("as.internal")));
+
+        assertThat(OAuthHttp.exchange(http, com.mcpscanner.http.BareRequests.fromUrl(URL))).isNull();
+    }
+
+    @Test
+    void aProgrammingErrorStillPropagates() {
+        Http http = mock(Http.class);
+        when(http.sendRequest(any(HttpRequest.class))).thenThrow(new IllegalStateException("bug"));
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> new OAuthHttp(http).getJson(DOC))
+                .isInstanceOf(IllegalStateException.class);
     }
 
     @Test
@@ -135,6 +179,34 @@ class OAuthHttpTest {
         assertThat(http.postJson(DOC, "{}")).isEmpty();
         assertThat(http.delete(DOC, Map.of())).isEmpty();
         assertThat(server.sent()).hasSize(1);
+    }
+
+    @Test
+    void aCleanupSenderWaitsOutRetryAfterThenStillSends() {
+        ScriptedHttp server = new ScriptedHttp().on("GET", URL, withHeader(429, "Retry-After", "2"))
+                .on("DELETE", URL, status(204));
+        List<Duration> slept = new ArrayList<>();
+        OAuthHttp probes = new OAuthHttp(server.http(), slept::add);
+        probes.getJson(DOC);
+
+        assertThat(probes.delete(DOC, Map.of())).isEmpty();
+        assertThat(probes.forCleanup().delete(DOC, Map.of())).isPresent();
+        assertThat(slept).containsExactly(Duration.ofSeconds(2));
+        assertThat(probes.rateLimited()).isTrue();
+    }
+
+    @Test
+    void aCleanupSenderWaitsAtMostTheRetryCapInAll() {
+        ScriptedHttp server = new ScriptedHttp().on("DELETE", URL, withHeader(429, "Retry-After", "3600"));
+        List<Duration> slept = new ArrayList<>();
+        OAuthHttp cleanup = new OAuthHttp(server.http(), slept::add).forCleanup();
+
+        cleanup.delete(DOC, Map.of());
+        cleanup.delete(DOC, Map.of());
+        cleanup.delete(DOC, Map.of());
+
+        assertThat(server.sentTo(URL)).hasSize(3);
+        assertThat(slept).containsExactly(RetryAfter.LONGEST_HONOURED);
     }
 
     @Test

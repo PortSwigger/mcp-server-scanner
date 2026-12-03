@@ -9,6 +9,7 @@ import com.mcpscanner.access.AccessComparisonRun;
 import com.mcpscanner.checks.api.AccessItemKey;
 import com.mcpscanner.checks.api.CheckLog;
 import com.mcpscanner.checks.api.RetryAfterHonouringHttp;
+import com.mcpscanner.mcp.ResendableRequests;
 import com.mcpscanner.checks.api.RetryAfterWaits;
 import com.mcpscanner.checks.shared.scancontext.ScanNotices;
 import com.mcpscanner.http.CountingHttp;
@@ -32,6 +33,7 @@ import java.util.function.BiConsumer;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -39,6 +41,7 @@ import java.util.stream.Stream;
 public final class CheckAccessRunner {
 
     private static final int SEQUENTIAL = 1;
+    private static final Predicate<AccessItem> DEFAULT_TICK = AccessItem::tickedByDefault;
     private static final List<ToolHarm> REPLAY_ORDER =
             List.of(ToolHarm.POSSIBLE_READ, ToolHarm.WRITE, ToolHarm.DESTRUCTIVE);
 
@@ -78,6 +81,11 @@ public final class CheckAccessRunner {
     }
 
     public Optional<AccessRun> start(List<AccessRow> rows, WriteReplayApproval approval, AccessRunListener listener) {
+        return start(rows, DEFAULT_TICK, approval, listener);
+    }
+
+    public Optional<AccessRun> start(List<AccessRow> rows, Predicate<AccessItem> ticked, WriteReplayApproval approval,
+                                     AccessRunListener listener) {
         List<AccessRow> writeRows = writeRows(rows);
         List<McpToolDefinition> writes = requests.ownersTools(writeRows);
         if (!writes.isEmpty() && !approval.approve(writes, requests.minedArguments(writeRows))) {
@@ -86,12 +94,13 @@ public final class CheckAccessRunner {
         }
         writeReplays.confirm(writes);
         List<AccessRow> queued = List.copyOf(rows);
-        return Optional.of(runs.start(run -> runSurvivingCrash(queued, run, listener)));
+        return Optional.of(runs.start(run -> runSurvivingCrash(queued, ticked, run, listener)));
     }
 
-    private void runSurvivingCrash(List<AccessRow> queued, AccessRun run, AccessRunListener listener) {
+    private void runSurvivingCrash(List<AccessRow> queued, Predicate<AccessItem> ticked, AccessRun run,
+                                   AccessRunListener listener) {
         try {
-            runAll(queued, run, listener);
+            runAll(queued, ticked, run, listener);
         } catch (RuntimeException crash) {
             eventLog.error("Check access failed: " + reasonOf(crash), crash);
             listener.finished(new AccessRunSummary(0, queued.size(), 0, run.cancelled(),
@@ -99,12 +108,13 @@ public final class CheckAccessRunner {
         }
     }
 
-    private void runAll(List<AccessRow> queued, AccessRun run, AccessRunListener listener) {
+    private void runAll(List<AccessRow> queued, Predicate<AccessItem> ticked, AccessRun run,
+                        AccessRunListener listener) {
         eventLog.info("Check access started for " + queued.size() + " items");
-        Set<AccessItemKey> knownBeforeDiscovery = itemKeys(results.get().rows());
+        List<AccessRow> knownBeforeDiscovery = results.get().rows();
         discovery.discoverMissing();
-        List<AccessRow> rows = currentRows(queued, knownBeforeDiscovery);
-        TooManyRequestsStop guarded = guarded(run);
+        List<AccessRow> rows = currentRows(queued, knownBeforeDiscovery, ticked);
+        TooManyRequestsStop guarded = guarded(run, rows);
         ThreadTallies perItem = new ThreadTallies();
         Http counted = CountingHttp.counting(new InFlightLimit(guarded), perItem);
         RepeatedFailure failures = new RepeatedFailure();
@@ -121,6 +131,7 @@ public final class CheckAccessRunner {
                 ParallelItems.run(rowsOf(rows, harm), SEQUENTIAL, check.comparingIdentitiesOn(Runnable::run),
                         completed, continuing);
             }
+            tally.raised(raiseRunEndComparisonIssues(comparisons));
         }
         boolean cancelled = run.cancelled() || Thread.currentThread().isInterrupted();
         if (!cancelled) {
@@ -132,30 +143,46 @@ public final class CheckAccessRunner {
         listener.finished(summary);
     }
 
+    private int raiseRunEndComparisonIssues(AccessComparisonRun comparisons) {
+        try {
+            return sink(comparisons.finish());
+        } catch (RuntimeException failure) {
+            eventLog.warn("Check access could not roll up fail-open findings: " + reasonOf(failure));
+            return 0;
+        }
+    }
+
     private int raiseListingIssues() {
         try {
-            List<AuditIssue> issues = reportable(listingAudit.issues());
-            issues.forEach(issueSink);
-            return issues.size();
+            return sink(listingAudit.issues());
         } catch (RuntimeException failure) {
             eventLog.warn("Check access could not compare tool listings: " + reasonOf(failure));
             return 0;
         }
     }
 
+    private int sink(List<AuditIssue> issues) {
+        List<AuditIssue> reported = reportable(issues);
+        reported.forEach(issueSink);
+        return reported.size();
+    }
+
     private List<AuditIssue> reportable(List<AuditIssue> issues) {
         return reportedEvidence.of(upstreamEvidence.translate(issues));
     }
 
-    private List<AccessRow> currentRows(List<AccessRow> queued, Set<AccessItemKey> knownBeforeDiscovery) {
+    private List<AccessRow> currentRows(List<AccessRow> queued, List<AccessRow> knownBeforeDiscovery,
+                                        Predicate<AccessItem> ticked) {
         List<AccessRow> current = results.get().rows();
         Map<AccessItemKey, AccessRow> byKey = current.stream()
                 .collect(Collectors.toMap(row -> row.item().key(), Function.identity(), (first, second) -> first));
         Set<AccessItemKey> queuedKeys = itemKeys(queued);
         Stream<AccessRow> refreshed = queued.stream().map(row -> byKey.getOrDefault(row.item().key(), row));
-        boolean wholeMatrixQueued = queuedKeys.containsAll(knownBeforeDiscovery);
-        Stream<AccessRow> revealed = current.stream().filter(row -> wholeMatrixQueued)
-                .filter(row -> !knownBeforeDiscovery.contains(row.item().key()))
+        Set<AccessItemKey> known = itemKeys(knownBeforeDiscovery);
+        boolean everyReadQueued = queuedKeys.containsAll(itemKeys(withoutWrites(knownBeforeDiscovery)));
+        Stream<AccessRow> revealed = current.stream().filter(row -> everyReadQueued)
+                .filter(row -> ticked.test(row.item()))
+                .filter(row -> !known.contains(row.item().key()))
                 .filter(row -> !queuedKeys.contains(row.item().key()));
         return Stream.concat(refreshed, revealed).toList();
     }
@@ -164,9 +191,12 @@ public final class CheckAccessRunner {
         return rows.stream().map(row -> row.item().key()).collect(Collectors.toSet());
     }
 
-    private TooManyRequestsStop guarded(AccessRun run) {
+    private TooManyRequestsStop guarded(AccessRun run, List<AccessRow> rows) {
         AtomicBoolean stopped = new AtomicBoolean();
-        RetryAfterWaits waits = RetryAfterWaits.onAnyThread(() -> !run.cancelled() && !stopped.get());
+        ResendableRequests reads = new ResendableRequests();
+        reads.learn(rows.stream().flatMap(row -> row.item().tool().stream()).toList());
+        RetryAfterWaits waits = RetryAfterWaits.onAnyThread(() -> !run.cancelled() && !stopped.get())
+                .resendingOnly(request -> reads.resendable(request.method(), request.bodyToString()));
         return new TooManyRequestsStop(new RetryAfterHonouringHttp(http, CheckLog.labelled(eventLog, "Check access"),
                 new ScanNotices()::firstTime, waits), stopped);
     }
@@ -184,8 +214,8 @@ public final class CheckAccessRunner {
         List<String> names = results.get().unconfirmedSameResults().stream().map(row -> row.item().key())
                 .filter(keys::contains).map(AccessItemKey::name).toList();
         if (!names.isEmpty()) {
-            eventLog.info("Check access: a lower-privilege user gets the owner's result and who should reach it is "
-                    + "only inferred; confirm Who should reach it for " + String.join(", ", names));
+            eventLog.info("Check access: a user gets the owner's result but nothing was reported; mark it Not a "
+                    + "problem or Should be refused on the Access tab for " + String.join(", ", names));
         }
     }
 
@@ -242,9 +272,7 @@ public final class CheckAccessRunner {
     private RowOutcome compare(AccessRow row, HttpRequestResponse base, AccessComparisonRun comparisons,
                                Executor identities) {
         try {
-            List<AuditIssue> issues = reportable(comparisons.compare(base, identities));
-            issues.forEach(issueSink);
-            return RowOutcome.checked(issues.size());
+            return RowOutcome.checked(sink(comparisons.compare(base, identities)));
         } catch (AccessRunStopped stopped) {
             return RowOutcome.checked(0);
         } catch (RuntimeException failure) {
@@ -263,6 +291,10 @@ public final class CheckAccessRunner {
 
     private static List<AccessRow> writeRows(List<AccessRow> rows) {
         return rows.stream().filter(row -> row.item().writes()).toList();
+    }
+
+    private static List<AccessRow> withoutWrites(List<AccessRow> rows) {
+        return rows.stream().filter(row -> !row.item().writes()).toList();
     }
 
     private static List<AccessRow> readRows(List<AccessRow> rows) {

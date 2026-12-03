@@ -240,6 +240,33 @@ class PrmToAsResolverTest {
     }
 
     @Test
+    void resolvesALegacySseEndpointSharingTheResourceItsChallengeNamed() {
+        URI sseEndpoint = URI.create("https://mcp.example.com/sse");
+        URI suffixedPrm = URI.create("https://mcp.example.com/.well-known/oauth-protected-resource/mcp");
+        stubResponse(suffixedPrm, 200, "{\"resource\":\"" + MCP_RESOURCE + "\",\"authorization_servers\":[\"" + AS_ISSUER + "\"]}");
+        stubResponse(AS_METADATA_URL, 200, validAsMetadata(AS_ISSUER.toString()));
+
+        Optional<DiscoveredMetadata> result = resolver.resolve(
+                suffixedPrm, DiscoverySource.WWW_AUTHENTICATE_HEADER, sseEndpoint);
+
+        assertThat(result).map(DiscoveredMetadata::issuer).contains(AS_ISSUER);
+    }
+
+    @Test
+    void rejectsAResourceOnAnotherOriginEvenWhenItsMetadataUrlNamesIt() {
+        URI sseEndpoint = URI.create("https://mcp.example.com/sse");
+        URI foreignPrm = URI.create("https://other.example/.well-known/oauth-protected-resource/mcp");
+        stubResponse(foreignPrm, 200, "{\"resource\":\"https://other.example/mcp\",\"authorization_servers\":[\""
+                + AS_ISSUER + "\"]}");
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> resolver.resolve(
+                foreignPrm, DiscoverySource.WWW_AUTHENTICATE_HEADER, sseEndpoint))
+                .isInstanceOf(com.mcpscanner.auth.oauth.OAuthException.class)
+                .hasMessageContaining("resource");
+        verify(http, never()).sendRequest(argThat(matchesUrl(AS_METADATA_URL)), any(RequestOptions.class));
+    }
+
+    @Test
     void resolveReturnsEmptyWhenPrmMissingAuthorizationServers() {
         stubResponse(PRM_URL, 200, "{\"resource\":\"" + MCP_RESOURCE + "\"}");
 

@@ -1,5 +1,6 @@
 package com.mcpscanner;
 
+import com.mcpscanner.auth.oauth.safety.SuspiciousDestinationConfirmer;
 import com.mcpscanner.testutil.InMemoryPreferences;
 import burp.api.montoya.MontoyaApi;
 import burp.api.montoya.http.Http;
@@ -224,7 +225,8 @@ final class WiredExtension implements AutoCloseable {
         foundation = ExtensionFoundation.create(api);
         foundation.eventLog().subscribe(entry -> everyLogLine.add(entry.message()));
         connection = ConnectionWiring.create(api, foundation);
-        identities = IdentityWiring.create(foundation, OAuthWiring.create(api, foundation, connection.burpHttp()));
+        identities = IdentityWiring.create(foundation, OAuthWiring.create(api, foundation, connection.burpHttp(),
+                SuspiciousDestinationConfirmer.alwaysDeny()));
         identityDiscovery = IdentityDiscoveryWiring.create(foundation, connection);
         access = AccessWiring.create(foundation, connection, identityDiscovery.listings());
         ScanFoundation scan = ScanFoundation.create(api, foundation, connection);

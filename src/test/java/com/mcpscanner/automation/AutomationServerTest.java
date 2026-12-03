@@ -26,8 +26,9 @@ class AutomationServerTest {
     private final SignedInSessionSeed signedInSession = mock(SignedInSessionSeed.class);
     private final AuthProbe authProbe = mock(AuthProbe.class);
     private final AuditPathCanary auditPathCanary = mock(AuditPathCanary.class);
+    private final SiteMapIssues siteMapIssues = mock(SiteMapIssues.class);
     private final AutomationServer server = new AutomationServer(0, scanAll, audit, checkAccess, sendCanary,
-            signedInSession, authProbe, auditPathCanary).start();
+            signedInSession, authProbe, auditPathCanary, siteMapIssues).start();
     private final HttpClient client = HttpClient.newHttpClient();
 
     @AfterEach
@@ -237,6 +238,24 @@ class AutomationServerTest {
         assertThat(post("/auth-probe", "{\"url\":\"file:///etc/passwd\",\"useBurpNetworking\":true}")
                 .statusCode()).isEqualTo(500);
         org.mockito.Mockito.verifyNoInteractions(authProbe);
+    }
+
+    @Test
+    void siteMapIssuesListsEachIssuesNameAndBaseUrl() throws Exception {
+        when(siteMapIssues.listed()).thenReturn(
+                List.of(new SiteMapIssue("Email addresses disclosed", "http://127.0.0.1:1/reply")));
+
+        HttpResponse<String> response = get("/site-map-issues");
+
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(response.body()).isEqualTo(
+                "[{\"name\":\"Email addresses disclosed\",\"baseUrl\":\"http://127.0.0.1:1/reply\"}]");
+    }
+
+    @Test
+    void siteMapIssuesAcceptsOnlyGet() throws Exception {
+        assertThat(post("/site-map-issues", "{}").statusCode()).isEqualTo(405);
+        org.mockito.Mockito.verifyNoInteractions(siteMapIssues);
     }
 
     @Test

@@ -21,7 +21,7 @@ final class RecordingLedger implements AccessLedger, PrincipalListings {
 
     private AccessExpectation expectation = AccessExpectation.ANY_SIGNED_IN;
     private boolean replayPermitted = true;
-    private boolean replaysWrites = true;
+    private boolean replaysWrites;
     private final Map<String, Boolean> listings = new HashMap<>();
     private final Map<String, AccessOutcome> outcomes = new LinkedHashMap<>();
     private final Map<String, List<AccessFinding>> findings = new LinkedHashMap<>();
@@ -34,6 +34,11 @@ final class RecordingLedger implements AccessLedger, PrincipalListings {
 
     RecordingLedger replayingReads() {
         replaysWrites = false;
+        return this;
+    }
+
+    RecordingLedger replayingWrites() {
+        replaysWrites = true;
         return this;
     }
 

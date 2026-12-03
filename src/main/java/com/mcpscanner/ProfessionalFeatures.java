@@ -1,6 +1,7 @@
 package com.mcpscanner;
 
 import burp.api.montoya.MontoyaApi;
+import com.mcpscanner.client.UnadvertisedCapabilityDiscovery;
 import com.mcpscanner.engine.McpScanEngine;
 import com.mcpscanner.identity.discovery.ComparedDiscovery;
 import com.mcpscanner.identity.discovery.IdentityListings;
@@ -19,12 +20,13 @@ final class ProfessionalFeatures {
     private final MiningWiring mining;
     private final RegistrationCleanupWiring registrationCleanup;
     private final SignedInConsentWiring signedInConsent;
+    private final PassiveScanWiring passiveScan;
 
     private ProfessionalFeatures(MontoyaApi api, ExtensionFoundation foundation, ConnectionWiring connection,
                                  IdentityDiscoveryWiring identityDiscovery, ScanFoundation scan, AccessWiring access,
                                  ScanningWiring scanning, MiningWiring mining,
                                  RegistrationCleanupWiring registrationCleanup,
-                                 SignedInConsentWiring signedInConsent) {
+                                 SignedInConsentWiring signedInConsent, PassiveScanWiring passiveScan) {
         this.api = api;
         this.foundation = foundation;
         this.connection = connection;
@@ -35,6 +37,7 @@ final class ProfessionalFeatures {
         this.mining = mining;
         this.registrationCleanup = registrationCleanup;
         this.signedInConsent = signedInConsent;
+        this.passiveScan = passiveScan;
     }
 
     static Optional<ProfessionalFeatures> createIfScanningAvailable(BurpEdition edition, MontoyaApi api,
@@ -64,8 +67,9 @@ final class ProfessionalFeatures {
         RegistrationCleanupWiring registrationCleanup = RegistrationCleanupWiring.register(api,
                 connection.burpHttp(), foundation.eventLog());
         connection.resetOnDisconnect(scanning.sessionResets());
+        connection.clientManager().probeCapabilitiesWith(new UnadvertisedCapabilityDiscovery(foundation.eventLog()));
         return new ProfessionalFeatures(api, foundation, connection, identityDiscovery, scan, access, scanning,
-                mining, registrationCleanup, signedInConsent);
+                mining, registrationCleanup, signedInConsent, PassiveScanWiring.create(api, foundation, connection));
     }
 
     void resetAccessOnDisconnect() {
@@ -110,6 +114,7 @@ final class ProfessionalFeatures {
         access.addShutdownHooks(shutdown);
         mining.addShutdownHooks(shutdown);
         signedInConsent.addShutdownHooks(shutdown);
+        passiveScan.addShutdownHooks(shutdown);
     }
 
     void start(ExtensionAutomation automation, ShutdownHooks shutdown) {

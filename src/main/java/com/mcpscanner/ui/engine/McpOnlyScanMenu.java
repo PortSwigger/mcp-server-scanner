@@ -1,5 +1,6 @@
 package com.mcpscanner.ui.engine;
 
+import com.mcpscanner.ui.widgets.SwingHtmlGuard;
 import burp.api.montoya.http.message.HttpRequestResponse;
 import burp.api.montoya.ui.contextmenu.ContextMenuEvent;
 import burp.api.montoya.ui.contextmenu.ContextMenuItemsProvider;
@@ -28,7 +29,7 @@ public final class McpOnlyScanMenu implements ContextMenuItemsProvider {
     }
 
     private JMenuItem scanItem(List<HttpRequestResponse> targets) {
-        JMenuItem item = new JMenuItem(ITEM_TEXT);
+        JMenuItem item = SwingHtmlGuard.literal(new JMenuItem(), ITEM_TEXT);
         item.addActionListener(click -> scanner.accept(targets));
         return item;
     }

@@ -48,6 +48,7 @@ class SseScanSession implements Closeable {
     private final UpstreamCaptures captures;
     private final LegacySseRoutes legacySseRoutes;
     private final MalformedRequestWaits malformedRequestWaits;
+    private final LegacySseHandOver handOver;
     private final Object connectionLock = new Object();
     private RedirectMode sessionRedirectMode;
     private Thread connectingThread;
@@ -67,6 +68,7 @@ class SseScanSession implements Closeable {
         this.captures = context.captures();
         this.legacySseRoutes = context.legacySseRoutes();
         this.malformedRequestWaits = context.malformedRequestWaits();
+        this.handOver = new LegacySseHandOver(context.receivedExchanges());
         this.replies = new SseReplyDispatcher(eventLog, context.pendingResponseBudget());
         this.inFlightPings = new InFlightServerPings(context.serverPings(), this::postServerRequestReply);
         this.streamReader = new SseStreamReader("SseScanSession-reader-" + sseUrl, replies, eventLog, lifecycle,
@@ -133,7 +135,7 @@ class SseScanSession implements Closeable {
                 return posted.toProxyResponse();
             }
             StreamedReply answer = awaitReply(reply, malformed);
-            captures.record(posted.exchange().answeredOnStream(stream, answer.event()));
+            captures.record(handedOver(posted, answer));
             return new ProxyResponse(200, "application/json", answer.json(), posted.headers());
         } catch (TimeoutException te) {
             eventLog.warn("SSE waiter timed out for id=" + id);
@@ -147,6 +149,12 @@ class SseScanSession implements Closeable {
             replies.release(id, reply);
             inFlightPings.callEnded(new McpRequests.Request(jsonBody, Map.of()));
         }
+    }
+
+    private RecordedExchange handedOver(MessagePostResult posted, StreamedReply answer) {
+        RecordedExchange answered = posted.exchange().answeredOnStream(stream, answer.event());
+        handOver.answeredOnStream(answered);
+        return answered;
     }
 
     private StreamedReply awaitReply(CompletableFuture<StreamedReply> reply, boolean malformed)
@@ -246,7 +254,7 @@ class SseScanSession implements Closeable {
         legacySseRoutes.observe(messageEndpoint);
         requireCurrentRedirectMode();
         streamReader.start();
-        ProxyResponse rejection = handshake.perform(this::postToMessageEndpoint, authHeaders);
+        ProxyResponse rejection = handshake.perform(this::postToMessageEndpoint, authHeaders, this::handedOver);
         if (rejection != null) {
             return rejection;
         }
@@ -280,7 +288,9 @@ class SseScanSession implements Closeable {
             throws IOException, InterruptedException {
         requireCurrentRedirectMode();
         inFlightPings.callStarted(new McpRequests.Request(jsonBody, requestHeaders));
-        return poster.post(messageEndpoint, jsonBody, requestHeaders);
+        MessagePostResult posted = poster.post(messageEndpoint, jsonBody, requestHeaders);
+        handOver.ownReply(jsonBody, posted);
+        return posted;
     }
 
     private void postServerRequestReply(McpRequests.Request reply) {

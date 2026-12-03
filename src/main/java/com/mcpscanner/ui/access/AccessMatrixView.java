@@ -4,221 +4,167 @@ import com.mcpscanner.access.AccessRow;
 import com.mcpscanner.access.AccessSnapshot;
 import com.mcpscanner.checks.api.AccessItemKey;
 import com.mcpscanner.checks.api.Principal;
-import com.mcpscanner.ui.widgets.DetailText;
-import com.mcpscanner.ui.widgets.ThemeColors;
-import com.mcpscanner.ui.widgets.WholeRowScrollPane;
 
-import javax.swing.BorderFactory;
-import javax.swing.JComboBox;
-import javax.swing.JLabel;
+import javax.swing.BoxLayout;
+import javax.swing.JComponent;
 import javax.swing.JPanel;
 import javax.swing.JPopupMenu;
 import javax.swing.JTable;
-import javax.swing.ListSelectionModel;
-import javax.swing.SwingUtilities;
-import javax.swing.event.CellEditorListener;
-import javax.swing.event.ChangeEvent;
-import javax.swing.table.JTableHeader;
-import javax.swing.table.TableColumn;
-import javax.swing.table.TableColumnModel;
 import java.awt.BorderLayout;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 final class AccessMatrixView extends JPanel {
 
-    private static final int ROW_HEIGHT = 24;
-    private static final int ITEM_WIDTH = 230;
-    private static final int CELL_WIDTH = 170;
-
     private final AccessTableModel model;
-    private final JTable table;
+    private final MatrixTables tables;
+    private final AccessColumnWidths widths;
     private final AccessToolbar toolbar;
     private final CheckAccessControl checkAccess;
     private final AccessRowMenu rowMenu;
-    private final JLabel info = new JLabel();
-    private final DetailText detail = DetailText.prose();
-    private AccessSnapshot snapshot = new AccessSnapshot(false, java.util.List.of(), java.util.List.of());
-    private Set<String> usersWithoutIds = Set.of();
+    private final SignInBanner signInBanner = new SignInBanner();
+    private final AccessCountsLine counts = new AccessCountsLine(this::refilter);
+    private final SymbolKey symbolKey = new SymbolKey();
+    private final CellDetailPane detail;
+    private AccessColumns columns = AccessColumns.plain();
+    private List<SignInFailure> signInFailures = List.of();
 
-    AccessMatrixView(AccessTableModel model, CheckAccessControl checkAccess, AccessRowMenu rowMenu,
-                     Runnable refreshListings) {
+    AccessMatrixView(CheckAccessControl checkAccess, AccessRowMenu rowMenu, CellDetailPane detail,
+                     AccessToolbar toolbar) {
         super(new BorderLayout());
-        this.model = model;
+        this.model = new AccessTableModel(checkAccess.ticks());
+        this.tables = new MatrixTables(model);
+        this.widths = new AccessColumnWidths(tables, model);
         this.checkAccess = checkAccess;
         this.rowMenu = rowMenu;
-        this.table = new JTable(model);
-        table.setTableHeader(new NotedHeader(table.getColumnModel()));
-        this.toolbar = new AccessToolbar(checkAccess, refreshListings, this::refilter);
+        this.detail = detail;
+        this.toolbar = toolbar;
         configureTable();
-        add(north(), BorderLayout.NORTH);
-        add(new WholeRowScrollPane(table), BorderLayout.CENTER);
-        add(detailPane(), BorderLayout.SOUTH);
+        add(stacked(toolbar, signInBanner, counts), BorderLayout.NORTH);
+        add(tables.scrollPane(), BorderLayout.CENTER);
+        add(stacked(symbolKey, detail), BorderLayout.SOUTH);
+    }
+
+    @Override
+    public void doLayout() {
+        super.doLayout();
+        widths.fitToWidth();
     }
 
     JTable table() {
-        return table;
+        return tables.scrolling();
+    }
+
+    MatrixTables tables() {
+        return tables;
+    }
+
+    AccessTableModel model() {
+        return model;
+    }
+
+    CheckAccessControl checkAccess() {
+        return checkAccess;
     }
 
     AccessToolbar toolbar() {
         return toolbar;
     }
 
-    JLabel info() {
-        return info;
+    AccessCountsLine counts() {
+        return counts;
     }
 
-    DetailText detail() {
+    SymbolKey symbolKey() {
+        return symbolKey;
+    }
+
+    CellDetailPane detail() {
         return detail;
     }
 
-    void show(AccessSnapshot next, Set<String> withoutIds) {
+    SignInBanner signInBanner() {
+        return signInBanner;
+    }
+
+    AngledHeader header() {
+        return tables.header();
+    }
+
+    AccessColumnWidths widths() {
+        return widths;
+    }
+
+    void show(AccessSnapshot next, Set<String> withoutIds, List<SignInFailure> failures) {
+        signInFailures = List.copyOf(failures);
+        columns = new AccessColumns(withoutIds, failures.stream().map(SignInFailure::identityId)
+                .collect(Collectors.toUnmodifiableSet()));
         Optional<AccessItemKey> selectedItem = selectedRow().map(row -> row.item().key());
-        int selectedColumn = table.getSelectedColumn();
-        snapshot = next;
-        usersWithoutIds = Set.copyOf(withoutIds);
-        if (!table.isEditing()) {
-            model.show(next.principals(), next.rows(toolbar.filter()), usersWithoutIds);
-            sizeColumns();
-            restoreSelection(selectedItem, selectedColumn);
-        }
-        checkAccess.show(next, next.rows());
-        toolbar.enableRefresh(next.connected());
-        showInfo();
+        Optional<Integer> selectedColumn = tables.selectedModelColumn();
+        model.show(next, counts.filter(), columns);
+        widths.apply();
+        restoreSelection(selectedItem, selectedColumn);
+        checkAccess.show(next);
+        tables.tickAll().refresh();
+        toolbar.show(next, checkAccess.running());
+        signInBanner.show(signInFailures);
+        counts.show(next);
+        symbolKey.showBaseline(next.baseline().map(Principal::name).orElse("the baseline"));
         showDetail();
     }
 
+    void setIdentityShortcuts(IdentityShortcuts shortcuts) {
+        signInBanner.setShortcuts(shortcuts);
+    }
+
     private void refilter() {
-        show(snapshot, usersWithoutIds);
+        show(model.snapshot(), columns.usersWithoutIds(), signInFailures);
     }
 
     private void configureTable() {
-        table.setRowHeight(ROW_HEIGHT);
-        table.setCellSelectionEnabled(true);
-        table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-        table.setDefaultRenderer(AccessRow.class, new AccessCellRenderer(model));
-        ExpectationCellEditor expectationEditor = new ExpectationCellEditor();
-        expectationEditor.addCellEditorListener(new DeferredRefresh());
-        table.setDefaultEditor(AccessRow.class, expectationEditor);
-        table.getSelectionModel().addListSelectionListener(event -> showDetail());
-        table.getColumnModel().getSelectionModel().addListSelectionListener(event -> showDetail());
-        table.addMouseListener(new PopupTrigger());
-        table.addMouseListener(new ExpectationShortcut());
-    }
-
-    boolean openExpectationFrom(int viewRow, int viewColumn) {
-        if (viewRow < 0 || viewColumn < 0 || !unconfirmedSameResultAt(viewRow, viewColumn)) {
-            return false;
-        }
-        boolean editing = table.editCellAt(viewRow, table.convertColumnIndexToView(model.expectationColumn()));
-        if (editing && table.getEditorComponent() instanceof JComboBox<?> choices && choices.isShowing()) {
-            choices.requestFocusInWindow();
-            choices.showPopup();
-        }
-        return editing;
-    }
-
-    private boolean unconfirmedSameResultAt(int viewRow, int viewColumn) {
-        AccessRow row = model.rowAt(table.convertRowIndexToModel(viewRow));
-        return model.columnAt(table.convertColumnIndexToModel(viewColumn)) instanceof AccessColumn.Identity identity
-                && row.unconfirmedSameResult(identity.principal());
-    }
-
-    private void sizeColumns() {
-        for (int index = 0; index < table.getColumnCount(); index++) {
-            TableColumn column = table.getColumnModel().getColumn(index);
-            column.setPreferredWidth(index == 0 ? ITEM_WIDTH : CELL_WIDTH);
-        }
-    }
-
-    private JPanel north() {
-        info.setForeground(ThemeColors.muted());
-        info.setBorder(BorderFactory.createEmptyBorder(2, 10, 4, 10));
-        JPanel north = new JPanel(new BorderLayout());
-        north.add(toolbar, BorderLayout.NORTH);
-        north.add(info, BorderLayout.SOUTH);
-        return north;
-    }
-
-    private JPanel detailPane() {
-        detail.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createMatteBorder(1, 0, 0, 0, ThemeColors.separator()),
-                BorderFactory.createEmptyBorder(8, 10, 8, 10)));
-        detail.area().setOpaque(false);
-        JPanel pane = new JPanel(new BorderLayout());
-        pane.add(detail, BorderLayout.CENTER);
-        return pane;
-    }
-
-    private void showInfo() {
-        Optional<String> text = AccessInfoNote.of(snapshot);
-        info.setText(text.orElse(""));
-        info.setVisible(text.isPresent());
+        tables.onSelectionChange(this::showDetail);
+        tables.addMouseListener(new PopupTrigger());
     }
 
     private void showDetail() {
-        detail.show(selectedRow().map(row -> AccessDetailText.describe(row, selectedColumn())).orElse(""));
+        detail.show(model.snapshot(), selectedRow(), selectedColumn());
         revalidate();
     }
 
     private Optional<AccessRow> selectedRow() {
-        int row = table.getSelectedRow();
+        int row = tables.selectedRow();
         return row < 0 || row >= model.getRowCount() ? Optional.empty()
-                : Optional.of(model.rowAt(table.convertRowIndexToModel(row)));
+                : Optional.of(model.rowAt(tables.scrolling().convertRowIndexToModel(row)));
     }
 
     private AccessColumn selectedColumn() {
-        int column = table.getSelectedColumn();
-        return column < 0 ? new AccessColumn.Item() : model.columnAt(table.convertColumnIndexToModel(column));
+        return tables.selectedModelColumn().map(model::columnAt).orElse(new AccessColumn.Item());
     }
 
-    private void restoreSelection(Optional<AccessItemKey> item, int column) {
+    private void restoreSelection(Optional<AccessItemKey> item, Optional<Integer> column) {
+        int modelColumn = column.filter(index -> index < model.getColumnCount()).orElse(0);
         item.ifPresent(key -> {
             for (int index = 0; index < model.getRowCount(); index++) {
                 if (model.rowAt(index).item().key().equals(key)) {
-                    table.changeSelection(index, Math.max(0, Math.min(column, table.getColumnCount() - 1)),
-                            false, false);
+                    tables.select(index, modelColumn);
                     return;
                 }
             }
         });
     }
 
-    private final class NotedHeader extends JTableHeader {
-
-        NotedHeader(TableColumnModel columns) {
-            super(columns);
+    private static JPanel stacked(JComponent... parts) {
+        JPanel stack = new JPanel();
+        stack.setLayout(new BoxLayout(stack, BoxLayout.Y_AXIS));
+        for (JComponent part : parts) {
+            part.setAlignmentX(LEFT_ALIGNMENT);
+            stack.add(part);
         }
-
-        @Override
-        public String getToolTipText(MouseEvent event) {
-            int column = columnAtPoint(event.getPoint());
-            return column < 0 ? null
-                    : model.columnAt(table.convertColumnIndexToModel(column)).note().orElse(null);
-        }
-    }
-
-    private final class DeferredRefresh implements CellEditorListener {
-        @Override
-        public void editingStopped(ChangeEvent event) {
-            SwingUtilities.invokeLater(AccessMatrixView.this::refilter);
-        }
-
-        @Override
-        public void editingCanceled(ChangeEvent event) {
-            SwingUtilities.invokeLater(AccessMatrixView.this::refilter);
-        }
-    }
-
-    private final class ExpectationShortcut extends MouseAdapter {
-        @Override
-        public void mouseClicked(MouseEvent event) {
-            if (event.getClickCount() == 2) {
-                openExpectationFrom(table.rowAtPoint(event.getPoint()), table.columnAtPoint(event.getPoint()));
-            }
-        }
+        return stack;
     }
 
     private final class PopupTrigger extends MouseAdapter {
@@ -233,18 +179,19 @@ final class AccessMatrixView extends JPanel {
         }
 
         private void showIfPopup(MouseEvent event) {
+            JTable table = (JTable) event.getComponent();
             int row = table.rowAtPoint(event.getPoint());
             int column = table.columnAtPoint(event.getPoint());
             if (!event.isPopupTrigger() || row < 0) {
                 return;
             }
             table.changeSelection(row, Math.max(column, 0), false, false);
-            JPopupMenu menu = rowMenu.menuFor(snapshot, model.rowAt(table.convertRowIndexToModel(row)),
-                    principalAt(column));
+            JPopupMenu menu = rowMenu.menuFor(model.snapshot(), model.rowAt(table.convertRowIndexToModel(row)),
+                    principalAt(table, column));
             menu.show(table, event.getX(), event.getY());
         }
 
-        private Optional<Principal> principalAt(int column) {
+        private Optional<Principal> principalAt(JTable table, int column) {
             return column < 0 ? Optional.empty()
                     : Optional.of(model.columnAt(table.convertColumnIndexToModel(column)))
                     .filter(AccessColumn.Identity.class::isInstance)

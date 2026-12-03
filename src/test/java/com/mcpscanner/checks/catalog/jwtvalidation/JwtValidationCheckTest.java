@@ -69,6 +69,37 @@ class JwtValidationCheckTest {
     }
 
     @Nested
+    class UnreachableIssuer {
+
+        private static final String INTERNAL_HOST = "ticino.identity.local-cluster.local-dc.fabric.dog";
+        private final String token = TestTokens.token("{\"alg\":\"RS256\",\"typ\":\"JWT\",\"kid\":\"live-key\"}",
+                "{\"iss\":\"https://" + INTERNAL_HOST + "\",\"aud\":\"https://mcp.example/mcp\",\"sub\":\"alice\","
+                        + "\"exp\":4102444800}");
+
+        @Test
+        void stillRunsAndReportsTheForgeriesThatNeedNoPublishedKey() {
+            FakeJwtServer server = new FakeJwtServer(token).accepting(algorithm("none")).unresolvable(INTERNAL_HOST);
+
+            List<AuditIssue> issues = audit(server, TOOL_CALL, token);
+
+            assertThat(issues).singleElement().satisfies(issue -> assertThat(issue.detail()).contains("alg: none"));
+            verify(eventLog, never()).error(org.mockito.ArgumentMatchers.anyString(),
+                    org.mockito.ArgumentMatchers.any());
+            verify(eventLog, never()).error(org.mockito.ArgumentMatchers.anyString());
+        }
+
+        @Test
+        void logsWhichIssuerCouldNotBeReachedAndWhatWasSkipped() {
+            FakeJwtServer server = new FakeJwtServer(token).unresolvable(INTERNAL_HOST);
+
+            audit(server, TOOL_CALL, token);
+
+            verify(eventLog).info(contains(INTERNAL_HOST));
+            verify(eventLog).info(contains("public key as the HMAC secret"));
+        }
+    }
+
+    @Nested
     class Descriptor {
 
         @Test

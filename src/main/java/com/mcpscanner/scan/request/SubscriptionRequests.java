@@ -1,5 +1,6 @@
 package com.mcpscanner.scan.request;
 
+import com.mcpscanner.mcp.capability.GatedMethod;
 import com.mcpscanner.mcp.McpMethods;
 
 import java.util.List;
@@ -13,7 +14,7 @@ final class SubscriptionRequests implements RequestFamilyBuilder {
 
     @Override
     public boolean supportedBy(ServerSurface surface) {
-        return surface.capabilities().advertisesResourceSubscription();
+        return surface.capabilities().offers(GatedMethod.RESOURCE_SUBSCRIPTION);
     }
 
     @Override

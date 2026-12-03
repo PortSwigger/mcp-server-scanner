@@ -20,10 +20,6 @@ record CompletionTarget(CompletionReference reference, String argumentName) {
         return new CompletionRequest(reference, argumentName, currentValue);
     }
 
-    String resultTitle() {
-        return "Values for " + PrintableText.of(argumentName);
-    }
-
     private static Optional<CompletionTarget> of(String owner, String argumentName,
                                                  Function<String, CompletionReference> reference) {
         if (isBlank(owner) || isBlank(argumentName)) {

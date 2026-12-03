@@ -2,8 +2,10 @@ package com.mcpscanner.ui.identities;
 
 import com.mcpscanner.identity.Identity;
 import com.mcpscanner.identity.credentials.SignInStatus;
+import com.mcpscanner.ui.widgets.SwingHtmlGuard;
 import com.mcpscanner.ui.widgets.ThemeColors;
 
+import com.mcpscanner.ui.widgets.Tooltips;
 import javax.swing.JButton;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
@@ -20,7 +22,7 @@ final class SignInControl extends JPanel {
     private final IdentityCommands commands;
     private final IdentityStatusText statusText;
     private final BoundIdentity bound;
-    private final JButton button = new JButton("Sign in");
+    private final JButton button = SwingHtmlGuard.button("Sign in");
     private final JLabel status = new JLabel();
 
     SignInControl(IdentityUiServices services, IdentityCommands commands, BoundIdentity bound) {
@@ -29,7 +31,7 @@ final class SignInControl extends JPanel {
         this.commands = commands;
         this.statusText = new IdentityStatusText(services);
         this.bound = bound;
-        button.setToolTipText("Opens the browser with a fresh login prompt. Sign in as this identity's account.");
+        Tooltips.set(button, "Sign in as this user in a fresh browser login");
         button.addActionListener(event -> bound.current().ifPresent(this::toggle));
         add(button);
         add(status);

@@ -296,6 +296,15 @@ uv run mcp-test-server --default-mode safe --vuln auth_unknown_token_service_acc
 
 `--default-mode safe` keeps `unauthenticated_execution` and `auth_presence_only_credential` safe,
 so the only way a fabricated token gets in is the fallback.
+
+### Secret disclosure
+
+| Name | Tool (argument) | Vulnerable | Safe |
+|---|---|---|---|
+| `secret_disclosure` | `get_deployment_config` (none; annotated read-only) | Returns fixed fake credentials as `key = value` lines: an AWS access key id and secret, a GitHub `ghp_` token and an email address (values in `vulns/disclosure/secret_disclosure.py`) | Same lines with the credentials `[redacted]` |
+
+Use it to manually test the extension's passive-scan hand-off: calling the tool should raise Gitleaks Integration findings (`aws-access-token`, `github-pat`) and Burp's "Email addresses disclosed".
+
 ### OAuth authorization server
 
 The discovery and key endpoints are:
@@ -338,7 +347,7 @@ of all of them.
 | Mode | Consent is skipped when | Models |
 |---|---|---|
 | `signed-in-auto` | always, for any client | Obot CVE-2026-101062 |
-| `remember-by-name` | the user approved a client with the same `client_name` and the requested scopes | PortSwigger lab "MCP OAuth account takeover via DCR" |
+| `remember-by-name` | the user approved a client with the same `client_name` and the requested scopes | a new client registered by DCR under an approved client's display name gets a code without consent |
 | `remember-by-redirect-host` | the user approved a client whose redirect URI has the same host, and the requested scopes | |
 | `remember-by-client-id-prefix` | the user approved a client whose `client_id` has the same prefix (text before the last `_`), and the requested scopes | |
 | `remember-ignores-scope` | the user approved this `client_id`, for any scope | traQ CVE-2026-63198 |

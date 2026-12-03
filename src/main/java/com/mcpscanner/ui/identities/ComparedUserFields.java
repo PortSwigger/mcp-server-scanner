@@ -4,6 +4,8 @@ import com.mcpscanner.identity.Identity;
 import com.mcpscanner.identity.IdentityRole;
 import com.mcpscanner.ui.widgets.LabeledForm;
 import com.mcpscanner.ui.widgets.LabelledRenderer;
+import com.mcpscanner.ui.widgets.SwingHtmlGuard;
+import com.mcpscanner.ui.widgets.Tooltips;
 import com.mcpscanner.ui.widgets.WrappingText;
 
 import javax.swing.JButton;
@@ -21,7 +23,7 @@ final class ComparedUserFields {
     private final JComboBox<IdentityRole> role = new JComboBox<>(IdentityRole.values());
     private final WrappingText roleHelp = new WrappingText("").muted();
     private final WrappingText session = new WrappingText("").muted();
-    private final JButton makePrimary = new JButton("Make primary user");
+    private final JButton makePrimary = SwingHtmlGuard.button("Make primary user");
     private final DiscoverButton discover;
     private LabeledForm.Row roleRow;
 
@@ -61,7 +63,7 @@ final class ComparedUserFields {
         session.setText(status.session(identity));
         discover.refresh(identity);
         makePrimary.setEnabled(primaryChoice.canChoose(identity));
-        makePrimary.setToolTipText(primaryChoice.blocker(identity).orElse(null));
+        Tooltips.set(makePrimary, primaryChoice.blocker(identity).orElse(null));
     }
 
     JComboBox<IdentityRole> roleCombo() {

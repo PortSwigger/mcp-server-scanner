@@ -17,7 +17,7 @@ public final class ReflectedMarkerCheck implements InsertionPointCheck {
 
     public static final String MARKER = "fixture-marker-7f3a";
     static final CheckDescriptor DESCRIPTOR = new CheckDescriptor(
-            "fixture-reflected-marker", "Fixture reflected marker", "Reports a reflected marker.",
+            "fixture-reflected-marker", "Fixture reflected marker", "Reports a reflected marker.", "Summary.",
             CheckKind.INSERTION_POINT, AuditIssueSeverity.INFORMATION, AuditIssueConfidence.CERTAIN,
             true, List.of("https://example.test/fixture"));
 

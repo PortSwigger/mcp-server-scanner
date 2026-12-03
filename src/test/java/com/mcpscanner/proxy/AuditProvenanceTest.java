@@ -42,4 +42,14 @@ class AuditProvenanceTest {
                 "Mcp-Param-Tenant", "fuzzed", "X-Api-Key", "identity-B")))
                 .isEqualTo(AuditProvenance.Status.MANUAL);
     }
+
+    @Test
+    void explicitlyConfiguredRefererCredentialStillRequiresItsSignedValue() {
+        var provenance = new AuditProvenance();
+        String marker = provenance.issue(Map.of("Referer", "https://example.com/original"), Set.of("Referer"));
+
+        assertThat(provenance.classify(Map.of(ScannerSentinels.AUDIT_CAPABILITY_HEADER, marker,
+                "Referer", "https://example.com/changed")))
+                .isEqualTo(AuditProvenance.Status.MANUAL);
+    }
 }

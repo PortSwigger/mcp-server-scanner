@@ -8,7 +8,7 @@ public final class ToolSafety {
     }
 
     public static boolean mayWrite(McpToolDefinition tool) {
-        return !tool.annotations().isExplicitlyReadOnly();
+        return !tool.annotations().isExplicitlyReadOnly() || !readsOnly(tool);
     }
 
     public static ToolHarm harm(McpToolDefinition tool) {
@@ -28,10 +28,6 @@ public final class ToolSafety {
 
     public static boolean minable(McpToolDefinition tool, Set<String> optedIn) {
         return optedIn.contains(tool.name()) || readsOnly(tool);
-    }
-
-    public static boolean needsOptIn(McpToolDefinition tool) {
-        return !readsOnly(tool);
     }
 
     public static boolean readsOnly(McpToolDefinition tool) {

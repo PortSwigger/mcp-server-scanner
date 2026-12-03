@@ -3,14 +3,30 @@ package com.mcpscanner.ui.access;
 import com.mcpscanner.checks.api.Principal;
 import com.mcpscanner.checks.api.PrincipalRole;
 
+import java.util.Optional;
+
 final class PrincipalLabels {
 
     private PrincipalLabels() {
     }
 
-    static String column(Principal principal) {
-        String role = shortRole(principal.role());
-        return principal.name().equalsIgnoreCase(role) ? principal.name() : principal.name() + " (" + role + ")";
+    static Optional<String> columnTag(Principal principal, boolean baseline, PrincipalRole baselineRole) {
+        if (baseline) {
+            return Optional.of("baseline");
+        }
+        int relative = Integer.compare(rank(principal.role()), rank(baselineRole));
+        if (relative == 0) {
+            return Optional.empty();
+        }
+        return Optional.of(shortRole(relative < 0 ? PrincipalRole.LOWER : PrincipalRole.HIGHER));
+    }
+
+    private static int rank(PrincipalRole role) {
+        return switch (role) {
+            case LOWER -> 0;
+            case PRIMARY, PEER -> 1;
+            case HIGHER -> 2;
+        };
     }
 
     static String described(Principal principal) {

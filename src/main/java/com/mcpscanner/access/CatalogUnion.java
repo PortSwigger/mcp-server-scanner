@@ -18,10 +18,17 @@ final class CatalogUnion {
 
     private final List<Principal> principals;
     private final List<Principal> synthetic;
+    private final String baselineId;
     private final Map<String, IdentityListing> listings = new LinkedHashMap<>();
 
     CatalogUnion(List<Principal> principals, List<Principal> synthetic, Map<String, DiscoveryOutcome> outcomes) {
+        this(principals, synthetic, outcomes, Principal.PRIMARY_ID);
+    }
+
+    CatalogUnion(List<Principal> principals, List<Principal> synthetic, Map<String, DiscoveryOutcome> outcomes,
+                 String baselineId) {
         this.principals = List.copyOf(principals);
+        this.baselineId = baselineId;
         this.synthetic = List.copyOf(synthetic);
         Stream.concat(principals.stream(), synthetic.stream()).forEach(principal -> listed(outcomes.get(principal.id()))
                 .ifPresent(listing -> listings.put(principal.id(), listing)));
@@ -58,7 +65,8 @@ final class CatalogUnion {
     private Principal owner(AccessItemKey key) {
         return principals.stream()
                 .filter(principal -> lists(principal, key))
-                .min(Comparator.comparing((Principal principal) -> !isPrimary(principal))
+                .min(Comparator.comparing((Principal principal) -> !baselineId.equals(principal.id()))
+                        .thenComparing(principal -> !isPrimary(principal))
                         .thenComparing(principal -> -principal.role().rank()))
                 .orElseGet(this::primary);
     }

@@ -18,7 +18,7 @@ public final class ToggleGroupCard extends JPanel {
 
     public ToggleGroupCard(String title, String description, List<ToggleOption> options) {
         super(new BorderLayout());
-        this.master = UiStyle.styleClass(new JCheckBox(title), UiStyle.SEMIBOLD);
+        this.master = UiStyle.styleClass(SwingHtmlGuard.literal(new JCheckBox(), title), UiStyle.SEMIBOLD);
         this.rows = options.stream().map(OptionRow::new).toList();
         master.addActionListener(event -> selectAll(master.isSelected()));
         rows.forEach(row -> row.onUserToggle(this::refreshMaster));

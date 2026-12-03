@@ -14,7 +14,8 @@ public sealed interface UiSideEffect
                 UiSideEffect.ClearInventory,
                 UiSideEffect.LogWarning,
                 UiSideEffect.ReleaseConnectionAuth,
-                UiSideEffect.RetireConnection {
+                UiSideEffect.RetireConnection,
+                UiSideEffect.SignInAgain {
 
     record SpawnConnectWorker(ConnectAttempt attempt) implements UiSideEffect {
     }
@@ -53,5 +54,9 @@ public sealed interface UiSideEffect
 
     record RetireConnection() implements UiSideEffect {
         public static final RetireConnection INSTANCE = new RetireConnection();
+    }
+
+    record SignInAgain() implements UiSideEffect {
+        public static final SignInAgain INSTANCE = new SignInAgain();
     }
 }

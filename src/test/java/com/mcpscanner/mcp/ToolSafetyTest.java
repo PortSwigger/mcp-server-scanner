@@ -72,19 +72,30 @@ class ToolSafetyTest {
     }
 
     @Test
-    void needsOptInExactlyForTheToolsNotMinedWithoutOne() {
+    void readsOnlyExactlyTheToolsMinedWithoutAnOptIn() {
         List<McpToolDefinition> tools = List.of(tool("get_a", ToolAnnotations.EMPTY), tool("a_export",
                 ToolAnnotations.EMPTY), tool("b", annotations(true, null)), tool("c", annotations(true, true)));
 
-        assertThat(tools.stream().filter(ToolSafety::needsOptIn).map(McpToolDefinition::name))
-                .containsExactly("a_export", "c");
+        assertThat(tools.stream().filter(ToolSafety::readsOnly).map(McpToolDefinition::name))
+                .containsExactly("get_a", "b");
     }
 
     @Test
-    void mayWriteUnlessExplicitlyReadOnly() {
-        assertThat(ToolSafety.mayWrite(tool("delete_a", annotations(true, null)))).isFalse();
+    void mayWriteUnlessExplicitlyReadOnlyWithNoWriteLikeNameOrDestructiveHint() {
+        assertThat(ToolSafety.mayWrite(tool("get_a", annotations(true, null)))).isFalse();
         assertThat(ToolSafety.mayWrite(tool("get_a", ToolAnnotations.EMPTY))).isTrue();
-        assertThat(ToolSafety.mayWrite(tool("get_a", annotations(true, true)))).isFalse();
+        assertThat(ToolSafety.mayWrite(tool("delete_a", annotations(true, null)))).isTrue();
+        assertThat(ToolSafety.mayWrite(tool("get_a", annotations(true, true)))).isTrue();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"delete_a", "archive_logs", "add"})
+    void everyClassifierAgreesThatAWriteNamedToolAnnotatedReadOnlyMayWrite(String name) {
+        McpToolDefinition claimsReadOnly = tool(name, annotations(true, null));
+
+        assertThat(ToolSafety.mayWrite(claimsReadOnly)).isTrue();
+        assertThat(ToolSafety.readsOnly(claimsReadOnly)).isFalse();
+        assertThat(ToolSafety.harm(claimsReadOnly)).isNotEqualTo(ToolHarm.READ);
     }
 
     @ParameterizedTest
@@ -110,6 +121,39 @@ class ToolSafetyTest {
     @ValueSource(strings = {"get_and_lock", "list_then_close", "approve_get", "get_share"})
     void neverMinesAReadVerbToolNamingANewWriteVerb(String name) {
         assertThat(ToolSafety.minable(tool(name, ToolAnnotations.EMPTY), Set.of())).isFalse();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"fetch_and_wipe_cache", "get_and_truncate_logs", "lookup_and_email_user", "get_next_job",
+            "get_login_code", "get_new_api_key", "read_and_ack_messages", "getAndDELETEUser", "get_and_DELETE_user",
+            "get2delete_note", "getNote2Wipe", "get_otp", "consume_event", "get_and_pop_message", "dequeue_job",
+            "get_and_claim_task", "rotate_key", "get_regenerated_key_regenerate", "issue_token", "mint_token",
+            "get_and_acknowledge", "flush_get", "renew_lease_get", "get_then_notify", "invalidate_session_get",
+            "get_and_redeem_code", "email_get", "lookup_or_mail_user"})
+    void neverReadsOnlyAnUnannotatedReadNamedToolThatAlsoNamesAWriteVerb(String name) {
+        assertThat(ToolSafety.readsOnly(tool(name, ToolAnnotations.EMPTY))).isFalse();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"read_email", "get_issue", "list_issues", "get_user_email", "get_claim", "get_news",
+            "get_popular_items", "list_sms", "get_lease", "get_deposit"})
+    void aNounThatCanBeAVerbAfterAReadVerbStillReadsOnly(String name) {
+        assertThat(ToolSafety.readsOnly(tool(name, ToolAnnotations.EMPTY))).isTrue();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"get_note_d\u0435lete", "get_n\u043Ete", "list_caf\u00E9s"})
+    void aNameWithANonAsciiLetterNeverReadsAsReadOnly(String name) {
+        assertThat(ToolSafety.readsOnly(tool(name, ToolAnnotations.EMPTY))).isFalse();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"wipe_all_users", "truncate_logs", "get_and_purge"})
+    void aToolAnnotatedReadOnlyButNamingADestructiveVerbNeedsOptIn(String name) {
+        McpToolDefinition claimsReadOnly = tool(name, annotations(true, null));
+
+        assertThat(ToolSafety.readsOnly(claimsReadOnly)).isFalse();
+        assertThat(ToolSafety.harm(claimsReadOnly)).isEqualTo(ToolHarm.DESTRUCTIVE);
     }
 
     private static McpToolDefinition tool(String name, ToolAnnotations annotations) {

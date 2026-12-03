@@ -17,7 +17,7 @@ public final class McpReplySucceedsCheck implements RequestCheck {
     public static final String ID = "cve-harness-lifecycle-probe";
 
     static final CheckDescriptor DESCRIPTOR = new CheckDescriptor(
-            ID, "CVE harness lifecycle probe", "Reports every base request whose replay returns a JSON-RPC result.",
+            ID, "CVE harness lifecycle probe", "Reports every base request whose replay returns a JSON-RPC result.", "Summary.",
             CheckKind.REQUEST, AuditIssueSeverity.INFORMATION, AuditIssueConfidence.CERTAIN,
             true, List.of());
 

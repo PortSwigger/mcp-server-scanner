@@ -10,7 +10,8 @@ public final class Placeholders {
     }
 
     public static JLabel centred(String text) {
-        JLabel label = new JLabel(text, SwingConstants.CENTER);
+        JLabel label = SwingHtmlGuard.label(text);
+        label.setHorizontalAlignment(SwingConstants.CENTER);
         label.setFont(UIManager.getFont("Label.font"));
         label.setForeground(ThemeColors.muted());
         return label;

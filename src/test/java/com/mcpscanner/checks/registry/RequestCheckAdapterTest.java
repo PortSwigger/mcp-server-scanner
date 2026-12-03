@@ -1,6 +1,7 @@
 package com.mcpscanner.checks.registry;
 
 import burp.api.montoya.http.Http;
+import burp.api.montoya.http.HttpService;
 import burp.api.montoya.http.message.HttpRequestResponse;
 import burp.api.montoya.scanner.audit.insertionpoint.AuditInsertionPoint;
 import burp.api.montoya.scanner.audit.issues.AuditIssue;
@@ -8,6 +9,7 @@ import burp.api.montoya.scanner.scancheck.ScanCheckType;
 import com.mcpscanner.checks.api.CheckDescriptor;
 import com.mcpscanner.checks.api.CheckKind;
 import com.mcpscanner.checks.api.ConnectionScoped;
+import com.mcpscanner.checks.api.NeedsHeldCredentials;
 import com.mcpscanner.checks.api.RecordingChecks;
 import com.mcpscanner.checks.api.RequestCheck;
 import com.mcpscanner.checks.shared.scancontext.ScanNotices;
@@ -24,6 +26,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 class RequestCheckAdapterTest {
 
@@ -153,8 +156,60 @@ class RequestCheckAdapterTest {
                 IssueDestination.NONE, new ScanNotices(), base -> probe);
     }
 
+    @Test
+    void aCheckThatNeedsHeldCredentialsSkipsARequestOnAnotherOriginAndSaysWhy() {
+        McpEventLog log = new McpEventLog(null);
+        CredentialBoundCheck check = new CredentialBoundCheck(false);
+        HttpService other = HttpService.httpService("other.example", 443, true);
+        when(base.httpService()).thenReturn(other);
+
+        new RequestCheckAdapter(AdapterFixtures.settingsAllowing(true), log, check).doCheck(base, null, http);
+
+        assertThat(check.audited).isFalse();
+        assertThat(log.snapshot()).extracting(McpEventLog.LogEntry::message)
+                .anyMatch(line -> line.contains("not on the connected server's origin"));
+    }
+
+    @Test
+    void aCheckThatNeedsHeldCredentialsRunsOnTheConnectedOrigin() {
+        CredentialBoundCheck check = new CredentialBoundCheck(true);
+        HttpService connected = HttpService.httpService("connected.example", 443, true);
+        when(base.httpService()).thenReturn(connected);
+
+        new RequestCheckAdapter(AdapterFixtures.settingsAllowing(true), McpEventLog.noop(), check)
+                .doCheck(base, null, http);
+
+        assertThat(check.audited).isTrue();
+    }
+
     private static RequestCheckAdapter adapterFor(RecordingChecks.Request check, boolean enabled) {
         return new RequestCheckAdapter(AdapterFixtures.settingsAllowing(enabled), McpEventLog.noop(), check);
+    }
+
+    private static final class CredentialBoundCheck implements RequestCheck, NeedsHeldCredentials {
+
+        private final boolean held;
+        private boolean audited;
+
+        private CredentialBoundCheck(boolean held) {
+            this.held = held;
+        }
+
+        @Override
+        public CheckDescriptor descriptor() {
+            return RecordingChecks.descriptorFor("credential-bound", CheckKind.REQUEST);
+        }
+
+        @Override
+        public boolean holdsCredentialsFor(HttpService target) {
+            return held;
+        }
+
+        @Override
+        public List<AuditIssue> audit(HttpRequestResponse baseRequestResponse, Http http) {
+            audited = true;
+            return List.of();
+        }
     }
 
     private static final class FailingRequestCheck implements RequestCheck {

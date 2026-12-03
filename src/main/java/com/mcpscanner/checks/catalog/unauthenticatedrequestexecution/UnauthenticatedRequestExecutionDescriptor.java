@@ -24,11 +24,10 @@ final class UnauthenticatedRequestExecutionDescriptor {
     static final CheckDescriptor DESCRIPTOR = new CheckDescriptor(
             ID,
             "MCP unauthenticated request execution",
-            "Replays every MCP request, notification and list without credentials or a session, then, where "
-                    + "the server refuses that, with path, header, Host, Content-Type, body, credential and "
-                    + "session variants, and with fabricated credentials. Reports a request that succeeds with the "
-                    + "same result as the scanner's own request. Also replays the scanner's own request with "
-                    + "client-address headers to find a source-address restriction that trusts them.",
+            "Finds MCP requests that succeed without credentials or a session, including through header, "
+                    + "path or fabricated-credential bypasses. It also reports source-address restrictions that "
+                    + "trust client-supplied address headers.",
+            "Tests whether MCP requests succeed without credentials or a session.",
             CheckKind.REQUEST,
             AuditIssueSeverity.HIGH,
             AuditIssueConfidence.FIRM,

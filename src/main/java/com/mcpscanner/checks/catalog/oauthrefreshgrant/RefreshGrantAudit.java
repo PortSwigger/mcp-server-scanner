@@ -79,7 +79,7 @@ final class RefreshGrantAudit {
                 + " unauthenticated=" + evidence.unauthenticatedAttempts().stream()
                 .map(attempt -> attempt.exchange().authentication() + ":" + attempt.exchange().status()).toList()
                 + " scope=" + evidence.scopeProbe()
-                .map(probe -> probe.extraScope() + ":" + probe.refresh().exchange().status()
+                .map(probe -> probe.extraScope().name() + ":" + probe.refresh().exchange().status()
                         + (probe.expanded() ? ":expanded" : "") + (probe.restored() ? ":restored" : ""))
                 .orElse("not-probed"));
     }

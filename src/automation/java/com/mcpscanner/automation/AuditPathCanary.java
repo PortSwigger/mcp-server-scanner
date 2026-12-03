@@ -36,7 +36,7 @@ public final class AuditPathCanary {
 
     private static final CheckDescriptor DESCRIPTOR = new CheckDescriptor("automation-audit-path-canary",
             "Audit path canary", "Sends a write through the scanner's Http after extension traffic (harness only).",
-            CheckKind.REQUEST, AuditIssueSeverity.INFORMATION, AuditIssueConfidence.TENTATIVE, true, List.of());
+            "Checks the scanner audit path (harness only).", CheckKind.REQUEST, AuditIssueSeverity.INFORMATION, AuditIssueConfidence.TENTATIVE, true, List.of());
 
     private final Scanner scanner;
     private final Http extensionHttp;

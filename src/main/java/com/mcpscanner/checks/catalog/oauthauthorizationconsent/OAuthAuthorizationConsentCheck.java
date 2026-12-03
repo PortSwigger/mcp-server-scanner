@@ -45,7 +45,7 @@ public final class OAuthAuthorizationConsentCheck implements HostCheck {
         this.eventLog = eventLog;
         this.authStrategy = authStrategy;
         this.trials = List.of(new WholeCheckTrial(this),
-                new SignedInConsentTrial(this, log, eventLog, authStrategy, signedInConsent, issues));
+                new SignedInConsentTrial(this, log, eventLog, signedInConsent, issues));
     }
 
     @Override

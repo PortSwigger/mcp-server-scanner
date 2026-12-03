@@ -1,23 +1,44 @@
 package com.mcpscanner.access.mining;
 
+import com.mcpscanner.mcp.McpPromptDefinition;
+import com.mcpscanner.mcp.McpResourceDefinition;
+import com.mcpscanner.mcp.McpResourceTemplateDefinition;
 import com.mcpscanner.mcp.McpToolDefinition;
 import com.mcpscanner.mcp.ToolSafety;
 
-import java.util.Set;
-
 public final class ToolGate {
 
-    private final Set<String> allowedTools;
+    private final MiningSelection selection;
 
-    public ToolGate(Set<String> allowedTools) {
-        this.allowedTools = Set.copyOf(allowedTools);
+    public ToolGate(MiningSelection selection) {
+        this.selection = selection;
     }
 
     public boolean mayCall(McpToolDefinition tool) {
-        return ToolSafety.minable(tool, allowedTools);
+        return selection.callsTool(tool);
+    }
+
+    public boolean mayRead(McpResourceDefinition resource) {
+        return selection.readsResource(resource);
+    }
+
+    public boolean mayRead(String uri) {
+        return mayRead(new McpResourceDefinition(uri, uri, "", null));
+    }
+
+    public boolean mayGet(McpPromptDefinition prompt) {
+        return selection.getsPrompt(prompt);
+    }
+
+    public boolean mayExpand(McpResourceTemplateDefinition template) {
+        return selection.readsTemplate(template);
     }
 
     public static boolean takesMinedValues(McpToolDefinition tool) {
-        return !ToolSafety.needsOptIn(tool);
+        return !writes(tool);
+    }
+
+    public static boolean writes(McpToolDefinition tool) {
+        return !ToolSafety.readsOnly(tool);
     }
 }

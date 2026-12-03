@@ -36,6 +36,10 @@ final class ProtocolHttpExchange {
         this.serverPings = serverPings;
     }
 
+    void stop() {
+        bodyReader.stop();
+    }
+
     SseReplyReader replyReader(InputStream sseStream) {
         return bodyReader.replyReader(sseStream);
     }

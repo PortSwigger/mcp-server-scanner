@@ -116,9 +116,9 @@ final class McpScannerTabFixture {
     Map<String, String> scanOwnerArguments = Map.of();
     java.util.Set<String> scanMinedArguments = java.util.Set.of();
     WriteCallPrompt minedWritePrompt = (parent, lines) -> {
-        throw new AssertionError("Unexpected mined write-tool confirmation: " + lines.items());
+        throw new AssertionError("Unexpected mined write-tool confirmation: " + lines.rows());
     };
-    ToolsPrompt scanPrompt = (parent, tools, count, invoker) -> {
+    ToolsPrompt scanPrompt = (parent, tools, invoker) -> {
         throw new AssertionError("Unexpected destructive-scan confirmation for " + tools);
     };
 
@@ -133,7 +133,7 @@ final class McpScannerTabFixture {
     @FunctionalInterface
     interface ToolsPrompt {
         DestructiveScanConfirmation.Result ask(java.awt.Component parent,
-                List<com.mcpscanner.mcp.McpToolDefinition> tools, int count, String invoker);
+                List<com.mcpscanner.mcp.McpToolDefinition> tools, String invoker);
     }
 
     McpScannerTabFixture() {
@@ -186,8 +186,8 @@ final class McpScannerTabFixture {
                 new DestructiveScanPrompt() {
                     @Override
                     public DestructiveScanConfirmation.Result ask(java.awt.Component parent,
-                            List<com.mcpscanner.mcp.McpToolDefinition> tools, int count, String invoker) {
-                        return scanPrompt.ask(parent, tools, count, invoker);
+                            List<com.mcpscanner.mcp.McpToolDefinition> tools, String invoker) {
+                        return scanPrompt.ask(parent, tools, invoker);
                     }
 
                     @Override

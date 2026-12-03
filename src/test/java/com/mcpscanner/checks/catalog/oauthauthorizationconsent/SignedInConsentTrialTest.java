@@ -166,13 +166,14 @@ class SignedInConsentTrialTest {
         }
 
         @Test
-        void aCodeForAFreshClientIsHighAndCertainWhenItsTokenOpensTheEndpoint() {
+        void aCodeForAFreshClientIsHighAndCertainWhenItRedeemsToAToken() {
             AuditIssue issue = run().get(0);
 
             assertThat(issue.name()).isEqualTo(ANY_CLIENT);
             assertThat(issue.severity()).isEqualTo(AuditIssueSeverity.HIGH);
             assertThat(issue.confidence()).isEqualTo(AuditIssueConfidence.CERTAIN);
-            assertThat(issue.detail()).contains(FakeSignedInConsent.SOURCE).contains("HTTP 401");
+            assertThat(issue.detail()).contains(FakeSignedInConsent.SOURCE)
+                    .contains("The code redeemed to an access token for the signed-in user");
         }
 
         @Test
@@ -185,10 +186,12 @@ class SignedInConsentTrialTest {
         }
 
         @Test
-        void aTokenThatDoesNotOpenTheEndpointLeavesTheFindingFirm() {
-            server.http().on("POST", MCP, ScriptedResponses.UNAUTHORIZED);
+        void neverSendsTheSignedInUsersTokenToTheMcpEndpoint() {
+            run();
 
-            assertThat(run().get(0).confidence()).isEqualTo(AuditIssueConfidence.FIRM);
+            assertThat(server.revokedTokens()).containsExactly("token-code-1");
+            assertThat(server.http().sent()).noneSatisfy(request -> assertThat(
+                    String.valueOf(request.headerValue("Authorization"))).contains("token-code-1"));
         }
 
         @Test
@@ -214,20 +217,6 @@ class SignedInConsentTrialTest {
             });
 
             assertThatThrownBy(SignedInConsentTrialTest.this::run).isInstanceOf(IllegalStateException.class);
-            assertThat(server.deletedClients()).containsExactlyElementsOf(server.registeredIds());
-        }
-
-        @Test
-        void cleansUpWhenTheJudgementFails() {
-            server.http().on("POST", MCP, request -> {
-                if (request.hasHeader("Authorization")) {
-                    throw new IllegalStateException("connection reset");
-                }
-                return ScriptedResponses.UNAUTHORIZED;
-            });
-
-            assertThatThrownBy(SignedInConsentTrialTest.this::run).isInstanceOf(IllegalStateException.class);
-            assertThat(server.revokedTokens()).containsExactly("token-code-1");
             assertThat(server.deletedClients()).containsExactlyElementsOf(server.registeredIds());
         }
     }
@@ -727,6 +716,22 @@ class SignedInConsentTrialTest {
             run();
 
             assertThat(consent.cookieSessionsAskedFor()).containsExactly(URI.create(LOOPBACK_AUTHORIZE));
+        }
+
+        @Test
+        void noCookieIsRequestedForAnUnapprovedAuthorizationServer() {
+            server.delegateToIssuer(LOOPBACK_ISSUER);
+            consent.unapproved();
+
+            assertThat(run()).isEmpty();
+
+            assertThat(consent.cookieSessionsAskedFor()).isEmpty();
+            assertThat(server.registrations()).isEmpty();
+            assertThat(server.http().sent()).noneSatisfy(request ->
+                    assertThat(request.headerValue("Cookie")).isNotNull());
+            assertLogged("the authorization server 127.0.0.1 is not on the MCP server's host as.example.com and you "
+                    + "have not approved it");
+            assertLogged("Approve 127.0.0.1");
         }
 
         @Test

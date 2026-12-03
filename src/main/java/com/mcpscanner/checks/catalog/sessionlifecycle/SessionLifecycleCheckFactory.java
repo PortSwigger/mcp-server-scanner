@@ -23,6 +23,6 @@ public final class SessionLifecycleCheckFactory implements CheckFactory {
         SessionLifecycleIssues issues = new SessionLifecycleIssues();
         return new SessionLifecycleCheck(new SessionLifecycleAudit(probeSessions, streams, guessability,
                 new SseSessionLifecycleAudit(probeSessions, services.sseProbeStreams(), guessability, issues, log),
-                issues, log));
+                issues, services.scanSelections(), log));
     }
 }

@@ -9,9 +9,11 @@ import com.mcpscanner.auth.grant.RefreshGrantStore;
 import com.mcpscanner.auth.oauth.AuthState;
 import com.mcpscanner.auth.oauth.InsufficientScopeReporter;
 import com.mcpscanner.auth.oauth.OAuthException;
+import com.mcpscanner.auth.oauth.OAuthGrantRejectedException;
 import com.mcpscanner.auth.oauth.SharedOAuthSession;
 import com.mcpscanner.auth.oauth.SignInEvidence;
 import com.mcpscanner.logging.McpEventLog;
+import com.mcpscanner.core.oauth.AuthorizationApproval;
 import com.mcpscanner.core.oauth.OAuthTokenRefreshPolicy;
 import com.mcpscanner.core.oauth.RegistrationMode;
 import com.nimbusds.oauth2.sdk.token.RefreshToken;
@@ -28,6 +30,7 @@ public final class OAuthAuthCodeStrategy implements AuthStrategy, RefreshGrantSt
 
     private static final String GRANT_LEASED =
             "OAuth refresh deferred: a refresh-grant check is using the live grant; the request keeps the current token";
+    private static final String RETIRED = "This OAuth sign-in was replaced: the user signed in again";
 
     private final URI issuer;
     private final String clientId;
@@ -41,6 +44,7 @@ public final class OAuthAuthCodeStrategy implements AuthStrategy, RefreshGrantSt
     private final ReentrantLock refreshLock = new ReentrantLock();
     private final ReentrantLock grantLease = new ReentrantLock();
     private volatile Runnable terminalFailureListener = () -> {};
+    private volatile boolean retired;
 
     public OAuthAuthCodeStrategy(URI issuer, String clientId,
                                  SharedOAuthSession sharedSession,
@@ -69,7 +73,8 @@ public final class OAuthAuthCodeStrategy implements AuthStrategy, RefreshGrantSt
         this.registrationMode = registrationMode;
         this.scopeReporter = new InsufficientScopeReporter(eventLog, sharedSession::grantedScopes);
         this.credentialProvider = new RefreshingCredentialProvider(sharedSession.credentialProvider(
-                this::requireRefresh, approval, ignored -> {}));
+                this::requireRefresh, scopes -> retired ? AuthorizationApproval.DENIED : approval.apply(scopes),
+                ignored -> {}));
     }
 
     private void requireRefresh() {
@@ -91,6 +96,7 @@ public final class OAuthAuthCodeStrategy implements AuthStrategy, RefreshGrantSt
 
         @Override
         public Map<String, String> headers() {
+            requireCurrent();
             guardedRefresh(false);
             if (refreshPolicy.terminallyFailed()) {
                 throw refreshFailed();
@@ -115,6 +121,7 @@ public final class OAuthAuthCodeStrategy implements AuthStrategy, RefreshGrantSt
 
     @Override
     public Map<String, String> headers() {
+        requireCurrent();
         guardedRefresh(false);
         return Map.of(AuthHeaders.AUTHORIZATION_HEADER,
                 AuthHeaders.BEARER_PREFIX + sharedSession.currentTokens().accessToken().getValue());
@@ -132,6 +139,9 @@ public final class OAuthAuthCodeStrategy implements AuthStrategy, RefreshGrantSt
 
     @Override
     public boolean renew() {
+        if (retired) {
+            return false;
+        }
         if (grantLeasedToACheck()) {
             eventLog.warn(GRANT_LEASED);
             return false;
@@ -175,7 +185,21 @@ public final class OAuthAuthCodeStrategy implements AuthStrategy, RefreshGrantSt
         }
     }
 
+    @Override
+    public void retire() {
+        retired = true;
+    }
+
+    private void requireCurrent() {
+        if (retired) {
+            throw new OAuthException(RETIRED);
+        }
+    }
+
     private boolean guardedRefresh(boolean force) {
+        if (retired) {
+            return false;
+        }
         refreshLock.lock();
         try {
             return grantLeasedToACheck() ? deferredWhileLeased(force) : refreshUnlessHealthy(force);
@@ -206,6 +230,9 @@ public final class OAuthAuthCodeStrategy implements AuthStrategy, RefreshGrantSt
             performTokenRefresh();
             refreshPolicy.recordSuccess();
             return true;
+        } catch (OAuthGrantRejectedException rejected) {
+            discardRejectedGrant(rejected);
+            return false;
         } catch (OAuthException e) {
             int failures = refreshPolicy.recordFailure();
             eventLog.error("OAuth refresh failed (" + failures + "/"
@@ -284,10 +311,21 @@ public final class OAuthAuthCodeStrategy implements AuthStrategy, RefreshGrantSt
         this.terminalFailureListener = listener != null ? listener : () -> {};
     }
 
+    private void discardRejectedGrant(OAuthGrantRejectedException rejected) {
+        refreshPolicy.recordRejection();
+        eventLog.error("OAuth refresh rejected (" + rejected.getMessage()
+                + "); the OAuth client and tokens are discarded and Connect signs in again", rejected);
+        notifyTerminalFailure();
+    }
+
     private void tripCircuitBreaker() {
         eventLog.error("OAuth refresh circuit breaker tripped after "
                 + refreshPolicy.maxConsecutiveFailures() + " consecutive failures; "
                 + "reconnect to continue");
+        notifyTerminalFailure();
+    }
+
+    private void notifyTerminalFailure() {
         try {
             terminalFailureListener.run();
         } catch (RuntimeException listenerFailure) {

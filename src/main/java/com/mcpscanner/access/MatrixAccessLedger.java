@@ -51,6 +51,12 @@ public final class MatrixAccessLedger implements AccessLedger {
         return item.kind() == AccessItemKey.Kind.TOOL && !knownRead(item) && confirmations.confirmed(item.name());
     }
 
+    @Override
+    public boolean replaysReadOnly(AccessItemKey item) {
+        return permitsReplay(item) && matrix.row(item).map(row -> row.item().resendable()).orElse(
+                item.kind() == AccessItemKey.Kind.RESOURCE);
+    }
+
     private boolean knownRead(AccessItemKey item) {
         return matrix.row(item).filter(row -> !row.item().writes()).isPresent();
     }

@@ -664,7 +664,7 @@ class ArmRunnerTest {
         return new ProbeCheck() {
             @Override
             public CheckDescriptor descriptor() {
-                return new CheckDescriptor(id, id, id, CheckKind.REQUEST, AuditIssueSeverity.INFORMATION,
+                return new CheckDescriptor(id, id, id, "Summary.", CheckKind.REQUEST, AuditIssueSeverity.INFORMATION,
                         AuditIssueConfidence.CERTAIN, true, List.of());
             }
         };
@@ -758,7 +758,7 @@ class ArmRunnerTest {
 
         @Override
         public CheckDescriptor descriptor() {
-            return new CheckDescriptor("probe", "Probe", "Probe", CheckKind.REQUEST,
+            return new CheckDescriptor("probe", "Probe", "Probe", "Summary.", CheckKind.REQUEST,
                     AuditIssueSeverity.INFORMATION, AuditIssueConfidence.CERTAIN, true, List.of());
         }
 

@@ -222,6 +222,22 @@ class ExtensionConfigStoreTest {
     }
 
     @Test
+    void passiveScanOfReceivedExchangesDefaultsOnAndPersistsSelection() {
+        Runnable listener = mock(Runnable.class);
+        config.addSettingsChangeListener(listener);
+        when(store.getBoolean("mcp.passive_scan.received")).thenReturn(null);
+
+        assertThat(config.passivelyScanReceived()).isTrue();
+
+        config.setPassivelyScanReceived(false);
+        verify(store).setBoolean("mcp.passive_scan.received", false);
+        verify(listener).run();
+        when(store.getBoolean("mcp.passive_scan.received")).thenReturn(false);
+
+        assertThat(config.passivelyScanReceived()).isFalse();
+    }
+
+    @Test
     void burpNetworkingDefaultsOnAndPersistsSelection() {
         Runnable listener = mock(Runnable.class);
         config.addSettingsChangeListener(listener);

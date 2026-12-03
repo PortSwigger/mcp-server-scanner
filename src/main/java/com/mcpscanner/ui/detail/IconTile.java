@@ -1,7 +1,6 @@
 package com.mcpscanner.ui.detail;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import com.mcpscanner.ui.widgets.SwingHtmlGuard;
 
 import javax.swing.ImageIcon;
 import javax.swing.JLabel;
@@ -59,7 +58,7 @@ final class IconTile extends JPanel {
 
     private void addParts() {
         if (showsImage()) {
-            add(SwingHtmlGuard.disableHtml(new JLabel(image)));
+            add(new JLabel(image));
         } else {
             add(DetailLabels.literal(sourceText));
         }

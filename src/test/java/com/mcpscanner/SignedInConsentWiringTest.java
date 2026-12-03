@@ -179,12 +179,19 @@ class SignedInConsentWiringTest {
     }
 
     @Test
-    void readsCookiesFromBurpsCookieJar() {
+    void readsCookiesFromBurpsCookieJarForAnAuthorizationServerOnTheMcpServersHost() {
         signedIn.setting().optIn(true);
 
-        signedIn.consent().cookieSession(AUTHORIZE);
+        signedIn.consent().cookieSession(AUTHORIZE, URI.create("https://auth.example.test/mcp"));
 
         verify(cookieJar).cookies();
+    }
+
+    @Test
+    void aConnectSignInApprovesItsAuthorizationServer() {
+        connectSignInListener().signedIn(signIn());
+
+        assertThat(signedIn.setting().approvals().approved()).containsExactly("auth.example.test");
     }
 
     private SignInListener connectSignInListener() {

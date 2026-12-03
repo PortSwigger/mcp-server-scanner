@@ -29,7 +29,8 @@ public final class CredentialHeaders {
 
     public HttpRequest withMissingAdded(HttpRequest request) {
         HttpRequest supplemented = request;
-        for (Map.Entry<String, String> header : authStrategy.get().headers().entrySet()) {
+        for (Map.Entry<String, String> header : authStrategy.get().toward(request.httpService()).headers()
+                .entrySet()) {
             if (!supplemented.hasHeader(header.getKey())) {
                 supplemented = supplemented.withAddedHeader(header.getKey(), header.getValue());
             }

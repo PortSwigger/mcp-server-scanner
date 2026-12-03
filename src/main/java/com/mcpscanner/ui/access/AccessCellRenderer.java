@@ -1,21 +1,24 @@
 package com.mcpscanner.ui.access;
 
-import com.mcpscanner.access.AccessCell;
+import com.mcpscanner.ui.widgets.MiddleEllipsis;
+import com.mcpscanner.access.AccessResult;
 import com.mcpscanner.access.AccessRow;
-import com.mcpscanner.checks.api.AccessOutcome;
+import com.mcpscanner.ui.widgets.DotIcon;
 import com.mcpscanner.ui.widgets.SwingHtmlGuard;
 import com.mcpscanner.ui.widgets.ThemeColors;
+import com.mcpscanner.ui.widgets.Tooltips;
 
+import javax.swing.BorderFactory;
 import javax.swing.JTable;
+import javax.swing.SwingConstants;
 import javax.swing.table.DefaultTableCellRenderer;
+import java.awt.Color;
 import java.awt.Component;
-import java.util.Optional;
-import java.util.Set;
+import java.awt.Insets;
 
 final class AccessCellRenderer extends DefaultTableCellRenderer {
 
-    private static final Set<AccessOutcome> QUIET = Set.of(AccessOutcome.REFUSED, AccessOutcome.SKIPPED_WRITE,
-            AccessOutcome.NOT_RUN);
+    private static final int BASELINE_DIVIDER = 2;
 
     private final AccessTableModel model;
 
@@ -27,47 +30,59 @@ final class AccessCellRenderer extends DefaultTableCellRenderer {
     @Override
     public Component getTableCellRendererComponent(JTable table, Object value, boolean selected, boolean focused,
                                                    int row, int column) {
-        AccessRow accessRow = (AccessRow) value;
+        int modelRow = table.convertRowIndexToModel(row);
         AccessColumn accessColumn = model.columnAt(table.convertColumnIndexToModel(column));
-        String text = text(accessRow, accessColumn);
-        super.getTableCellRendererComponent(table, text, selected, focused, row, column);
-        setToolTipText(SwingHtmlGuard.escapeHtml(tooltip(text, cell(accessRow, accessColumn))));
-        if (!selected) {
-            paintUnselected(table, cell(accessRow, accessColumn));
+        setBackground(null);
+        setForeground(null);
+        super.getTableCellRendererComponent(table, "", selected, focused, row, column);
+        setIcon(null);
+        setHorizontalAlignment(SwingConstants.LEADING);
+        Tooltips.set(this, null);
+        if (accessColumn instanceof AccessColumn.Result) {
+            showResult(model.resultAt(modelRow), selected);
+        } else if (accessColumn instanceof AccessColumn.Item) {
+            showItem(AccessCellText.item(((AccessRow) value).item()), table.getColumnModel().getColumn(column).getWidth());
+        } else if (accessColumn.angled()) {
+            showSymbol(AccessCellView.of((AccessRow) value, accessColumn), selected);
+            divideBaseline(accessColumn);
         }
         return this;
     }
 
-    private void paintUnselected(JTable table, Optional<AccessCell> cell) {
-        if (cell.filter(AccessCell::anomaly).isPresent()) {
-            setBackground(AnomalyColors.background(table.getBackground()));
-            setForeground(AnomalyColors.foreground(getBackground()));
+    private void showItem(String item, int columnWidth) {
+        Insets insets = getInsets();
+        int room = columnWidth - insets.left - insets.right;
+        setText(room > 0 ? MiddleEllipsis.fit(item, getFontMetrics(getFont()), room) : item);
+        Tooltips.set(this, item);
+    }
+
+    private void showResult(AccessResult result, boolean selected) {
+        setText(result.label());
+        CellTone.of(result).accent().ifPresent(accent -> setIcon(new DotIcon(() -> accent)));
+        if (!selected && !result.problem()) {
+            setForeground(ThemeColors.muted());
+        }
+        setIconTextGap(6);
+    }
+
+    private void showSymbol(AccessCellView view, boolean selected) {
+        setIcon(new CellSymbolIcon(view.symbol()));
+        setHorizontalAlignment(SwingConstants.CENTER);
+        Tooltips.set(this, view.words());
+        if (selected) {
             return;
         }
-        setBackground(table.getBackground());
-        setForeground(cell.flatMap(AccessCell::outcome).filter(QUIET::contains).isPresent()
-                || cell.filter(value -> !value.checked()).isPresent() ? ThemeColors.muted() : table.getForeground());
+        Color base = getBackground();
+        view.tone().accent().ifPresentOrElse(accent -> {
+            setBackground(CellTint.background(base, accent));
+            setForeground(CellTint.foreground(accent, getBackground()));
+        }, () -> setForeground(ThemeColors.muted()));
     }
 
-    static String text(AccessRow row, AccessColumn column) {
-        if (column instanceof AccessColumn.Identity identity) {
-            return AccessCellText.identity(row, identity.principal());
+    private void divideBaseline(AccessColumn column) {
+        if (column instanceof AccessColumn.Identity identity && identity.baseline()) {
+            setBorder(BorderFactory.createCompoundBorder(
+                    BorderFactory.createMatteBorder(0, 0, 0, BASELINE_DIVIDER, ThemeColors.separator()), getBorder()));
         }
-        if (column instanceof AccessColumn.Synthetic synthetic) {
-            return AccessCellText.synthetic(row.synthetic(synthetic.principalId()));
-        }
-        return column instanceof AccessColumn.Item ? AccessCellText.item(row.item()) : AccessCellText.expectation(row);
-    }
-
-    static String tooltip(String text, Optional<AccessCell> cell) {
-        return cell.flatMap(AccessCell::notComparedReason).map(reason -> text + ": " + reason).orElse(text);
-    }
-
-    private static Optional<AccessCell> cell(AccessRow row, AccessColumn column) {
-        if (column instanceof AccessColumn.Identity identity) {
-            return Optional.of(row.cell(identity.principal().id()));
-        }
-        return column instanceof AccessColumn.Synthetic synthetic ? Optional.of(row.synthetic(synthetic.principalId()))
-                : Optional.empty();
     }
 }

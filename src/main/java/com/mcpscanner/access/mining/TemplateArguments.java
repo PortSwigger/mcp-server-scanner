@@ -6,14 +6,18 @@ import com.mcpscanner.scan.UriTemplateExpansion;
 
 import java.util.List;
 
-record TemplateArguments(String uriTemplate, List<ArgumentSlot> slots) {
+record TemplateArguments(McpResourceTemplateDefinition template, List<ArgumentSlot> slots) {
 
     TemplateArguments {
         slots = List.copyOf(slots);
     }
 
+    String uriTemplate() {
+        return template.uriTemplate();
+    }
+
     static TemplateArguments of(McpResourceTemplateDefinition template) {
-        return new TemplateArguments(template.uriTemplate(),
+        return new TemplateArguments(template,
                 UriTemplateExpansion.expand(template.uriTemplate()).variables().stream()
                         .map(UriTemplateExpansion.Variable::name).distinct()
                         .filter(variable -> !SecretName.matches(variable))

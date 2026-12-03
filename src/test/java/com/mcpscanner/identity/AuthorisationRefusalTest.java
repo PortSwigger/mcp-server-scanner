@@ -1,5 +1,8 @@
 package com.mcpscanner.identity;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.MissingNode;
+import com.mcpscanner.mcp.McpObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -65,5 +68,27 @@ class AuthorisationRefusalTest {
         assertThat(AuthorisationRefusal.refuses(200, otherError)).isFalse();
         assertThat(AuthorisationRefusal.refuses(200, "not json")).isFalse();
         assertThat(AuthorisationRefusal.refuses(500, "")).isFalse();
+    }
+
+    @Test
+    void aParsedJsonRpcErrorSayingUnauthorisedIsARefusal() throws Exception {
+        JsonNode message = McpObjectMapper.INSTANCE.readTree(
+                "{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":-32001,\"message\":\"Unauthorized\"}}");
+
+        assertThat(AuthorisationRefusal.refuses(200, message)).isTrue();
+    }
+
+    @Test
+    void aParsedToolErrorSayingUnauthorisedIsARefusal() throws Exception {
+        JsonNode message = McpObjectMapper.INSTANCE.readTree("{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":"
+                + "{\"isError\":true,\"content\":[{\"type\":\"text\",\"text\":\"Unauthorized\"}]}}");
+
+        assertThat(AuthorisationRefusal.refuses(200, message)).isTrue();
+    }
+
+    @Test
+    void noParsedMessageIsARefusalOnlyByStatus() {
+        assertThat(AuthorisationRefusal.refuses(200, MissingNode.getInstance())).isFalse();
+        assertThat(AuthorisationRefusal.refuses(401, MissingNode.getInstance())).isTrue();
     }
 }

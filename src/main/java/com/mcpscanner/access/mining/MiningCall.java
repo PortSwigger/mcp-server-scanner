@@ -2,6 +2,7 @@ package com.mcpscanner.access.mining;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.mcpscanner.identity.SentValue;
 import com.mcpscanner.mcp.McpMethods;
 import com.mcpscanner.mcp.McpObjectMapper;
 import com.mcpscanner.mcp.McpPromptDefinition;
@@ -13,6 +14,8 @@ import com.mcpscanner.scan.request.RequestFamily;
 
 import java.util.Map;
 import java.util.Optional;
+import java.util.TreeMap;
+import java.util.stream.Collectors;
 
 public sealed interface MiningCall {
 
@@ -26,14 +29,50 @@ public sealed interface MiningCall {
         return method();
     }
 
+    default Optional<SentValue> sent() {
+        return Optional.empty();
+    }
+
+    default boolean mayWrite() {
+        return false;
+    }
+
     default McpMessage message() {
         return McpMessage.call(family(), method(), params());
     }
 
-    record ToolCall(McpToolDefinition tool, Map<String, JsonNode> arguments) implements MiningCall {
+    record ToolCall(McpToolDefinition tool, Map<String, JsonNode> arguments, Optional<SentValue> sent)
+            implements MiningCall {
+
+        private static final String NO_ARGUMENTS = "(no arguments)";
 
         public ToolCall {
             arguments = Map.copyOf(arguments);
+        }
+
+        public ToolCall(McpToolDefinition tool, Map<String, JsonNode> arguments) {
+            this(tool, arguments, Optional.empty());
+        }
+
+        public static ToolCall first(McpToolDefinition tool) {
+            return new ToolCall(tool, Map.of());
+        }
+
+        @Override
+        public boolean mayWrite() {
+            return ToolGate.writes(tool);
+        }
+
+        public String shownArguments() {
+            Map<String, JsonNode> sent = new TreeMap<>();
+            params().path("arguments").fields().forEachRemaining(argument -> sent.put(argument.getKey(), argument.getValue()));
+            return sent.isEmpty() ? NO_ARGUMENTS : sent.entrySet().stream()
+                    .map(argument -> argument.getKey() + "=" + text(argument.getValue()))
+                    .collect(Collectors.joining(", "));
+        }
+
+        private static String text(JsonNode value) {
+            return value.isValueNode() ? value.asText() : value.toString();
         }
 
         @Override
@@ -61,7 +100,11 @@ public sealed interface MiningCall {
         }
     }
 
-    record ResourceRead(String uri) implements MiningCall {
+    record ResourceRead(String uri, Optional<SentValue> sent) implements MiningCall {
+
+        public ResourceRead(String uri) {
+            this(uri, Optional.empty());
+        }
 
         @Override
         public RequestFamily family() {

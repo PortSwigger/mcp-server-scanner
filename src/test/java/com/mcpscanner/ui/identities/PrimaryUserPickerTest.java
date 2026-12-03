@@ -6,6 +6,7 @@ import com.mcpscanner.identity.IdentityAuthKind;
 import com.mcpscanner.identity.IdentityRole;
 import com.mcpscanner.testutil.SwingTree;
 import org.junit.jupiter.api.AfterEach;
+import com.mcpscanner.ui.widgets.MiddleEllipsis;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 
@@ -42,6 +43,17 @@ class PrimaryUserPickerTest {
         harness.registry.update(harness.userOne().withAuthKind(IdentityAuthKind.OAUTH));
         onEdt(picker::refresh);
         assertThat(fromEdt(picker::getText)).isEqualTo("User 1 · OAuth sign-in ▾");
+    }
+
+    @Test
+    void aLongPrimaryNameIsShortenedInTheMiddleAndNamedInFullInTheTooltip() throws Exception {
+        String longName = "a-very-long-user-name-from-the-identity-provider@example.com";
+        harness.registry.update(harness.userOne().withName(longName));
+        open();
+
+        assertThat(fromEdt(picker::getText)).contains(MiddleEllipsis.ELLIPSIS).doesNotContain(longName)
+                .endsWith("· Detect automatically ▾");
+        assertThat((String) fromEdt(picker::getToolTipText)).contains(longName);
     }
 
     @Test

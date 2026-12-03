@@ -14,9 +14,10 @@ final class DownstreamRouteEscapeDescriptor {
     static final CheckDescriptor DESCRIPTOR = new CheckDescriptor(
             "downstream-route-escape",
             "MCP downstream route escape",
-            "Replaces each field of a successful MCP call with path traversal values and matched non-traversal "
-                    + "values, and reports when the traversal values repeatably return one successful result that "
-                    + "differs from the controls' result.",
+            "Finds MCP fields that a server puts into the path of a backend API request, where path "
+                    + "traversal reaches a different route than the tool intends. That can expose backend endpoints "
+                    + "the tool was never meant to call. Reported as tentative, for manual follow-up.",
+            "Tests whether path traversal in an MCP field reaches a different backend route than intended.",
             CheckKind.INSERTION_POINT,
             AuditIssueSeverity.INFORMATION,
             AuditIssueConfidence.TENTATIVE,

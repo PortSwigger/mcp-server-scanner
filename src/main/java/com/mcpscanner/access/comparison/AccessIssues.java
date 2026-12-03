@@ -21,9 +21,8 @@ final class AccessIssues {
         AuditIssueConfidence confidence = finding.confidence();
         IdentityObservation observation = new IdentityObservation(finding.principal(), finding.family(),
                 finding.observation(), finding.evidence());
-        return new IdentityIssue(kind.issueNameFor(finding.principal().role()), kind.severity(confidence), confidence, kind.background(),
-                kind.strength(confidence), observation)
-                .render(seed, ReplayedOperation.of(seed, replays), AccessIssueMetadata.CWES,
-                        AccessIssueMetadata.REFERENCES);
+        return new IdentityIssue(kind.issueNameFor(finding.principal().role()), kind.severity(confidence), confidence,
+                kind.background(), kind.strength(confidence), kind.remediation(), observation)
+                .render(seed, ReplayedOperation.of(seed, replays), kind.cwes(), kind.references());
     }
 }

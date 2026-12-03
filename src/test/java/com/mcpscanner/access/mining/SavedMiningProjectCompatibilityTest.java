@@ -10,10 +10,10 @@ import com.mcpscanner.identity.MinedSource;
 import com.mcpscanner.identity.MinedValue;
 import com.mcpscanner.identity.ValueScope;
 import com.mcpscanner.logging.McpEventLog;
+import com.mcpscanner.mcp.McpToolDefinition;
 import com.mcpscanner.testutil.InMemoryPersistedObject;
 import org.junit.jupiter.api.Test;
 
-import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
@@ -37,7 +37,8 @@ class SavedMiningProjectCompatibilityTest {
 
         MiningPreferences preferences = new MiningPreferences(config);
         assertThat(preferences.passes()).isEqualTo(4);
-        assertThat(preferences.writeTools()).isEqualTo(WriteToolOptIn.selected(Set.of("archive_document")));
+        assertThat(preferences.settings().selection().callsTool(new McpToolDefinition("archive_document", "", "{}")))
+                .as("the retired write-tool choice is ignored; Collect IDs follows the Access ticks").isFalse();
         assertThat(preferences.minedIdsInWriteTools()).isTrue();
         assertThat(new IdentityStore(config, McpEventLog.noop()).load().identities()).singleElement()
                 .extracting(Identity::ownedValues).satisfies(values -> assertThat(values.mined()).containsExactly(

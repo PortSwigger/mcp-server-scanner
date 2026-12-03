@@ -19,7 +19,7 @@ public final class AuthenticatedBaseline {
     }
 
     public HttpRequest requestFor(HttpRequest seed) {
-        Map<String, String> headers = new LinkedHashMap<>(authStrategy.get().headers());
+        Map<String, String> headers = new LinkedHashMap<>(authStrategy.get().toward(seed.httpService()).headers());
         headers.putAll(ScannerSentinels.stripAuthOnly());
         return HeaderMutation.apply(seed, List.of(), headers);
     }

@@ -48,9 +48,9 @@ class DestructiveScanGateTest {
         assertThat(toolPrompts).isEmpty();
         assertThat(linePrompts).singleElement().satisfies(lines -> {
             assertThat(lines.offerDontAskAgain()).isFalse();
-            assertThat(lines.lead()).contains("collected");
-            assertThat(lines.items()).containsExactly(
-                    "• delete_invoice (annotations missing): invoice_id=inv-1 (collected), reason=cleanup");
+            assertThat(lines.sentence()).contains("collected");
+            assertThat(lines.rows()).containsExactly(List.of("delete_invoice", "Not marked read-only",
+                    "invoice_id=inv-1 (collected), reason=cleanup"));
         });
     }
 
@@ -70,10 +70,10 @@ class DestructiveScanGateTest {
         assertThat(toolPrompts).isEmpty();
         assertThat(linePrompts).singleElement().satisfies(lines -> {
             assertThat(lines.purpose()).isEqualTo(DestructiveScanConfirmation.Purpose.CHECK_ACCESS);
-            assertThat(lines.purpose().title()).doesNotContain("scanning");
-            assertThat(lines.purpose().proceedLabel()).isEqualTo("Proceed with Check access");
-            assertThat(lines.lead()).contains("Check access will replay").doesNotContain("attacker-controlled");
-            assertThat(lines.items()).containsExactly("• delete_invoice (annotations missing)");
+            assertThat(lines.purpose().title()).isEqualTo("Replay write tools as other users?");
+            assertThat(lines.purpose().proceedLabel(1)).isEqualTo("Replay 1 write tool");
+            assertThat(lines.sentence()).contains("Check access will repeat").doesNotContain("attacker-controlled");
+            assertThat(lines.rows()).containsExactly(List.of("delete_invoice", "Not marked read-only"));
         });
         assertThat(config.dontAskAgain(ENDPOINT)).isTrue();
     }
@@ -88,16 +88,16 @@ class DestructiveScanGateTest {
         assertThat(linePrompts).singleElement().satisfies(lines -> {
             assertThat(lines.purpose()).isEqualTo(DestructiveScanConfirmation.Purpose.CHECK_ACCESS_WITH_MINED_VALUES);
             assertThat(lines.offerDontAskAgain()).isFalse();
-            assertThat(lines.lead()).doesNotContain("attacker-controlled");
-            assertThat(lines.items()).containsExactly(
-                    "• delete_invoice (annotations missing): invoice_id=inv-1 (collected), reason=cleanup");
+            assertThat(lines.sentence()).doesNotContain("attacker-controlled");
+            assertThat(lines.rows()).containsExactly(List.of("delete_invoice", "Not marked read-only",
+                    "invoice_id=inv-1 (collected), reason=cleanup"));
         });
     }
 
     @Test
-    void scanKeepsItsDestructiveScanningWording() {
-        assertThat(DestructiveScanConfirmation.Purpose.SCAN.title()).isEqualTo("Enable destructive scanning?");
-        assertThat(DestructiveScanConfirmation.Purpose.SCAN.proceedLabel()).isEqualTo("Proceed with scan");
+    void scanAsksAboutWriteToolsAndCountsThemOnItsButton() {
+        assertThat(DestructiveScanConfirmation.Purpose.SCAN.title()).isEqualTo("Scan write tools?");
+        assertThat(DestructiveScanConfirmation.Purpose.SCAN.proceedLabel(3)).isEqualTo("Scan with 3 write tools");
     }
 
     private DestructiveScanGate checkAccessGate() {
@@ -112,7 +112,7 @@ class DestructiveScanGateTest {
         return new DestructiveScanPrompt() {
             @Override
             public DestructiveScanConfirmation.Result ask(Component parent, List<McpToolDefinition> nonReadOnly,
-                                                          int selectedCount, String invoker) {
+                                                          String invoker) {
                 toolPrompts.add(nonReadOnly);
                 return answer;
             }

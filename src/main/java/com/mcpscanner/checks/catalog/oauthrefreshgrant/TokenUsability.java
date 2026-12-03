@@ -46,7 +46,7 @@ final class TokenUsability {
 
     private HttpRequestResponse baseline() {
         if (baseline == null) {
-            Map<String, String> liveHeaders = authStrategy.get().headers();
+            Map<String, String> liveHeaders = authStrategy.get().toward(probeSeed.httpService()).headers();
             baseline = send(credentials.withIdentity(probeSeed, liveHeaders));
         }
         return baseline;

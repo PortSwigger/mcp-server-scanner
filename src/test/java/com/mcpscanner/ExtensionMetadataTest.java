@@ -1,5 +1,6 @@
 package com.mcpscanner;
 
+import com.mcpscanner.mcp.ExtensionVersion;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import org.junit.jupiter.api.Test;
@@ -17,10 +18,7 @@ class ExtensionMetadataTest {
     }
 
     @Test
-    void versionIsNonBlankAndFallsBackToGradleVersionWhenUnpackaged() {
-        assertThat(ExtensionMetadata.VERSION).isNotBlank();
-        // In the test/IDE context the class is not loaded from the fat JAR, so the
-        // manifest implementation version is absent and VERSION uses the fallback.
-        assertThat(ExtensionMetadata.VERSION).isEqualTo("2.1.2");
+    void versionIsTheExtensionVersion() {
+        assertThat(ExtensionMetadata.VERSION).isEqualTo(ExtensionVersion.CURRENT);
     }
 }

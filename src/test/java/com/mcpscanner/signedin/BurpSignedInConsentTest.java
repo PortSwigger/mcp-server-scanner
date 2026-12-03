@@ -1,6 +1,7 @@
 package com.mcpscanner.signedin;
 
 import com.mcpscanner.checks.shared.oauth.SessionCookie;
+import burp.api.montoya.http.message.Cookie;
 import burp.api.montoya.logging.Logging;
 import com.mcpscanner.checks.api.RegisteredClientName;
 import com.mcpscanner.checks.api.ScannerClient;
@@ -19,6 +20,7 @@ import java.time.Clock;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
@@ -26,15 +28,21 @@ import static org.mockito.Mockito.mock;
 class BurpSignedInConsentTest {
 
     private static final URI AUTHORIZE = URI.create("https://auth.example.com/authorize");
+    private static final URI MCP = URI.create("https://mcp.example.com/mcp");
+    private static final URI SAME_HOST_MCP = URI.create("https://auth.example.com:8443/mcp");
 
     private final SignedInConsentSetting setting = new SignedInConsentSetting(
             new ExtensionConfigStore(InMemoryPersistedObject.create(), new InMemoryPreferences(), mock(Logging.class)));
     private final ConnectSignIns signIns = new ConnectSignIns();
     private final BrowserConsentObservations observations = new BrowserConsentObservations();
+    private final AtomicInteger jarReads = new AtomicInteger();
     private final SignedInConsent consent = new BurpSignedInConsent(setting, signIns,
-            new CookieJarSessions(() -> List.of(JarCookie.session("auth.example.com", "/", "sid", "abc")), cookie -> false,
-                    Clock.systemUTC()),
-            observations);
+            new CookieJarSessions(this::jar, cookie -> false, Clock.systemUTC()), observations);
+
+    private List<Cookie> jar() {
+        jarReads.incrementAndGet();
+        return List.of(JarCookie.session("auth.example.com", "/", "sid", "abc"));
+    }
 
     @Test
     void optedOutByDefaultAndOffersNothing() {
@@ -43,19 +51,47 @@ class BurpSignedInConsentTest {
         observations.record(BrowserConsentObservationsTest.observation(AUTHORIZE, SignedInProbe.SAME_NAME));
 
         assertThat(consent.optedIn()).isFalse();
-        assertThat(consent.cookieSession(AUTHORIZE)).isEmpty();
+        assertThat(consent.cookieSession(AUTHORIZE, SAME_HOST_MCP)).isEmpty();
         assertThat(consent.scannerClient()).isEmpty();
         assertThat(consent.browserObservations(AUTHORIZE)).isEmpty();
     }
 
     @Test
-    void optedInOffersTheCookieJarSession() {
+    void optedInOffersTheCookieJarSessionForAnAuthorizationServerOnTheMcpServersHost() {
         setting.optIn(true);
 
         assertThat(consent.optedIn()).isTrue();
-        assertThat(consent.cookieSession(AUTHORIZE)).get()
+        assertThat(consent.approvesSignInAt(AUTHORIZE, SAME_HOST_MCP)).isTrue();
+        assertThat(consent.cookieSession(AUTHORIZE, SAME_HOST_MCP)).get()
                 .satisfies(session -> assertThat(session.cookies()).extracting(SessionCookie::name, SessionCookie::value)
                         .contains(org.assertj.core.groups.Tuple.tuple("sid", "abc")));
+    }
+
+    @Test
+    void noCookieIsRequestedForAnUnapprovedAuthorizationServer() {
+        setting.optIn(true);
+
+        assertThat(consent.approvesSignInAt(AUTHORIZE, MCP)).isFalse();
+        assertThat(consent.cookieSession(AUTHORIZE, MCP)).isEmpty();
+        assertThat(jarReads).hasValue(0);
+        assertThat(setting.approvals().awaitingApproval()).contains("auth.example.com");
+    }
+
+    @Test
+    void anAuthorizationServerTheTesterApprovedByNameGetsTheCookieJarSession() {
+        setting.optIn(true);
+        setting.approvals().approve("auth.example.com");
+
+        assertThat(consent.approvesSignInAt(AUTHORIZE, MCP)).isTrue();
+        assertThat(consent.cookieSession(AUTHORIZE, MCP)).isPresent();
+    }
+
+    @Test
+    void approvingAnotherHostOnTheSameDomainDoesNotApproveThisOne() {
+        setting.optIn(true);
+        setting.approvals().approve("example.com");
+
+        assertThat(consent.cookieSession(AUTHORIZE, MCP)).isEmpty();
     }
 
     @Test

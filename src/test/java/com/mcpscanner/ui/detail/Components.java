@@ -1,5 +1,6 @@
 package com.mcpscanner.ui.detail;
 
+import com.mcpscanner.testutil.HtmlViews;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.text.JTextComponent;
@@ -27,7 +28,7 @@ final class Components {
     }
 
     static boolean htmlDisabled(JComponent component) {
-        return Boolean.TRUE.equals(component.getClientProperty("html.disable"));
+        return HtmlViews.rendersLiterally(component);
     }
 
     private static <T extends Component> void collect(Component component, Class<T> type, List<T> found) {

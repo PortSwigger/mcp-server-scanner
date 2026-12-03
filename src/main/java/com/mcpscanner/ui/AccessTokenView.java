@@ -3,6 +3,8 @@ package com.mcpscanner.ui;
 import com.mcpscanner.auth.AccessToken;
 import com.mcpscanner.ui.widgets.CopyableSecret;
 
+import com.mcpscanner.ui.widgets.SwingHtmlGuard;
+import com.mcpscanner.ui.widgets.Tooltips;
 import javax.swing.JButton;
 import java.awt.datatransfer.Clipboard;
 import java.util.function.Supplier;
@@ -16,7 +18,7 @@ final class AccessTokenView {
 
     private final TokenRenewal renewal;
     private final CopyableSecret token;
-    private final JButton refreshButton = new JButton(REFRESH_LABEL);
+    private final JButton refreshButton = SwingHtmlGuard.button(REFRESH_LABEL);
     private AuthenticationSummary summary;
     private Runnable onRenewalFinished = () -> { };
 
@@ -49,7 +51,7 @@ final class AccessTokenView {
         this.onRenewalFinished = onRenewalFinished;
         token.display(summary.token().map(AccessToken::value));
         refreshButton.setVisible(summary.renewable());
-        refreshButton.setToolTipText(summary.refreshToken().isPresent() ? REFRESH_TIP : SIGN_IN_AGAIN_TIP);
+        Tooltips.set(refreshButton, summary.refreshToken().isPresent() ? REFRESH_TIP : SIGN_IN_AGAIN_TIP);
     }
 
     private void renew() {

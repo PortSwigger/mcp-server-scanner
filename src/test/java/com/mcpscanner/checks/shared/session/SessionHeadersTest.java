@@ -7,9 +7,11 @@ import com.mcpscanner.testutil.MontoyaTestFactory;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import java.time.Duration;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 class SessionHeadersTest {
 
@@ -70,5 +72,14 @@ class SessionHeadersTest {
                 .contains("2");
         assertThat(SessionHeaders.legacySseSessionOf("http://host/message?sessionId=b", "http://host/message?sessionId=a"))
                 .contains("b");
+    }
+
+    @Test
+    void aMessageUrlOfManySlashesIsReadWellUnderASecond() {
+        String hostile = "http://host/" + "/".repeat(100_000) + "x";
+
+        assertTimeoutPreemptively(Duration.ofMillis(900),
+                () -> assertThat(SessionHeaders.legacySseSessionOf(hostile)).contains("x"));
+        assertThat(SessionHeaders.legacySseSessionOf("http://host/sessions/s-1//")).contains("s-1");
     }
 }

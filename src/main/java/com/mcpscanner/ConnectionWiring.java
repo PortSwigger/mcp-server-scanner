@@ -15,14 +15,20 @@ import com.mcpscanner.config.ExtensionConfigStore;
 import com.mcpscanner.config.ResourceCap;
 import com.mcpscanner.http.ConnectionReuse;
 import com.mcpscanner.http.ConnectionReusingHttp;
+import com.mcpscanner.http.HandingOverHttp;
+import com.mcpscanner.http.ReceivedExchanges;
+import com.mcpscanner.http.evidence.AdmittedExchanges;
+import com.mcpscanner.http.evidence.ReportedEvidence;
 import com.mcpscanner.http.UpstreamExchanges;
 import com.mcpscanner.mcp.LaunchedBases;
 import com.mcpscanner.logging.McpEventLog;
 import com.mcpscanner.mcp.McpOperationFraming;
 import com.mcpscanner.mcp.ParamHeaderFramer;
 import com.mcpscanner.mcp.ResendableRequests;
+import com.mcpscanner.mcp.ScannerSentinels;
 import com.mcpscanner.mcp.ToolParamHeaders;
 import com.mcpscanner.proxy.Http1LoopbackRelay;
+import com.mcpscanner.proxy.LocalAnswers;
 import com.mcpscanner.proxy.McpHttpHandler;
 import com.mcpscanner.proxy.ProxyDroppedChanges;
 import com.mcpscanner.proxy.ProxyRouting;
@@ -46,11 +52,14 @@ final class ConnectionWiring {
     private final ProxyDroppedChanges proxyDroppedChanges;
     private final Http burpHttp;
     private final McpOperationFraming.Framer operationFramer;
+    private final ProxyRouting routing;
+    private final BoundReceivedExchanges receivedExchanges;
 
     private ConnectionWiring(MontoyaApi api, ExtensionFoundation foundation, McpClientManager clientManager, SseProxyServer sseProxy,
                              SharedUpstreamTransport upstreamTransport, UpstreamRecording recording,
                              ConnectionReuse connectionReuse, ProxyDroppedChanges proxyDroppedChanges, Http burpHttp,
-                             McpOperationFraming.Framer operationFramer) {
+                             McpOperationFraming.Framer operationFramer, ProxyRouting routing,
+                             BoundReceivedExchanges receivedExchanges) {
         this.api = api;
         this.foundation = foundation;
         this.clientManager = clientManager;
@@ -61,18 +70,24 @@ final class ConnectionWiring {
         this.proxyDroppedChanges = proxyDroppedChanges;
         this.burpHttp = burpHttp;
         this.operationFramer = operationFramer;
+        this.routing = routing;
+        this.receivedExchanges = receivedExchanges;
     }
 
     static ConnectionWiring create(MontoyaApi api, ExtensionFoundation foundation) {
         UpstreamRecording recording = UpstreamRecording.create(foundation.eventLog());
         BoundEndpoint scannerEndpoint = new BoundEndpoint();
         ResendableBurpRequests resendableBurpRequests = new ResendableBurpRequests();
-        ConnectionReuse connectionReuse = new ConnectionReuse(new ProxyRouting(scannerEndpoint)::answersLocally,
-                resendableBurpRequests);
-        Http burpHttp = ConnectionReusingHttp.around(api.http(), connectionReuse);
+        ProxyRouting routing = new ProxyRouting(scannerEndpoint);
+        ConnectionReuse connectionReuse = new ConnectionReuse(routing::answersLocally, resendableBurpRequests);
+        BoundReceivedExchanges receivedExchanges = new BoundReceivedExchanges();
+        Http burpHttp = ConnectionReusingHttp.around(new HandingOverHttp(api.http(), receivedExchanges),
+                connectionReuse);
         SharedUpstreamTransport upstreamTransport = SharedUpstreamTransport.over(burpHttp,
-                foundation.configStore()::useBurpNetworking, foundation.eventLog(), recording.captures());
-        McpClientManager clientManager = clientManager(foundation, upstreamTransport.transport());
+                foundation.configStore()::useBurpNetworking, resendableBurpRequests::resendable,
+                foundation.eventLog(), recording.captures(),
+                receivedExchanges);
+        McpClientManager clientManager = clientManager(foundation, upstreamTransport.transport(), receivedExchanges);
         clientManager.scannerSession().observeLegacySseRoutesWith(recording.legacySseRoutes());
         scannerEndpoint.bindTo(clientManager.scannerSession());
         clientManager.addDisconnectListener(connectionReuse::forgetOrigins);
@@ -82,10 +97,10 @@ final class ConnectionWiring {
         resendableBurpRequests.bindTo(resendableRequests);
         return new ConnectionWiring(api, foundation, clientManager,
                 sseProxy(clientManager, foundation, upstreamTransport.transport(), recording,
-                        operationFramer, resendableRequests),
+                        operationFramer, resendableRequests, receivedExchanges),
                 upstreamTransport, recording, connectionReuse, new ProxyDroppedChanges(scannerEndpoint,
                         clientManager.scannerSession()::isIssuedSessionId), burpHttp,
-                operationFramer);
+                operationFramer, routing, receivedExchanges);
     }
 
     private static McpOperationFraming.Framer operationFramer(McpClientManager clientManager, McpEventLog eventLog) {
@@ -103,9 +118,10 @@ final class ConnectionWiring {
     }
 
     private static McpClientManager clientManager(ExtensionFoundation foundation,
-                                                  ProtocolHttpTransport upstreamTransport) {
+                                                  ProtocolHttpTransport upstreamTransport,
+                                                  ReceivedExchanges receivedExchanges) {
         McpClientManager clientManager = new McpClientManager(foundation.eventLog(), foundation.identityProvider(),
-                upstreamTransport);
+                upstreamTransport, receivedExchanges);
         clientManager.applySessionSettings(sessionSettings(foundation.configStore()));
         return clientManager;
     }
@@ -143,7 +159,8 @@ final class ConnectionWiring {
     private static SseProxyServer sseProxy(McpClientManager clientManager, ExtensionFoundation foundation,
                                            ProtocolHttpTransport upstreamTransport, UpstreamRecording recording,
                                            McpOperationFraming.Framer operationFramer,
-                                           ResendableRequests resendableRequests) {
+                                           ResendableRequests resendableRequests,
+                                           ReceivedExchanges receivedExchanges) {
         ExtensionConfigStore configStore = foundation.configStore();
         McpScannerSession scannerSession = clientManager.scannerSession();
         return new SseProxyServer(scannerSession, new ProxySettings(
@@ -151,8 +168,8 @@ final class ConnectionWiring {
                 configStore::redirectMode,
                 () -> configStore.resourceCap(ResourceCap.PROXY_POST_BODY_BYTES),
                 () -> configStore.resourceCap(ResourceCap.SSE_PENDING_RESPONSE_BYTES),
-                configStore::answerServerPings), foundation.toolCallRefusals()::replied, recording, operationFramer,
-                resendableRequests, connectionLossWatch(clientManager, foundation.eventLog()));
+                configStore::answerServerPings, receivedExchanges), foundation.toolCallRefusals()::replied, recording,
+                operationFramer, resendableRequests, connectionLossWatch(clientManager, foundation.eventLog()));
     }
 
     McpClientManager clientManager() {
@@ -169,6 +186,19 @@ final class ConnectionWiring {
 
     Http burpHttp() {
         return burpHttp;
+    }
+
+    ReceivedExchanges receivedExchanges() {
+        return receivedExchanges;
+    }
+
+    void handOverReceivedTo(ReceivedExchanges sink) {
+        receivedExchanges.bindTo(new AdmittedExchanges(sink, new LocalAnswers(routing, sseProxy::listeningService),
+                new ReportedEvidence(ScannerSentinels.ALL), this::logUnadmitted));
+    }
+
+    private void logUnadmitted(RuntimeException unreadable) {
+        foundation.eventLog().debug("A received exchange was not passively scanned: " + unreadable);
     }
 
     ConnectionReuse connectionReuse() {
@@ -198,7 +228,7 @@ final class ConnectionWiring {
 
     IsolatedCatalogDiscovery newIsolatedDiscovery() {
         return new IsolatedCatalogDiscovery(foundation.eventLog(), foundation.identityProvider(),
-                upstreamTransport(), sessionSettings(foundation.configStore()));
+                upstreamTransport(), sessionSettings(foundation.configStore()), receivedExchanges);
     }
 
     void resetOnDisconnect(List<Runnable> resets) {

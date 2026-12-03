@@ -2,6 +2,7 @@ package com.mcpscanner.access.mining;
 
 import com.mcpscanner.checks.api.OwnedObjects;
 import com.mcpscanner.mcp.McpToolDefinition;
+import com.mcpscanner.scan.JsonSchemaDefaults;
 import com.mcpscanner.scan.OwnerArgumentSource;
 
 import java.util.Map;
@@ -31,7 +32,9 @@ public final class MinedValueRule {
         return new OwnerArgumentSource() {
             @Override
             public Map<String, String> forTool(McpToolDefinition tool) {
-                return owned.get().forTool(takesMinedValues(tool));
+                return ToolGate.takesMinedValues(tool)
+                        ? owned.get().forReadTool(JsonSchemaDefaults.requiredNames(tool.inputSchema()))
+                        : owned.get().forTool(takesMinedValues(tool));
             }
 
             @Override

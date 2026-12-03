@@ -3,9 +3,10 @@ package com.mcpscanner.ui.identities;
 import com.mcpscanner.identity.Identity;
 import com.mcpscanner.identity.IdentityAuthKind;
 import com.mcpscanner.ui.widgets.HyperlinkLabel;
+import com.mcpscanner.ui.widgets.SwingHtmlGuard;
+import com.mcpscanner.ui.widgets.Tooltips;
 import com.mcpscanner.ui.widgets.WrapLayout;
 
-import javax.swing.JLabel;
 import javax.swing.JPanel;
 import java.awt.FlowLayout;
 
@@ -20,8 +21,8 @@ final class OAuthClientLink extends JPanel {
         super(new WrapLayout(FlowLayout.LEADING, 0, 0));
         setOpaque(false);
         link.onActivate(openOAuthClient);
-        link.setToolTipText("Open the Client tab at the OAuth client");
-        add(new JLabel(TEXT));
+        Tooltips.set(link, "Open the Client tab at the OAuth client");
+        add(SwingHtmlGuard.label(TEXT));
         add(link);
     }
 

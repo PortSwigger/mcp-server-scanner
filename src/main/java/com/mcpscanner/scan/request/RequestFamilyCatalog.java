@@ -1,5 +1,6 @@
 package com.mcpscanner.scan.request;
 
+import com.mcpscanner.mcp.capability.GatedMethod;
 import com.mcpscanner.mcp.McpMethods;
 import com.mcpscanner.scan.ScanInventory;
 
@@ -32,7 +33,7 @@ public final class RequestFamilyCatalog {
                 FixedMessageRequests.universal(RequestFamily.NOTIFICATION_ROOTS_LIST_CHANGED,
                         ProtocolMessages::rootsListChangedNotification),
                 new CompletionRequests(),
-                new FixedMessageRequests(RequestFamily.LOGGING, capabilities -> capabilities.advertises("logging"),
+                new FixedMessageRequests(RequestFamily.LOGGING, capabilities -> capabilities.offers(GatedMethod.LOGGING),
                         ProtocolMessages::setLevel),
                 FixedMessageRequests.universal(RequestFamily.PING, ProtocolMessages::ping),
                 new SubscriptionRequests(),

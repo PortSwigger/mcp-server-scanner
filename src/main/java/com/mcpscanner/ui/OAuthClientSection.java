@@ -1,6 +1,8 @@
 package com.mcpscanner.ui;
 
 import com.mcpscanner.ui.widgets.HyperlinkLabel;
+import com.mcpscanner.ui.widgets.SwingHtmlGuard;
+import com.mcpscanner.ui.widgets.Tooltips;
 import com.mcpscanner.ui.widgets.WrappingText;
 
 import javax.swing.BorderFactory;
@@ -46,7 +48,7 @@ final class OAuthClientSection extends JPanel {
     }
 
     private static JLabel heading() {
-        JLabel heading = new JLabel(HEADING);
+        JLabel heading = SwingHtmlGuard.label(HEADING);
         heading.setFont(heading.getFont().deriveFont(Font.BOLD));
         return heading;
     }
@@ -54,12 +56,12 @@ final class OAuthClientSection extends JPanel {
     private static JPanel lockNotice(Runnable disconnect) {
         HyperlinkLabel link = new HyperlinkLabel("Disconnect");
         link.onActivate(disconnect);
-        link.setToolTipText("Disconnect from the MCP server so the OAuth client can be edited");
+        Tooltips.set(link, "Disconnect to edit the OAuth client");
         JPanel notice = new JPanel(new FlowLayout(FlowLayout.LEADING, 0, 0));
         notice.setOpaque(false);
-        notice.add(new JLabel(LOCKED));
+        notice.add(SwingHtmlGuard.label(LOCKED));
         notice.add(link);
-        notice.add(new JLabel(" to change."));
+        notice.add(SwingHtmlGuard.label(" to change."));
         return notice;
     }
 }

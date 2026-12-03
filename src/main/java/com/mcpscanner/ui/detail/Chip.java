@@ -21,9 +21,8 @@ public final class Chip extends JLabel {
     private final ChipVariant variant;
 
     public Chip(String text, ChipVariant variant) {
-        super(text);
         this.variant = variant;
-        SwingHtmlGuard.disableHtml(this);
+        SwingHtmlGuard.literal(this, text);
         setOpaque(false);
         setBorder(BorderFactory.createEmptyBorder(VERTICAL_PADDING, HORIZONTAL_PADDING, VERTICAL_PADDING,
                 HORIZONTAL_PADDING));

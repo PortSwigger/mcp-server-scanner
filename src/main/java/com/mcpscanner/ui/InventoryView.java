@@ -2,12 +2,13 @@ package com.mcpscanner.ui;
 
 import com.mcpscanner.ui.widgets.DocumentChanges;
 import com.mcpscanner.ui.widgets.Placeholders;
+import com.mcpscanner.ui.widgets.SelectAllHeader;
+import com.mcpscanner.ui.widgets.SelectedRowTicks;
+import com.mcpscanner.ui.widgets.Tooltips;
 import com.mcpscanner.ui.widgets.WholeRowScrollPane;
 import com.mcpscanner.ui.widgets.WrapLayout;
 
-import javax.swing.AbstractAction;
 import javax.swing.BorderFactory;
-import javax.swing.KeyStroke;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
@@ -22,10 +23,8 @@ import java.awt.BorderLayout;
 import java.awt.CardLayout;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
-import java.awt.event.ActionEvent;
 import java.awt.event.ComponentAdapter;
 import java.awt.event.ComponentEvent;
-import java.awt.event.KeyEvent;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -122,7 +121,7 @@ final class InventoryView extends JPanel {
         filterField.getDocument().addDocumentListener(DocumentChanges.onChange(this::applyFilter));
         model.addTableModelListener(event -> refresh());
         if (ticks.shown()) {
-            bindKey(KeyStroke.getKeyStroke(KeyEvent.VK_SPACE, 0), "toggleTick", this::toggleSelectedRows);
+            SelectedRowTicks.install(table, SelectableInventoryTableModel.SELECT_COLUMN_INDEX);
         }
         table.getSelectionModel().addListSelectionListener(event -> {
             if (!event.getValueIsAdjusting()) {
@@ -153,7 +152,7 @@ final class InventoryView extends JPanel {
         filterField.putClientProperty("JTextField.placeholderText", "Filter by " + filterSubject);
         filterField.putClientProperty("JTextField.showClearButton", true);
         filterField.getAccessibleContext().setAccessibleName("Filter " + plural);
-        filterField.setToolTipText("Show only " + plural + " whose " + filterSubject + " contains this");
+        Tooltips.set(filterField, "Show only " + plural + " whose " + filterSubject + " contains this");
         filterField.setMaximumSize(filterField.getPreferredSize());
         filterField.setMinimumSize(filterField.getPreferredSize());
         bar.add(filterField);
@@ -179,42 +178,10 @@ final class InventoryView extends JPanel {
         detail.setMinimumSize(new Dimension(0, 0));
     }
 
-    private void bindKey(KeyStroke key, String name, Runnable action) {
-        table.getInputMap(JComponent.WHEN_FOCUSED).put(key, name);
-        table.getActionMap().put(name, new AbstractAction() {
-            @Override
-            public void actionPerformed(ActionEvent event) {
-                action.run();
-            }
-        });
-    }
-
-    private void toggleSelectedRows() {
-        int[] viewRows = table.getSelectedRows();
-        if (viewRows.length == 0) {
-            return;
-        }
-        boolean ticked = !isTicked(table.convertRowIndexToModel(viewRows[0]));
-        for (int viewRow : viewRows) {
-            setTicked(table.convertRowIndexToModel(viewRow), ticked);
-        }
-        for (int viewRow : viewRows) {
-            table.addRowSelectionInterval(viewRow, viewRow);
-        }
-    }
-
     private void applyFilter() {
         String needle = filterField.getText().trim().toLowerCase(Locale.ROOT);
         sorter.setRowFilter(needle.isEmpty() ? null : new ContainsFilter(model, needle));
         refresh();
-    }
-
-    private boolean isTicked(int modelRow) {
-        return Boolean.TRUE.equals(model.getValueAt(modelRow, SelectableInventoryTableModel.SELECT_COLUMN_INDEX));
-    }
-
-    private void setTicked(int modelRow, boolean ticked) {
-        model.setValueAt(ticked, modelRow, SelectableInventoryTableModel.SELECT_COLUMN_INDEX);
     }
 
     private void refresh() {

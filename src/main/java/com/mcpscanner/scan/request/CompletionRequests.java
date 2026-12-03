@@ -1,5 +1,6 @@
 package com.mcpscanner.scan.request;
 
+import com.mcpscanner.mcp.capability.GatedMethod;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.mcpscanner.mcp.McpMethods;
 import com.mcpscanner.mcp.McpPromptDefinition;
@@ -21,7 +22,7 @@ final class CompletionRequests implements RequestFamilyBuilder {
 
     @Override
     public boolean supportedBy(ServerSurface surface) {
-        return surface.capabilities().advertises("completions");
+        return surface.capabilities().offers(GatedMethod.COMPLETION);
     }
 
     @Override

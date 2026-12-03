@@ -9,20 +9,28 @@ import java.util.function.Supplier;
 
 record ScanWriteWording(Supplier<String> invoker) implements WriteToolWording {
 
-    private static final String MINED_LEAD = " will invoke these tools with attacker-controlled inputs, starting "
-            + "from the argument values below. " + MinedWriteLines.MINED_VALUES + " This can modify, create, or "
-            + "delete data on the target — irreversible.";
+    static String sentence(String invoker, int writes) {
+        return invoker + " will call " + DestructiveScanConfirmation.Purpose.SCAN.counted(writes)
+                + " with attacker-controlled inputs.";
+    }
 
-    @Override
-    public DestructiveScanConfirmation.Result ask(DestructiveScanPrompt prompt, Component parent,
-                                                  List<McpToolDefinition> writes, int selectedCount) {
-        return prompt.ask(parent, writes, selectedCount, invoker.get());
+    static DestructiveScanConfirmation.Lines lines(List<McpToolDefinition> writes, String invoker) {
+        return new DestructiveScanConfirmation.Lines(sentence(invoker, writes.size()), WriteToolRows.TOOL_COLUMNS,
+                WriteToolRows.tools(writes), DestructiveScanConfirmation.Purpose.SCAN);
     }
 
     @Override
-    public DestructiveScanConfirmation.Lines minedLines(List<McpToolDefinition> writes, int selectedCount,
-                                                        MinedArguments mined) {
-        return MinedWriteLines.of(writes, selectedCount, invoker.get() + MINED_LEAD,
-                DestructiveScanConfirmation.Purpose.SCAN_WITH_MINED_VALUES, mined);
+    public DestructiveScanConfirmation.Result ask(DestructiveScanPrompt prompt, Component parent,
+                                                  List<McpToolDefinition> writes) {
+        return prompt.ask(parent, writes, invoker.get());
+    }
+
+    @Override
+    public DestructiveScanConfirmation.Lines minedLines(List<McpToolDefinition> writes, MinedArguments mined) {
+        String sentence = invoker.get() + " will call " + DestructiveScanConfirmation.Purpose.SCAN.counted(
+                writes.size()) + " with attacker-controlled inputs, starting from the arguments below. "
+                + WriteToolRows.MINED_VALUES;
+        return new DestructiveScanConfirmation.Lines(sentence, WriteToolRows.ARGUMENT_COLUMNS,
+                WriteToolRows.withArguments(writes, mined), DestructiveScanConfirmation.Purpose.SCAN_WITH_MINED_VALUES);
     }
 }

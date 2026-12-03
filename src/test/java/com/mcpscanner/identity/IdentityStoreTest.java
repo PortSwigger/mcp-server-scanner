@@ -83,6 +83,32 @@ class IdentityStoreTest {
     }
 
     @Test
+    void howACollectedIdWasFoundLoadsBack() {
+        MinedValue listed = new MinedValue("id", "c-1", new MinedSource("tools/call campaigns_list",
+                "campaigns[0].id", Optional.of(new MinedPass(1, Optional.empty()))), ValueScope.PRIVATE);
+        MinedValue fed = new MinedValue("owner_id", "o-1", new MinedSource("tools/call campaigns_get", "owner_id",
+                Optional.of(new MinedPass(2, Optional.of(new SentValue("id", "c-1"))))), ValueScope.PRIVATE);
+
+        saveOnly(bob().withOwnedValues(OwnedValues.of(List.of(listed, fed))));
+
+        assertThat(config.identitiesJson()).contains("\"pass\":2", "\"argument\":\"id\"", "\"value\":\"c-1\"");
+        assertThat(new IdentityStore(config, eventLog).load().identities()).singleElement()
+                .extracting(Identity::ownedValues).isEqualTo(OwnedValues.of(List.of(listed, fed)));
+    }
+
+    @Test
+    void aCollectedIdSavedBeforePassesWereRecordedLoadsWithoutAPass() {
+        config.setIdentitiesJson("[{\"id\":\"b\",\"name\":\"bob\",\"role\":\"PEER\",\"authKind\":\"BEARER\","
+                + "\"ownedObjects\":[{\"argument\":\"doc_id\",\"value\":\"d-1\",\"provenance\":\"MINED\","
+                + "\"source\":{\"operation\":\"tools/call list_documents\",\"fieldPath\":\"items[0].doc_id\"},"
+                + "\"scope\":\"PRIVATE\"}]}]");
+
+        assertThat(store.load().identities()).singleElement().extracting(Identity::ownedValues)
+                .satisfies(values -> assertThat(values.mined()).singleElement()
+                        .extracting(mined -> mined.source().pass()).isEqualTo(Optional.empty()));
+    }
+
+    @Test
     void aNoCredentialsUserLoadsBack() {
         Identity anonymous = Identity.create("User 1", IdentityRole.PEER, IdentityAuthKind.NONE);
 

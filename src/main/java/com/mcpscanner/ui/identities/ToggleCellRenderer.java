@@ -1,5 +1,6 @@
 package com.mcpscanner.ui.identities;
 
+import com.mcpscanner.ui.widgets.Tooltips;
 import javax.swing.AbstractButton;
 import javax.swing.JLabel;
 import javax.swing.JTable;
@@ -28,7 +29,7 @@ final class ToggleCellRenderer implements TableCellRenderer {
                                                    int row, int column) {
         toggle.setSelected(Boolean.TRUE.equals(value));
         toggle.setEnabled(table.isCellEditable(row, column));
-        toggle.setToolTipText(tooltip.apply(row));
+        Tooltips.set(toggle, tooltip.apply(row));
         Component cell = value == null ? blank : toggle;
         cell.setBackground(selected ? table.getSelectionBackground() : table.getBackground());
         return cell;

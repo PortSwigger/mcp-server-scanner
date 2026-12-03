@@ -14,17 +14,15 @@ final class ShortcutProbe {
     private final AuthorizationServer server;
     private final OAuthHttp http;
     private final UnattendedAuthorizer authorizer;
-    private final TokenAccess access;
     private final ProbeTokens tokens;
     private final String sessionSource;
     private final Optional<String> scope;
 
-    ShortcutProbe(AuthorizationServer server, OAuthHttp http, UnattendedAuthorizer authorizer, TokenAccess access,
-                  ProbeTokens tokens, String sessionSource, Optional<String> scope) {
+    ShortcutProbe(AuthorizationServer server, OAuthHttp http, UnattendedAuthorizer authorizer, ProbeTokens tokens,
+                  String sessionSource, Optional<String> scope) {
         this.server = server;
         this.http = http;
         this.authorizer = authorizer;
-        this.access = access;
         this.tokens = tokens;
         this.sessionSource = sessionSource;
         this.scope = scope;
@@ -62,8 +60,7 @@ final class ShortcutProbe {
             draft.fact(AuthorizationFacts.unredeemed(redemption));
             return AuditIssueConfidence.FIRM;
         }
-        AccessJudgement judgement = access.judge(redemption.accessToken().get());
-        draft.fact(AuthorizationFacts.access(judgement)).evidence(judgement.evidence());
-        return judgement.access() == Access.GRANTS_ACCESS ? AuditIssueConfidence.CERTAIN : AuditIssueConfidence.FIRM;
+        draft.fact(SignedInFacts.REDEEMED_NOT_SENT);
+        return AuditIssueConfidence.CERTAIN;
     }
 }

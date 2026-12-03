@@ -4,6 +4,7 @@ import com.mcpscanner.auth.BearerTokenAuthStrategy;
 import com.mcpscanner.identity.IdentityAuthKind;
 import com.mcpscanner.identity.credentials.CredentialNeed;
 import com.mcpscanner.testutil.SwingTree;
+import com.mcpscanner.ui.widgets.Tooltips;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -170,8 +171,8 @@ class CredentialPromptTest {
         onEdt(() -> prompt.show(Optional.of(new CredentialNeed.ToolCallsRefused(3))));
 
         String tooltip = fromEdt(prompt::getToolTipText);
-        assertThat(tooltip).isEqualTo("Connecting was allowed anonymously, so requests as "
-                + "User 1 only reach what an anonymous user can.");
+        assertThat(tooltip).isEqualTo(Tooltips.text("Connecting was allowed anonymously, so requests as "
+                + "User 1 only reach what an anonymous user can."));
     }
 
     @Test

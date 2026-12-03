@@ -114,5 +114,10 @@ class CrossIdentityAccessThroughProxyTest {
         public boolean permitsReplay(AccessItemKey item) {
             return true;
         }
+
+        @Override
+        public boolean replaysWrite(AccessItemKey item) {
+            return false;
+        }
     }
 }

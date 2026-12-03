@@ -11,20 +11,28 @@ import java.util.regex.Pattern;
 final class RefusalText {
 
     private static final int MAX_DEPTH = 8;
-    private static final Pattern REFUSAL = Pattern.compile(
-            "(?s)\\s*(?:error\\s*:\\s*)?(?:http\\s*)?(?:(?:401|403)\\s*(?:[: -]|\\[)?\\s*)?"
-                    + "(?:unauthorized|forbidden|access denied|access_denied|permission denied|"
-                    + "authentication required|authentication failed|unauthenticated|not authenticated|"
-                    + "not authorized|bad credentials|login required|invalid token|invalid api key|missing api key|"
-                    + "missing credentials|unauthorized access[^\\r\\n]*)"
-                    + "(?:\\s*(?::|[-–—])\\s*[^\\r\\n]+)?\\s*\\]?\\s*[.!]?\\s*");
+    private static final int MAX_TEXT_LENGTH = 16_384;
+    private static final String LEAD =
+            "\\s*+(?:error\\s*+:\\s*+)?(?:http\\s*+)?(?:(?:401|403)\\s*+[:\\[-]?\\s*+)?";
+    private static final String PHRASE = "(?:unauthorized|forbidden|access denied|access_denied|permission denied|"
+            + "authentication required|authentication failed|unauthenticated|not authenticated|"
+            + "not authorized|bad credentials|login required|invalid token|invalid api key|missing api key|"
+            + "missing credentials)";
+    private static final String SEPARATOR = "[:\\-–—]";
+    private static final String DETAIL = "(?:\\s*+[^\\r\\n]++|[\\r\\n]*+[^\\S\\r\\n]\\s*+)";
+    private static final String CLOSING = "\\s*+(?:\\]\\s*+)?(?:[.!]\\s*+)?";
+    private static final String ENDING = "(?:\\s*+" + SEPARATOR + DETAIL + ")?" + CLOSING;
+    private static final String UNAUTHORIZED_ACCESS = "unauthorized access(?:[^\\r\\n]*+" + ENDING
+            + "|[^\\r\\n]*?" + SEPARATOR + "(?=[^\\S\\r\\n]*+[\\r\\n])" + DETAIL + CLOSING + ")";
+    private static final Pattern REFUSAL =
+            Pattern.compile(LEAD + "(?:" + PHRASE + ENDING + "|" + UNAUTHORIZED_ACCESS + ")");
     private static final List<String> STATUS_KEYS = List.of("code", "status", "status_code", "http_status");
     private static final List<String> CONTENT_KEYS = List.of("content", "contents", "messages");
 
     private RefusalText() {}
 
     static boolean refusesBody(String body, List<JsonNode> messages) {
-        return body != null && REFUSAL.matcher(body.toLowerCase(Locale.ROOT)).matches()
+        return body != null && refusalText(body)
                 || messages.stream().anyMatch(RefusalText::refusesMessage);
     }
 
@@ -57,13 +65,17 @@ final class RefusalText {
             return false;
         }
         if (node.isTextual()) {
-            return REFUSAL.matcher(node.asText().toLowerCase(Locale.ROOT)).matches();
+            return refusalText(node.asText());
         }
         if (node.isObject()) {
             return JsonNodes.fields(node).stream().anyMatch(field ->
                     refusalStatus(field.getKey(), field.getValue()) || refuses(field.getValue(), depth + 1));
         }
         return node.isArray() && JsonNodes.elements(node).stream().anyMatch(element -> refuses(element, depth + 1));
+    }
+
+    private static boolean refusalText(String text) {
+        return text.length() <= MAX_TEXT_LENGTH && REFUSAL.matcher(text.toLowerCase(Locale.ROOT)).matches();
     }
 
     private static boolean embeddedErrorRefuses(String text) {

@@ -126,7 +126,8 @@ final class InventoryPanels {
         templates.populate(result.resourceTemplatesOutcome());
         prompts.populate(result.promptsOutcome());
         serverInfo.populate(result.serverMetadata());
-        serverCapabilities = new ServerCapabilities(result.serverMetadata().capabilities());
+        serverCapabilities = new ServerCapabilities(result.serverMetadata().capabilities(),
+                result.answeredCapabilities());
         useSession(session.withCapabilities(result.serverMetadata().capabilities()));
     }
 
@@ -157,6 +158,10 @@ final class InventoryPanels {
 
     AdvertisedAuthorizationServer authorizationServer() {
         return authorizationServer;
+    }
+
+    void refreshSendToShortcuts() {
+        all.forEach(AbstractInventoryTablePanel::refreshSendToShortcuts);
     }
 
     void setAvailability(InventoryView.Availability availability) {

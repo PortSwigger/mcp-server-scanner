@@ -13,12 +13,10 @@ final class SqlInjectionDescriptor {
     static final CheckDescriptor DESCRIPTOR = new CheckDescriptor(
             "sql-injection",
             "MCP SQL injection",
-            "Rewrites every MCP field, and each segment of a URI value, with SQL syntax that leaves a spliced "
-                    + "statement unchanged (an inline comment, a closing quote and a line comment, identifier "
-                    + "quoting) and with a falsifier made of the same characters that breaks it. It reports a field "
-                    + "only when the equivalent form reproduces the baseline reply, the falsifier changes it, the "
-                    + "baseline is stable and a repeat with a fresh token agrees. A field that runs a whole SQL "
-                    + "statement by design is not reported.",
+            "Finds MCP fields and URI segments that are spliced into SQL statements, letting an attacker "
+                    + "read or change the database. It compares equivalent and broken SQL syntax against a stable "
+                    + "baseline. Fields that run whole SQL statements by design are not reported.",
+            "Tests whether MCP fields are spliced into SQL statements.",
             CheckKind.INSERTION_POINT,
             AuditIssueSeverity.HIGH,
             AuditIssueConfidence.FIRM,

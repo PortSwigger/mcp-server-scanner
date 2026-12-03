@@ -4,6 +4,8 @@ import com.mcpscanner.config.ClientIdentity;
 import com.mcpscanner.config.ClientIdentityField;
 import com.mcpscanner.config.ExtensionConfigStore;
 import com.mcpscanner.ui.widgets.LabeledForm;
+import com.mcpscanner.ui.widgets.SwingHtmlGuard;
+import com.mcpscanner.ui.widgets.Tooltips;
 import com.mcpscanner.ui.widgets.WrappingText;
 
 import javax.swing.BorderFactory;
@@ -32,7 +34,7 @@ public final class ClientIdentityPanel extends JPanel {
 
     private final ExtensionConfigStore store;
     private final Map<ClientIdentityField, JTextField> fields = new EnumMap<>(ClientIdentityField.class);
-    private final JLabel status = new JLabel(APPLIES_ON_CONNECT);
+    private final JLabel status = SwingHtmlGuard.label(APPLIES_ON_CONNECT);
 
     public ClientIdentityPanel(ExtensionConfigStore store) {
         super(new BorderLayout());
@@ -57,7 +59,7 @@ public final class ClientIdentityPanel extends JPanel {
                 form.addFullWidthRow(heading(current));
             }
             JTextField input = new JTextField(FIELD_COLUMNS);
-            input.setToolTipText("Sent as " + field.wireName());
+            Tooltips.set(input, "Sent as " + field.wireName());
             fields.put(field, input);
             form.addRow(field.label(), input);
         }
@@ -69,12 +71,12 @@ public final class ClientIdentityPanel extends JPanel {
         capabilities.setEditable(false);
         capabilities.setBorder(null);
         capabilities.setOpaque(false);
-        capabilities.setToolTipText("The handshake declares no client capabilities");
+        Tooltips.set(capabilities, "The handshake declares no client capabilities");
         form.addRow("Capabilities:", capabilities);
     }
 
     private static JComponent heading(ClientIdentityField.Section section) {
-        JLabel heading = new JLabel(section == ClientIdentityField.Section.HANDSHAKE
+        JLabel heading = SwingHtmlGuard.label(section == ClientIdentityField.Section.HANDSHAKE
                 ? HANDSHAKE_HEADING : OAUTH_HEADING);
         heading.setFont(heading.getFont().deriveFont(Font.BOLD));
         heading.setBorder(BorderFactory.createEmptyBorder(8, 0, 0, 0));
@@ -82,9 +84,9 @@ public final class ClientIdentityPanel extends JPanel {
     }
 
     private JPanel buildActions() {
-        JButton apply = new JButton(APPLY_LABEL);
+        JButton apply = SwingHtmlGuard.button(APPLY_LABEL);
         apply.addActionListener(event -> apply());
-        JButton reset = new JButton(RESET_LABEL);
+        JButton reset = SwingHtmlGuard.button(RESET_LABEL);
         reset.addActionListener(event -> reset());
         JPanel buttons = new JPanel(new FlowLayout(FlowLayout.LEADING));
         buttons.add(apply);

@@ -8,6 +8,8 @@ final class SignedInFacts {
             + "made within that time, so this is tentative. No HTTP evidence is attached: the browser sent the "
             + "requests.";
     static final String SCOPE_UNREADABLE = "The granted scope could not be read: ";
+    static final String REDEEMED_NOT_SENT = "The code redeemed to an access token for the signed-in user. The token "
+            + "was not sent to the MCP endpoint, and the scanner revokes it when the test ends.";
 
     private SignedInFacts() {
     }

@@ -42,7 +42,7 @@ public final class SessionHeaders {
 
     private static Optional<String> lastPathSegmentOf(String url) {
         String path = URI.create(url).getRawPath();
-        String trimmed = path == null ? "" : path.replaceAll("/+$", "");
+        String trimmed = path == null ? "" : path.replaceAll("(?<!/)/+$", "");
         String segment = trimmed.substring(trimmed.lastIndexOf('/') + 1);
         return segment.isEmpty() ? Optional.empty() : Optional.of(segment);
     }

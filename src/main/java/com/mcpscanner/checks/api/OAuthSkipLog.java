@@ -32,6 +32,8 @@ public final class OAuthSkipLog {
             case RATE_LIMITED -> SkipReason.rateLimited();
             case STREAMED_REPLY -> SkipReason.streamedReply(detail);
             case NO_RESPONSE -> SkipReason.transportFailure(detail);
+            case UNREACHABLE -> SkipReason.transportFailure(detail + " (could not reach "
+                    + String.join(", ", http.unreachableHosts().stream().sorted().toList()) + ")");
         });
     }
 }

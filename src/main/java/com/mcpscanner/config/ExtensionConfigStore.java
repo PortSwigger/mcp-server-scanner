@@ -157,6 +157,15 @@ public final class ExtensionConfigStore {
         notifySettingsChanged();
     }
 
+    public boolean passivelyScanReceived() {
+        return !Boolean.FALSE.equals(store.getBoolean(SettingKey.PASSIVE_SCAN_RECEIVED.key()));
+    }
+
+    public void setPassivelyScanReceived(boolean scan) {
+        store.setBoolean(SettingKey.PASSIVE_SCAN_RECEIVED.key(), scan);
+        notifySettingsChanged();
+    }
+
     public boolean legacyAutoDetectAuth() {
         return !Boolean.FALSE.equals(store.getBoolean(SettingKey.AUTH_AUTO_DETECT.key()));
     }
@@ -399,14 +408,6 @@ public final class ExtensionConfigStore {
         store.setString(SettingKey.MINING_PASSES.key(), passes);
     }
 
-    public String miningWriteTools() {
-        return store.getString(SettingKey.MINING_WRITE_TOOLS.key());
-    }
-
-    public void setMiningWriteTools(String writeTools) {
-        store.setString(SettingKey.MINING_WRITE_TOOLS.key(), writeTools);
-    }
-
     public boolean minedIdsInWriteTools() {
         return Boolean.TRUE.equals(store.getBoolean(SettingKey.MINED_IN_WRITE_TOOLS.key()));
     }
@@ -460,6 +461,14 @@ public final class ExtensionConfigStore {
 
     public void setSignedInConsentOptedIn(boolean optedIn) {
         store.setBoolean(SettingKey.OAUTH_CONSENT_SIGNED_IN.key(), optedIn);
+    }
+
+    public String signedInConsentApprovedHosts() {
+        return store.getString(SettingKey.OAUTH_CONSENT_APPROVED_HOSTS.key());
+    }
+
+    public void setSignedInConsentApprovedHosts(String hosts) {
+        store.setString(SettingKey.OAUTH_CONSENT_APPROVED_HOSTS.key(), hosts);
     }
 
     private static HashedKey dcrRegUriKey(String issuer) {

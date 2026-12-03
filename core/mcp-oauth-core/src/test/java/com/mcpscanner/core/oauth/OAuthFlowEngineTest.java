@@ -32,6 +32,8 @@ public final class OAuthFlowEngineTest {
         preservesGrantedScopesWhenRefreshResponseOmitsScope();
         storesGrantedScopesAsReturned();
         acceptsAnyLoopbackAddressForLocalServers();
+        refreshRefusedForTheClientOrGrantIsRejected();
+        transientRefreshFailuresAreNotRejections();
         System.out.println("OAuthFlowEngineTest passed");
     }
 
@@ -87,7 +89,7 @@ public final class OAuthFlowEngineTest {
 
     private static void rejectsUnusableTokenResponsesWithoutPersistingThem() {
         var invalidResponses = java.util.List.of(
-                new TokenResponse(400, Map.of("error", "invalid_grant", "error_description", "server-secret")),
+                new TokenResponse(400, Map.of("error", "invalid_request", "error_description", "server-secret")),
                 new TokenResponse(200, Map.of("access_token", "", "token_type", "Bearer", "expires_in", 300)),
                 new TokenResponse(200, Map.of("access_token", "access-secret", "token_type", "MAC", "expires_in", 300)),
                 new TokenResponse(200, Map.of("access_token", "access-secret", "token_type", "Bearer", "expires_in", -1)),
@@ -103,6 +105,43 @@ public final class OAuthFlowEngineTest {
             expectFailure(OAuthFlowException.Reason.INVALID_TOKEN_RESPONSE, () -> engine.authenticate(configuration()));
             check(store.load(configuration().binding()).isEmpty(), "Invalid response is not persisted");
         }
+    }
+
+    private static void refreshRefusedForTheClientOrGrantIsRejected() {
+        var refusals = java.util.List.of(
+                new TokenResponse(401, Map.of("error", "invalid_client", "error_description", "server-secret")),
+                new TokenResponse(400, Map.of("error", "invalid_client")),
+                new TokenResponse(400, Map.of("error", "invalid_grant")),
+                new TokenResponse(400, Map.of("error", "unauthorized_client")));
+        for (var response : refusals) {
+            expectRefreshFailure(OAuthFlowException.Reason.GRANT_REJECTED, response);
+        }
+    }
+
+    private static void transientRefreshFailuresAreNotRejections() {
+        var failures = java.util.List.of(
+                new TokenResponse(503, Map.of()),
+                new TokenResponse(500, Map.of("error", "invalid_grant")),
+                new TokenResponse(429, Map.of("error", "invalid_client")),
+                new TokenResponse(400, Map.of("error", "invalid_request")),
+                new TokenResponse(401, Map.of()));
+        for (var response : failures) {
+            expectRefreshFailure(OAuthFlowException.Reason.INVALID_TOKEN_RESPONSE, response);
+        }
+    }
+
+    private static void expectRefreshFailure(OAuthFlowException.Reason reason, TokenResponse response) {
+        var config = configuration();
+        var store = new MemoryStore();
+        var stored = new OAuthCredential(config.binding(), "old-access", "old-refresh", NOW, config.scopes());
+        store.save(config.binding(), stored);
+        var engine = new OAuthFlowEngine(request -> response, validBrowser(), store, Clock.fixed(NOW, ZoneOffset.UTC));
+        try { engine.refresh(config); throw new AssertionError("Expected refresh failure: " + reason); }
+        catch (OAuthFlowException failure) {
+            check(failure.reason() == reason, "Expected " + reason + " for HTTP " + response.status());
+            check(!failure.getMessage().contains("server-secret"), "Rejection hides the error description");
+        }
+        check(store.load(config.binding()).orElseThrow().equals(stored), "Failed refresh keeps the stored credential");
     }
 
     private static BrowserAuthorization validBrowser() {

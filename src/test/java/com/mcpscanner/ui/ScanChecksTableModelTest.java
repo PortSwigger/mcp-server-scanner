@@ -23,13 +23,13 @@ import static org.mockito.Mockito.when;
 class ScanChecksTableModelTest {
 
     private static final ManagedCheck TOOL_ENUM = stubCheck(
-            new CheckDescriptor("tool-enum", "Tool Enumeration", "desc-1",
+            new CheckDescriptor("tool-enum", "Tool Enumeration", "desc-1", "Summary.",
                     CheckKind.HOST, AuditIssueSeverity.MEDIUM, AuditIssueConfidence.FIRM, true, List.of()));
     private static final ManagedCheck SCHEMA_BYPASS = stubCheck(
-            new CheckDescriptor("schema-bypass", "Schema Bypass", "desc-2",
+            new CheckDescriptor("schema-bypass", "Schema Bypass", "desc-2", "Summary.",
                     CheckKind.REQUEST, AuditIssueSeverity.MEDIUM, AuditIssueConfidence.FIRM, true, List.of()));
     private static final ManagedCheck AUTH_BYPASS = stubCheck(
-            new CheckDescriptor("auth-bypass", "Auth Bypass", "desc-3",
+            new CheckDescriptor("auth-bypass", "Auth Bypass", "desc-3", "Summary.",
                     CheckKind.REQUEST, AuditIssueSeverity.HIGH, AuditIssueConfidence.FIRM, true, List.of()));
 
     private ScanCheckSettings settings;

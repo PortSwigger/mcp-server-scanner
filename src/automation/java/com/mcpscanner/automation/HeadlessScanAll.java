@@ -56,7 +56,7 @@ public final class HeadlessScanAll {
     private ScanPlanner planner(ConnectResult inventory, McpScannerSession session) {
         ServerCapabilities capabilities = new ServerCapabilities(inventory.serverMetadata() == null
                 ? Map.of()
-                : inventory.serverMetadata().capabilities());
+                : inventory.serverMetadata().capabilities(), inventory.answeredCapabilities());
         return new ScanPlanner(families, () -> capabilities, session::negotiatedProtocolVersion,
                 AdvertisedAuthorizationServer::none, ownedObjects);
     }

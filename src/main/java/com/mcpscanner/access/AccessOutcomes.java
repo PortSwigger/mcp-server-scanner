@@ -24,7 +24,9 @@ final class AccessOutcomes {
     }
 
     synchronized void recordAnonymous(AccessItemKey item, AccessOutcome outcome) {
-        identities.put(new CellKey(item, Principal.ANONYMOUS_ID), outcome);
+        CellKey cell = new CellKey(item, Principal.ANONYMOUS_ID);
+        identities.put(cell, outcome);
+        findings.remove(cell);
         notCompared.remove(item);
     }
 

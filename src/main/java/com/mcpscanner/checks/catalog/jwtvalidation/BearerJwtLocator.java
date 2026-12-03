@@ -16,15 +16,15 @@ final class BearerJwtLocator {
     }
 
     Optional<String> locate(HttpRequest request) {
-        return bearerJwt(request.headerValue(BearerPlacement.AUTHORIZATION)).or(this::strategyBearerJwt);
+        return bearerJwt(request.headerValue(BearerPlacement.AUTHORIZATION)).or(() -> strategyBearerJwt(request));
     }
 
-    private Optional<String> strategyBearerJwt() {
+    private Optional<String> strategyBearerJwt(HttpRequest request) {
         AuthStrategy strategy = authStrategy.get();
         if (strategy == null) {
             return Optional.empty();
         }
-        return strategy.headers().entrySet().stream()
+        return strategy.toward(request.httpService()).headers().entrySet().stream()
                 .filter(header -> BearerPlacement.AUTHORIZATION.equalsIgnoreCase(header.getKey()))
                 .map(Map.Entry::getValue)
                 .map(BearerJwtLocator::bearerJwt)

@@ -131,6 +131,29 @@ class CheckAccessRunnerTest {
     }
 
     @Test
+    void anUnannotatedToolNamedLikeAReadRunsWithoutAConfirmation() throws Exception {
+        List<AccessRow> rows = rows(List.of(tool("get_note")), List.of());
+
+        runner().start(rows, NEVER_ASKED, listener).orElseThrow();
+
+        awaitFinished();
+        assertThat(check.compared).extracting(HttpRequest::bodyToString).containsExactly(body("get_note"));
+    }
+
+    @Test
+    void theConfirmationListsOnlyTheTickedToolsThatNeedOptIn() {
+        List<String> asked = new CopyOnWriteArrayList<>();
+        List<AccessRow> rows = rows(List.of(tool("get_note"), tool("update_note"), readOnlyTool("search")), List.of());
+
+        runner().start(rows, tools -> {
+            tools.forEach(tool -> asked.add(tool.name()));
+            return false;
+        }, listener);
+
+        assertThat(asked).containsExactly("update_note");
+    }
+
+    @Test
     void approvedWriteToolsAreConfirmedForReplay() throws Exception {
         List<AccessRow> rows = rows(List.of(tool("delete")), List.of());
 
@@ -237,6 +260,37 @@ class CheckAccessRunnerTest {
     }
 
     @Test
+    void runEndComparisonIssuesFollowTheRowsIntoTheSiteMapAndCountInTheSummary() throws Exception {
+        List<AccessRow> rows = rows(List.of(readOnlyTool("search")), List.of());
+        AuditIssue rolledUp = listingIssue();
+        check.finishWith(rolledUp);
+
+        runner().start(rows, NEVER_ASKED, listener).orElseThrow();
+
+        AccessRunSummary summary = awaitFinished();
+        assertThat(siteMap).hasSize(2).last().isSameAs(rolledUp);
+        assertThat(summary.issues()).isEqualTo(2);
+    }
+
+    @Test
+    void aCancelledRunStillReportsTheComparisonIssuesItFound() throws Exception {
+        List<AccessRow> rows = rows(readOnlyTools("a", "b", "c", "d", "e", "f"), List.of());
+        AuditIssue rolledUp = listingIssue();
+        check.finishWith(rolledUp);
+        check.holdEveryCompare();
+
+        AccessRun run = runner().start(rows, NEVER_ASKED, listener).orElseThrow();
+        within(WAIT).until(() -> check.inFlight.get() == 4);
+        run.cancel();
+        check.release();
+
+        AccessRunSummary summary = awaitFinished();
+        assertThat(summary.cancelled()).isTrue();
+        assertThat(siteMap).contains(rolledUp);
+        assertThat(summary.issues()).isEqualTo(5);
+    }
+
+    @Test
     void aCancelledRunAuditsNoListings() throws Exception {
         List<AccessRow> rows = rows(readOnlyTools("a", "b", "c", "d", "e", "f"), List.of());
         AtomicInteger audits = new AtomicInteger();
@@ -267,6 +321,23 @@ class CheckAccessRunnerTest {
         assertThat(awaitFinished().issues()).isEqualTo(1);
         assertThat(eventLog.snapshot()).extracting(McpEventLog.LogEntry::message)
                 .contains("Check access could not compare tool listings: listing gone");
+    }
+
+    @Test
+    void aFailingRunEndComparisonIsLoggedAndTheRunStillAuditsListingsAndFinishes() throws Exception {
+        List<AccessRow> rows = rows(List.of(readOnlyTool("search")), List.of());
+        McpEventLog eventLog = new McpEventLog(null);
+        check.failFinishWith(new IllegalStateException("rollup gone"));
+
+        new CheckAccessRunner(check, http, ownerRequests(), siteMap::add, writeReplays(), runs, eventLog,
+                CheckAccessOptions.DEFAULTS.withListingAudit(() -> List.of(listingIssue())))
+                .start(rows, NEVER_ASKED, listener).orElseThrow();
+
+        AccessRunSummary summary = awaitFinished();
+        assertThat(summary.issues()).isEqualTo(2);
+        assertThat(summary.stopReason()).isEmpty();
+        assertThat(eventLog.snapshot()).extracting(McpEventLog.LogEntry::message)
+                .contains("Check access could not roll up fail-open findings: rollup gone");
     }
 
     @Test
@@ -397,6 +468,59 @@ class CheckAccessRunnerTest {
     }
 
     @Test
+    void anItemDiscoveryRevealsIsCheckedOnlyWhenItsTickIsOn() throws Exception {
+        List<McpToolDefinition> shared = readOnlyTools("search");
+        List<McpToolDefinition> bobsOnly = readOnlyTools("bob_report", "bob_notes");
+        AccessMatrix matrix = new AccessFixtures().compare(BOB).lists(ALICE, shared, List.of())
+                .lists(BOB, java.util.stream.Stream.concat(shared.stream(), bobsOnly.stream()).toList(), List.of())
+                .matrix();
+        List<AccessRow> beforeDiscovery = new AccessFixtures().compare(BOB).lists(ALICE, shared, List.of())
+                .matrix().snapshot().rows();
+        AtomicBoolean discovered = new AtomicBoolean();
+        Supplier<AccessSnapshot> results = () -> discovered.get() ? matrix.snapshot()
+                : new AccessSnapshot(true, List.of(), beforeDiscovery);
+        WriteReplays replays = new WriteReplays(confirmations, new MatrixAccessLedger(matrix, confirmations));
+        OwnerRequests requests = new OwnerRequests(CheckAccessRunnerTest::primaryRequest,
+                new IdentityRequests(() -> PrincipalRoster.of(ALICE, List.of(BOB))));
+
+        new CheckAccessRunner(check, http, requests, siteMap::add, replays, runs, McpEventLog.noop(),
+                CheckAccessOptions.DEFAULTS.withResults(results).withDiscovery(() -> discovered.set(true)))
+                .start(beforeDiscovery, item -> !item.key().name().equals("bob_notes"), NEVER_ASKED, listener);
+
+        assertThat(awaitFinished().total()).isEqualTo(2);
+        assertThat(http.sent).extracting(HttpRequest::bodyToString)
+                .contains(body("search"), body("bob_report")).doesNotContain(body("bob_notes"));
+    }
+
+    @Test
+    void leavingOutOnlyWriteToolsStillChecksTheReadItemsDiscoveryRevealsButNoRevealedWrite() throws Exception {
+        List<McpToolDefinition> shared = List.of(AccessFixtures.readOnlyTool("search"), AccessFixtures.tool("delete"));
+        List<McpToolDefinition> bobsOnly = List.of(AccessFixtures.readOnlyTool("bob_report"),
+                AccessFixtures.tool("bob_purge"));
+        AccessMatrix matrix = new AccessFixtures().compare(BOB).lists(ALICE, shared, List.of())
+                .lists(BOB, java.util.stream.Stream.concat(shared.stream(), bobsOnly.stream()).toList(), List.of())
+                .matrix();
+        List<AccessRow> beforeDiscovery = new AccessFixtures().compare(BOB).lists(ALICE, shared, List.of())
+                .matrix().snapshot().rows();
+        List<AccessRow> reads = beforeDiscovery.stream().filter(row -> !row.item().writes()).toList();
+        AtomicBoolean discovered = new AtomicBoolean();
+        Supplier<AccessSnapshot> results = () -> discovered.get() ? matrix.snapshot()
+                : new AccessSnapshot(true, List.of(), beforeDiscovery);
+        WriteReplays replays = new WriteReplays(confirmations, new MatrixAccessLedger(matrix, confirmations));
+        OwnerRequests requests = new OwnerRequests(CheckAccessRunnerTest::primaryRequest,
+                new IdentityRequests(() -> PrincipalRoster.of(ALICE, List.of(BOB))));
+
+        new CheckAccessRunner(check, http, requests, siteMap::add, replays, runs, McpEventLog.noop(),
+                CheckAccessOptions.DEFAULTS.withResults(results).withDiscovery(() -> discovered.set(true))).start(reads,
+                NEVER_ASKED, listener);
+
+        assertThat(awaitFinished().total()).isEqualTo(2);
+        assertThat(http.sent).extracting(HttpRequest::bodyToString)
+                .contains(body("search"), body("bob_report"))
+                .doesNotContain(body("delete"), body("bob_purge"));
+    }
+
+    @Test
     void checkingOneItemDoesNotPullInItemsDiscoveryRevealsForOtherRows() throws Exception {
         List<McpToolDefinition> shared = readOnlyTools("search", "export");
         List<McpToolDefinition> bobsOnly = readOnlyTools("bob_report");
@@ -452,9 +576,9 @@ class CheckAccessRunnerTest {
         awaitFinished();
         assertThat(eventLog.snapshot()).filteredOn(entry -> entry.level() == McpEventLog.Level.INFO)
                 .extracting(McpEventLog.LogEntry::message)
-                .filteredOn(message -> message.contains("only inferred"))
-                .containsExactly("Check access: a lower-privilege user gets the owner's result and who should "
-                        + "reach it is only inferred; confirm Who should reach it for search");
+                .filteredOn(message -> message.contains("Should be refused on the Access tab"))
+                .containsExactly("Check access: a user gets the owner's result but nothing was reported; mark it Not a "
+                        + "problem or Should be refused on the Access tab for search");
     }
 
     @Test
@@ -495,6 +619,44 @@ class CheckAccessRunnerTest {
         assertThat(http.sent).hasSize(3);
         assertThat(eventLog.snapshot()).extracting(McpEventLog.LogEntry::message)
                 .contains("Check access — HTTP 429 from mcp.test: waiting 0 s as Retry-After asks, then resending");
+    }
+
+    @Test
+    void anHttp429OnAWriteToolsOwnerCallIsNeverResent() throws Exception {
+        List<AccessRow> rows = rows(List.of(tool("delete")), List.of());
+        http.rateLimitFirstRequestAsking("0");
+        McpEventLog eventLog = new McpEventLog(null);
+
+        new CheckAccessRunner(check, http, ownerRequests(), siteMap::add, writeReplays(), runs, eventLog)
+                .start(rows, tools -> true, listener);
+
+        awaitFinished();
+        assertThat(http.sent).hasSize(1);
+        assertThat(eventLog.snapshot()).extracting(McpEventLog.LogEntry::message)
+                .contains("Check access — HTTP 429 from mcp.test: a request that may write is never resent");
+    }
+
+    @Test
+    void anHttp429OnAConfirmedUnannotatedToolThatNeedsOptInIsNeverResent() throws Exception {
+        List<AccessRow> rows = rows(List.of(tool("update_note")), List.of());
+        http.rateLimitFirstRequestAsking("0");
+
+        runner().start(rows, tools -> true, listener);
+
+        awaitFinished();
+        assertThat(http.sent).extracting(HttpRequest::bodyToString).containsExactly(body("update_note"));
+    }
+
+    @Test
+    void anHttp429OnAnUnannotatedToolNamedLikeAReadIsResentAsTheRestOfCollectIdsAndScanDo() throws Exception {
+        List<AccessRow> rows = rows(List.of(tool("get_note")), List.of());
+        http.rateLimitFirstRequestAsking("0");
+
+        runner().start(rows, NEVER_ASKED, listener);
+
+        awaitFinished();
+        assertThat(http.sent).extracting(HttpRequest::bodyToString)
+                .containsExactly(body("get_note"), body("get_note"));
     }
 
     @Test
@@ -693,7 +855,10 @@ class CheckAccessRunnerTest {
     }
 
     private static String body(String identifier) {
-        return "{\"call\":\"" + identifier + "\"}";
+        return identifier.contains("://")
+                ? "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"resources/read\",\"params\":{\"uri\":\"" + identifier + "\"}}"
+                : "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"" + identifier
+                        + "\",\"arguments\":{}}}";
     }
 
     private static final class Listener implements AccessRunListener {

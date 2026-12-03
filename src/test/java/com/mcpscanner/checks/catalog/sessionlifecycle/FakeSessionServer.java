@@ -37,6 +37,13 @@ final class FakeSessionServer {
     boolean deletedSessionsAccepted;
     boolean bareSessionsAnswerWithErrors;
     boolean probeOperationsFail;
+    String listedTools;
+    boolean bareToolCallsFail;
+    boolean toolCallsInvalid;
+    boolean toolCallsAnswerToolErrors;
+    boolean toolCallResultsChange;
+    private int toolCallsAnswered;
+    boolean pingSkipsAuth;
     int initializedStatus;
     int unissuedIdStatus;
     int malformedIdStatus;
@@ -85,7 +92,8 @@ final class FakeSessionServer {
         if (requiresToken && tokenless && bareSessionsAnswerWithErrors && session != null && open.contains(session)) {
             return Optional.of(jsonRpcError(request));
         }
-        if (requiresToken && tokenless && !sessionAuthenticates(session)) {
+        boolean exemptPing = pingSkipsAuth && "ping".equals(FakeMcpServer.method(request)) && known(session);
+        if (requiresToken && tokenless && !sessionAuthenticates(session) && !exemptPing) {
             return Optional.of(FakeMcpServer.exchange(request, 401, Map.of("WWW-Authenticate", List.of("Bearer")), ""));
         }
         String method = FakeMcpServer.method(request);
@@ -101,11 +109,45 @@ final class FakeSessionServer {
         if (probeOperationsFail && !LIVE_SESSION.equals(session)) {
             return Optional.of(jsonRpcError(request));
         }
+        if (listedTools != null && "tools/list".equals(method)) {
+            return Optional.of(result(request, "{\"tools\":" + listedTools + "}"));
+        }
+        if ("tools/call".equals(method)) {
+            if (toolCallsInvalid) {
+                return Optional.of(invalidParams(request));
+            }
+            return Optional.of(bareToolCallsFail && tokenless ? jsonRpcError(request)
+                    : result(request, toolCallResult(session)));
+        }
         return Optional.of(FakeMcpServer.respond(request));
+    }
+
+    private String toolCallResult(String session) {
+        toolCallsAnswered++;
+        String changing = toolCallResultsChange ? ",\"structuredContent\":{\"owner\":\"" + session
+                + "\",\"requestedAt\":" + toolCallsAnswered + "}" : "";
+        String toolError = toolCallsAnswerToolErrors ? ",\"isError\":true" : "";
+        return "{\"content\":[{\"type\":\"text\",\"text\":\"owner of " + session + "\"}]" + changing + toolError + "}";
+    }
+
+    List<ProtocolHttpRequest> toolCalls() {
+        return received.stream().filter(request -> "tools/call".equals(FakeMcpServer.method(request))).toList();
+    }
+
+    private static ProtocolHttpResponse result(ProtocolHttpRequest request, String result) {
+        String id = JsonRpcEnvelope.of(request.body()).id().map(Object::toString).orElse("null");
+        return FakeMcpServer.exchange(request, 200, Map.of("Content-Type", List.of("application/json")),
+                "{\"jsonrpc\":\"2.0\",\"id\":" + id + ",\"result\":" + result + "}");
     }
 
     void endLiveSession() {
         open.remove(LIVE_SESSION);
+    }
+
+    private static ProtocolHttpResponse invalidParams(ProtocolHttpRequest request) {
+        String id = JsonRpcEnvelope.of(request.body()).id().map(Object::toString).orElse("null");
+        return FakeMcpServer.exchange(request, 200, Map.of("Content-Type", List.of("application/json")),
+                "{\"jsonrpc\":\"2.0\",\"id\":" + id + ",\"error\":{\"code\":-32602,\"message\":\"Invalid params\"}}");
     }
 
     private static ProtocolHttpResponse jsonRpcError(ProtocolHttpRequest request) {

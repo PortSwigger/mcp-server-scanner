@@ -5,7 +5,7 @@ import javax.swing.JButton;
 public final class PrimaryActionButton extends JButton {
 
     public PrimaryActionButton(String label) {
-        super(label);
+        SwingHtmlGuard.literal(this, label);
         setPrimary(true);
     }
 

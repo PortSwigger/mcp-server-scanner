@@ -17,7 +17,8 @@ public final class OptionRow extends JPanel {
     public OptionRow(ToggleOption option) {
         super(new BorderLayout());
         this.option = option;
-        this.checkbox = new JCheckBox(option.label(), option.selected());
+        this.checkbox = SwingHtmlGuard.literal(new JCheckBox(), option.label());
+        checkbox.setSelected(option.selected());
         checkbox.addActionListener(event -> option.onChange().accept(checkbox.isSelected()));
         setOpaque(false);
         add(checkbox, BorderLayout.NORTH);

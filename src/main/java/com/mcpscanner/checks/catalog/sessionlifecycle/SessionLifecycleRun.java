@@ -2,7 +2,9 @@ package com.mcpscanner.checks.catalog.sessionlifecycle;
 
 import com.mcpscanner.checks.api.CheckLog;
 import com.mcpscanner.checks.shared.session.ProbeEndpoint;
+import com.mcpscanner.checks.shared.session.SessionCleanup;
 import com.mcpscanner.core.connection.HttpProbeSession;
+import com.mcpscanner.mcp.ScannedToolCall;
 
 import java.util.List;
 
@@ -11,6 +13,7 @@ final class SessionLifecycleRun {
     static final String DELETE_TEST = "DELETE";
     static final String GUESSABILITY_TEST = "guessability";
     private static final String BARE_SESSION_ID_TEST = "bare session ID";
+    private static final String BARE_SESSION_TOOL_CALL_TEST = "bare session ID tool call";
 
     private final ProbeEndpoint endpoint;
     private final ProbeTraffic traffic;
@@ -31,11 +34,14 @@ final class SessionLifecycleRun {
     }
 
     ProbeSessionPool<HttpProbeSession> pool() {
-        return ProbeSessionPool.closingOwnedOnly(endpoint::open, HttpProbeSession::sessionId, traffic, liveSessionId, log);
+        return ProbeSessionPool.closingOwnedOnly(endpoint::open, SessionCleanup::delete,
+                HttpProbeSession::sessionId, traffic, liveSessionId, log);
     }
 
-    BareSessionProbe bareSessionProbe(List<String> issuedIds) {
-        return new BareSessionProbe(endpoint, traffic, pings, enforcement(issuedIds), testLog(BARE_SESSION_ID_TEST));
+    BareSessionProbe bareSessionProbe(List<String> issuedIds, List<ScannedToolCall> selected) {
+        return new BareSessionProbe(endpoint, traffic, pings, enforcement(issuedIds),
+                new BareToolCallProbe(endpoint, traffic, selected, testLog(BARE_SESSION_TOOL_CALL_TEST)),
+                testLog(BARE_SESSION_ID_TEST));
     }
 
     DeletedSessionProbe deletedSessionProbe(List<String> issuedIds) {

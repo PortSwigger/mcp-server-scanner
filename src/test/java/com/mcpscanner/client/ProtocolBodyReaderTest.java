@@ -49,6 +49,17 @@ class ProtocolBodyReaderTest {
         }
     }
 
+    @Test
+    void aStoppedReaderReleasesItsWorkersAndRefusesNewReads() {
+        ProtocolBodyReader reader = new ProtocolBodyReader(DEADLINE, 1);
+
+        reader.stop();
+
+        assertThatThrownBy(() -> reader.read(response(new StuckBody()), "{}", ServerPingAnswerer.ignoring()))
+                .isInstanceOf(IOException.class)
+                .hasMessage("MCP response body reader stopped");
+    }
+
     private static CompletableFuture<String> read(ProtocolBodyReader reader, InputStream body) {
         return CompletableFuture.supplyAsync(() -> {
             try {

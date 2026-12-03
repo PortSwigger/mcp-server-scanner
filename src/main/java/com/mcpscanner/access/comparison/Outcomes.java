@@ -34,6 +34,9 @@ final class Outcomes {
         if (owner.sameResult(reply)) {
             return AccessOutcome.SAME_RESULT;
         }
+        if (owner.similarResult(reply)) {
+            return AccessOutcome.SIMILAR_RESULT;
+        }
         return reply.success() ? AccessOutcome.DIFFERENT_RESULT : AccessOutcome.REFUSED;
     }
 

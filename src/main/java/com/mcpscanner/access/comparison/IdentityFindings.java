@@ -18,11 +18,14 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.Executor;
 
 final class IdentityFindings {
 
     static final String MARKER_REPLAY = "private-marker";
+    static final String SIMILAR_REPLAY = "similar-result";
+    private static final String WRITE_NOT_RESENT = "probes:write_not_resent";
 
     private final OperationSeed seed;
     private final Principal owner;
@@ -32,6 +35,7 @@ final class IdentityFindings {
     private final ProbeKit kit;
     private final AccessExpectation expectation;
     private final Outcomes outcomes;
+    private final boolean resendable;
 
     IdentityFindings(OperationSeed seed, Principal owner, OperationReply ownerReply, AnonymousReply anonymous,
                      ComparisonContext context, DecisionLog log, Outcomes outcomes, Executor arms) {
@@ -44,19 +48,48 @@ final class IdentityFindings {
         this.kit = ProbeKit.of(seed, owner, context.requests(), new ProbeTransport(context.transport().http(), log),
                 new AbsentValues(), log, context.sessions().opened()).armsOn(arms);
         this.expectation = context.ports().expectations().expectationFor(seed.item());
+        this.resendable = context.ports().replays().replaysReadOnly(seed.item());
     }
 
     List<Finding> of(Principal principal, Replay replay) {
         List<Finding> found = new ArrayList<>();
         PrincipalProbe probe = new PrincipalProbe(kit.forPrincipal(principal), principal, ownerReply, anonymous,
                 found::add);
+        recordMatchingShare(probe, replay.reply());
         if (reachedForbiddenOperation(probe, replay)) {
             return found;
         }
-        if (ExpectationPolicy.comparesObjects(expectation, principal.role())) {
-            compareOrConfirmMarker(probe, replay);
+        boolean objectsCompared = ExpectationPolicy.comparesObjects(expectation, principal.role());
+        if (objectsCompared && advertisedResource(probe)) {
+            reportMarkerLeak(probe, replay.reply());
+            return found;
+        }
+        if (objectsCompared) {
+            compareObjects(probe, replay);
+        }
+        if (found.isEmpty() && (objectsCompared || expectation.forbids(principal.role()))) {
+            reportSimilarResult(probe, replay.reply(), objectsCompared);
         }
         return found;
+    }
+
+    private void recordMatchingShare(PrincipalProbe probe, OperationReply reply) {
+        if (reply.success() && !ownerReply.sameResult(reply)) {
+            probe.decide("result_values_matching:" + Math.round(ownerReply.matchingShare(reply) * 100) + "%");
+        }
+    }
+
+    private void reportSimilarResult(PrincipalProbe probe, OperationReply reply, boolean markerChecked) {
+        if (!ownerReply.similarResult(reply)) {
+            return;
+        }
+        probe.decide("object_level:similar_result");
+        if (markerChecked || !reportMarkerLeak(probe, reply)) {
+            probe.report(FindingKind.RESULT_AVAILABLE, SIMILAR_REPLAY, Set.of(), probe.principal().name()
+                    + "'s credentials returned a result for " + seed.label() + " nearly the same as " + owner.name()
+                    + "'s: most values match, but not all.", List.of(ownerReply.exchange(), reply.exchange(),
+                    anonymous.reply().exchange()));
+        }
     }
 
     private boolean reachedForbiddenOperation(PrincipalProbe probe, Replay replay) {
@@ -64,7 +97,7 @@ final class IdentityFindings {
             outcomes.record(probe.principal(), Outcomes.compared(replay.reply(), ownerReply));
             return refusedOnlyAtCapturedVersion(probe, replay);
         }
-        IdentityReach reach = new IdentityReplay(probe, replay).reach();
+        IdentityReach reach = new IdentityReplay(probe, replay, resendable).reach();
         outcomes.record(probe.principal(), Outcomes.compared(reach.finalReply(), ownerReply));
         return new VerticalProbe(probe, context.ports().listings()).run(reach);
     }
@@ -73,7 +106,7 @@ final class IdentityFindings {
         if (expectation == AccessExpectation.SHARED_BY_DESIGN) {
             return false;
         }
-        IdentityReach reach = new IdentityReplay(probe, replay).atOlderVersions();
+        IdentityReach reach = new IdentityReplay(probe, replay, resendable).atOlderVersions();
         if (!reach.ownerResultReached()) {
             return false;
         }
@@ -90,14 +123,6 @@ final class IdentityFindings {
         return advertised;
     }
 
-    private void compareOrConfirmMarker(PrincipalProbe probe, Replay replay) {
-        if (advertisedResource(probe)) {
-            reportMarkerLeak(probe, replay.reply());
-        } else {
-            compareObjects(probe, replay);
-        }
-    }
-
     private boolean reportMarkerLeak(PrincipalProbe probe, OperationReply reply) {
         boolean leaked = leaks(reply);
         if (leaked) {
@@ -108,7 +133,14 @@ final class IdentityFindings {
 
     private void compareObjects(PrincipalProbe probe, Replay replay) {
         OperationReply reply = replay.reply();
-        if (!reportMarkerLeak(probe, reply) && ownerResult(reply)) {
+        if (reportMarkerLeak(probe, reply)) {
+            return;
+        }
+        if (!resendable) {
+            probe.decide(WRITE_NOT_RESENT);
+            return;
+        }
+        if (ownerResult(reply)) {
             replay.request().ifPresent(new PeerReplayProbe(probe, referencesOf(owner))::run);
         }
         if (!probe.principal().ownedObjects().isEmpty()) {
@@ -132,7 +164,7 @@ final class IdentityFindings {
     private Finding markerFinding(Principal principal, OperationReply reply) {
         List<HttpRequestResponse> evidence = List.of(ownerReply.exchange(), reply.exchange(),
                 anonymous.reply().exchange());
-        return new Finding(FindingKind.RESULT_AVAILABLE, MARKER_REPLAY, AuditIssueConfidence.FIRM,
+        return Finding.confirmedBy(Set.of(Confirmation.PRIVATE_MARKER), FindingKind.RESULT_AVAILABLE, MARKER_REPLAY,
                 principal.name() + "'s credentials returned a result for " + seed.label() + " containing "
                         + owner.name() + "'s private marker, while the anonymous request did not.",
                 principal, evidence);

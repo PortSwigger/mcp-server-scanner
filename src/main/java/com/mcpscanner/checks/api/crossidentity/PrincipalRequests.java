@@ -16,10 +16,12 @@ import java.util.function.Supplier;
 
 public final class PrincipalRequests {
 
+    private final Supplier<AuthStrategy> primaryAuth;
     private final CredentialStripper stripper;
     private final Set<String> credentialNames = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
 
     public PrincipalRequests(Supplier<AuthStrategy> primaryAuth, PrincipalRoster roster) {
+        this.primaryAuth = primaryAuth;
         this.stripper = new CredentialStripper(primaryAuth);
         roster.all().forEach(principal -> credentialNames.addAll(principal.credentialHeaders().get().keySet()));
     }
@@ -29,7 +31,8 @@ public final class PrincipalRequests {
     }
 
     public HttpRequest as(Principal principal, HttpRequest request) {
-        return routed(request, principal.id(), principal.credentialHeaders().get());
+        boolean held = primaryAuth.get().heldFor(request.httpService());
+        return routed(request, principal.id(), held ? principal.credentialHeaders().get() : Map.of());
     }
 
     private HttpRequest routed(HttpRequest request, String routingId, Map<String, String> credentials) {

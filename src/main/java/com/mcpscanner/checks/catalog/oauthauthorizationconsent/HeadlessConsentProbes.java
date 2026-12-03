@@ -22,17 +22,15 @@ final class HeadlessConsentProbes {
     private final SignedInConsent consent;
     private final CheckLog log;
     private final McpEventLog eventLog;
-    private final TokenAccess access;
 
     HeadlessConsentProbes(SignedInRun run, AuthorizationServer server, SignedInSession session,
-                          SignedInConsent consent, CheckLog log, McpEventLog eventLog, TokenAccess access) {
+                          SignedInConsent consent, CheckLog log, McpEventLog eventLog) {
         this.run = run;
         this.server = server;
         this.session = session;
         this.consent = consent;
         this.log = log;
         this.eventLog = eventLog;
-        this.access = access;
     }
 
     List<ConsentFinding> findings() {
@@ -69,7 +67,7 @@ final class HeadlessConsentProbes {
         ScannerClientAtServer scanner = ScannerClientAtServer.of(consent.scannerClient(), server.issuer());
         return new SignedInAudit(
                 new SignedInProbeClients(registrar, scanner.client().map(ScannerClient::redirectUri)),
-                new ShortcutProbe(server, run.oauthHttp(), authorizer, access, tokens, session.source(),
+                new ShortcutProbe(server, run.oauthHttp(), authorizer, tokens, session.source(),
                         probeScope(scanner)),
                 new ScopeUpgradeProbe(server, authorizer, new ScopeGrantJudge(server, run.oauthHttp(), tokens, skips),
                         skips, session.source()),

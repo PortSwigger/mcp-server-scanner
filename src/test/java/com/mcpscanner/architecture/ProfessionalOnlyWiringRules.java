@@ -23,7 +23,7 @@ final class ProfessionalOnlyWiringRules {
     private static final Set<String> PROFESSIONAL_WIRING = Set.of(
             "ProfessionalFeatures", "ScanFoundation", "ScanningWiring", "AccessWiring", "MiningWiring",
             "EngineWiring", "EngineInstrumentation", "ScanFieldWiring", "RegistrationCleanupWiring",
-            "IdentityDiscoveryWiring", "TestAutomationWiring", "SignedInConsentWiring");
+            "IdentityDiscoveryWiring", "TestAutomationWiring", "SignedInConsentWiring", "PassiveScanWiring");
 
     private static final Set<String> COMMUNITY_WIRING = Set.of(
             "ExtensionFoundation", "ConnectionWiring", "OAuthWiring", "IdentityWiring", "RequestBuildingWiring");

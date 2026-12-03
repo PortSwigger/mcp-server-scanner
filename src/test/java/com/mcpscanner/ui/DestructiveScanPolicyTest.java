@@ -66,27 +66,10 @@ class DestructiveScanPolicyTest {
         assertThat(result).containsExactly(destroy, unknown);
     }
 
-    @Test
-    void formatToolLineLabelsDestructive() {
-        assertThat(DestructiveScanPolicy.formatToolLine(tool("destroy", DESTRUCTIVE)))
-                .isEqualTo("• destroy (destructive)");
-    }
 
-    @Test
-    void formatToolLineLabelsAnnotationsMissing() {
-        assertThat(DestructiveScanPolicy.formatToolLine(tool("unknown", ToolAnnotations.EMPTY)))
-                .isEqualTo("• unknown (annotations missing)");
-    }
 
     private static McpToolDefinition tool(String name, ToolAnnotations annotations) {
         return new McpToolDefinition(name, "desc", "{}", List.of(), annotations);
     }
 
-    @Test
-    void countLineSaysHowManyOfTheSelectedToolsNeedConfirmation() {
-        assertThat(DestructiveScanPolicy.countLine(2, 5))
-                .isEqualTo("2 of the 5 selected tools are not annotated read-only:");
-        assertThat(DestructiveScanPolicy.countLine(1, 1))
-                .isEqualTo("1 of the 1 selected tool is not annotated read-only:");
-    }
 }

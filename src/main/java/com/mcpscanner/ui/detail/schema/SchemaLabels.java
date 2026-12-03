@@ -21,7 +21,7 @@ final class SchemaLabels {
     }
 
     static JLabel text(String text) {
-        return SwingHtmlGuard.disableHtml(new JLabel(text));
+        return SwingHtmlGuard.label(text);
     }
 
     static JLabel strong(String text) {

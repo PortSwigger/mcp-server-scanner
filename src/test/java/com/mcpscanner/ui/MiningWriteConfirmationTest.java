@@ -2,6 +2,7 @@ package com.mcpscanner.ui;
 
 import com.fasterxml.jackson.databind.node.TextNode;
 import com.mcpscanner.access.mining.MiningCall;
+import com.mcpscanner.access.mining.WriteBatch;
 import com.mcpscanner.config.ExtensionConfigStore;
 import com.mcpscanner.mcp.McpToolDefinition;
 import com.mcpscanner.testutil.InMemoryPersistedObject;
@@ -25,26 +26,28 @@ class MiningWriteConfirmationTest {
     private final List<DestructiveScanConfirmation.Lines> shown = new ArrayList<>();
 
     @Test
-    void listsEveryWriteCallWithEveryArgumentItWillSendAndTheUserBeingMined() {
-        approval(new DestructiveScanConfirmation.Result(true, false)).approve("alice", List.of(
-                new MiningCall.ToolCall(ARCHIVE_WITH_NOTE, Map.of("id", TextNode.valueOf("c0a11ce0-0001"))),
-                new MiningCall.ToolCall(ARCHIVE, Map.of())));
+    void listsEveryWriteCallWithEveryArgumentItWillSendAndTheUserSendingIt() {
+        approval(new DestructiveScanConfirmation.Result(true, false)).approve(new WriteBatch(List.of(
+                new WriteBatch.UserWrites("alice", List.of(new MiningCall.ToolCall(ARCHIVE_WITH_NOTE,
+                        Map.of("id", TextNode.valueOf("c0a11ce0-0001"))))),
+                new WriteBatch.UserWrites("bob", List.of(new MiningCall.ToolCall(ARCHIVE, Map.of()))))));
 
         assertThat(shown).singleElement().satisfies(lines -> {
-            assertThat(lines.lead()).contains("as alice").contains("real IDs").contains("asked again before any later call carries an ID not shown yet");
-            assertThat(lines.count()).isEqualTo("2 write calls to 1 tool will be sent while collecting IDs:");
-            assertThat(lines.purpose().title()).isEqualTo("Allow write calls while collecting IDs?");
-            assertThat(lines.purpose().proceedLabel()).isEqualTo("Proceed with collecting");
-            assertThat(lines.items()).containsExactly(
-                    "• campaigns_archive id=c0a11ce0-0001, note=archived by test",
-                    "• campaigns_archive (no arguments)");
+            assertThat(lines.sentence()).isEqualTo("Collecting will send 2 write calls to 1 tool, exactly as shown.");
+            assertThat(lines.purpose().title()).isEqualTo("Send these write calls while collecting?");
+            assertThat(lines.purpose().refuseLabel()).isEqualTo("Refuse write calls");
+            assertThat(lines.purpose().proceedLabel(lines.rows().size())).isEqualTo("Send 2 write calls");
+            assertThat(lines.columns()).containsExactly("As", "Tool", "Arguments");
+            assertThat(lines.rows()).containsExactly(
+                    List.of("alice", "campaigns_archive", "id=c0a11ce0-0001, note=archived by test"),
+                    List.of("bob", "campaigns_archive", "(no arguments)"));
         });
     }
 
     @Test
     void cancellingRefusesTheCalls() {
         assertThat(approval(new DestructiveScanConfirmation.Result(false, false))
-                .approve("alice", List.of(new MiningCall.ToolCall(ARCHIVE, Map.of())))).isFalse();
+                .approve(WriteBatch.of("alice", List.of(new MiningCall.ToolCall(ARCHIVE, Map.of()))))).isFalse();
     }
 
     @Test
@@ -52,7 +55,7 @@ class MiningWriteConfirmationTest {
         config.setDontAskAgain(ENDPOINT, true);
 
         boolean approved = approval(new DestructiveScanConfirmation.Result(false, false))
-                .approve("alice", List.of(new MiningCall.ToolCall(ARCHIVE, Map.of())));
+                .approve(WriteBatch.of("alice", List.of(new MiningCall.ToolCall(ARCHIVE, Map.of()))));
 
         assertThat(approved).isFalse();
         assertThat(shown).hasSize(1);
@@ -61,9 +64,9 @@ class MiningWriteConfirmationTest {
     @Test
     void offersNoDontAskAgainAndNeverRecordsOne() {
         approval(new DestructiveScanConfirmation.Result(true, true))
-                .approve("alice", List.of(new MiningCall.ToolCall(ARCHIVE, Map.of())));
+                .approve(WriteBatch.of("alice", List.of(new MiningCall.ToolCall(ARCHIVE, Map.of()))));
         approval(new DestructiveScanConfirmation.Result(true, false))
-                .approve("alice", List.of(new MiningCall.ToolCall(ARCHIVE, Map.of())));
+                .approve(WriteBatch.of("alice", List.of(new MiningCall.ToolCall(ARCHIVE, Map.of()))));
 
         assertThat(shown).hasSize(2).allSatisfy(lines -> assertThat(lines.offerDontAskAgain()).isFalse());
         assertThat(config.dontAskAgain(ENDPOINT)).isFalse();

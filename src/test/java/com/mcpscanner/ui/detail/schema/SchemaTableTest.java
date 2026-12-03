@@ -1,5 +1,6 @@
 package com.mcpscanner.ui.detail.schema;
 
+import com.mcpscanner.testutil.HtmlViews;
 import com.mcpscanner.testutil.SwingTree;
 import com.mcpscanner.ui.detail.RawJsonView;
 import org.junit.jupiter.api.Test;
@@ -118,8 +119,7 @@ class SchemaTableTest {
 
         assertThat(texts()).contains(markup, "format: " + markup, "JSON Schema " + markup);
         assertThat(descendants()).filteredOn(c -> c instanceof JLabel || c instanceof JTextComponent)
-                .allSatisfy(c -> assertThat(((JComponent) c).getClientProperty("html.disable"))
-                        .isEqualTo(Boolean.TRUE));
+                .allSatisfy(c -> assertThat(HtmlViews.rendersLiterally((JComponent) c)).isTrue());
     }
 
     private List<String> texts() {

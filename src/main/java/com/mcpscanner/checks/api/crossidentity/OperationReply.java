@@ -8,9 +8,14 @@ import com.mcpscanner.checks.shared.jsonrpc.ReplyBody;
 
 import java.util.Objects;
 
-public record OperationReply(HttpRequestResponse exchange, boolean success, JsonNode result, String signature) {
+public record OperationReply(HttpRequestResponse exchange, boolean success, JsonNode result, String signature,
+                             ChangingFields changing) {
 
     private static final String META = "_meta";
+
+    public OperationReply(HttpRequestResponse exchange, boolean success, JsonNode result, String signature) {
+        this(exchange, success, result, signature, ChangingFields.NONE);
+    }
 
     public static OperationReply none() {
         return of(null);
@@ -34,8 +39,28 @@ public record OperationReply(HttpRequestResponse exchange, boolean success, Json
         return answered() && exchange.response().statusCode() / 100 == 2;
     }
 
+    public OperationReply ignoring(ChangingFields fields) {
+        return new OperationReply(exchange, success, result, signature, fields);
+    }
+
     public boolean sameResult(OperationReply other) {
-        return success && other != null && other.success && Objects.equals(result, other.result);
+        return bothSucceeded(other) && match(other).same();
+    }
+
+    public boolean similarResult(OperationReply other) {
+        return bothSucceeded(other) && match(other) == ResultMatch.SIMILAR;
+    }
+
+    public double matchingShare(OperationReply other) {
+        return ResultComparison.matchingShare(result, other.result, changing);
+    }
+
+    private ResultMatch match(OperationReply other) {
+        return ResultComparison.of(result, other.result, changing);
+    }
+
+    private boolean bothSucceeded(OperationReply other) {
+        return success && other != null && other.success;
     }
 
     public boolean sameReply(OperationReply other) {
