@@ -101,6 +101,13 @@ final class EditionTabProbe {
                 .filter(JMenuItem.class::isInstance).map(item -> ((JMenuItem) item).getText()).toList());
     }
 
+    static List<String> toolSendAllMenuTexts(McpScannerTab tab) throws Exception {
+        onEdt(() -> tab.setSendToDestinations(List.of(SendToDestination.of("Repeater", (request, title) -> { }),
+                SendToDestination.of("Organizer", (request, title) -> { }))));
+        return fromEdt(() -> Arrays.stream(tools(tab).sendAllMenu().orElseThrow().getComponents())
+                .filter(JMenuItem.class::isInstance).map(item -> ((JMenuItem) item).getText()).toList());
+    }
+
     static Optional<String> promptArgumentMenuLabel(McpScannerTab tab) throws Exception {
         return fromEdt(() -> {
             PromptTablePanel.PromptDetailPanel detail = prompts(tab).detailPanel();

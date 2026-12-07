@@ -192,10 +192,10 @@ public class SseProxyServer extends NanoHTTPD {
         try (ForwardCapture capture = recording.open()) {
             ProxyResponse forwarded = forwardUpstream(strategy, request, headers, audit);
             toolCallReplies.observe(request.scannerBody(), headers, audit, forwarded);
-            Response response = newFixedLengthResponse(statusOf(forwarded.statusCode()), forwarded.contentType(),
-                    idRewriter.restoreId(Objects.requireNonNullElse(forwarded.body(), ""), request.rewrittenBody(),
-                            request.scannerBody()));
-            forwarded.headers().forEach(response::addHeader);
+            RelayedReply response = RelayedReply.of(newFixedLengthResponse(statusOf(forwarded.statusCode()),
+                    forwarded.contentType(), idRewriter.restoreId(Objects.requireNonNullElse(forwarded.body(), ""),
+                            request.rewrittenBody(), request.scannerBody())));
+            forwarded.headers().forEach(response::addHeaderLines);
             recording.keep(capture, request.scannerBody(), request.rewrittenBody())
                     .ifPresent(id -> response.addHeader(ScannerSentinels.EXCHANGE_HEADER, id));
             return response;

@@ -95,6 +95,32 @@ class McpScannerTabSendToTest {
         assertThat(sentTitles).isEmpty();
     }
 
+    @Test
+    void sendAllShownSendsEveryFilteredRowWithTheSingleItemTitlesAndCallsNothing() throws Exception {
+        McpScannerTab tab = connectedTab();
+        onEdt(() -> {
+            ToolTablePanel tools = tools(tab);
+            tools.populate(List.of(new McpToolDefinition("echo", "", "{}"),
+                    new McpToolDefinition("echo_twice", "", "{}"), new McpToolDefinition("delete", "", "{}")));
+            tools.view().filterField().setText("echo");
+            click(tools.sendAllMenu().orElseThrow());
+        });
+
+        assertThat(sentTitles).containsExactly("Tool: echo", "Tool: echo_twice");
+        verify(fixture.session, never()).call(anyString(), anyString());
+        verify(fixture.session, never()).sendHttpOperation(any());
+        verify(fixture.scanLauncher, never()).launchScan(any(), any(), any(), any());
+    }
+
+    @Test
+    void sendAllShownCoversEveryInventoryKind() throws Exception {
+        McpScannerTab tab = connectedTab();
+        onEdt(() -> List.of(tools(tab), resources(tab), templates(tab), prompts(tab))
+                .forEach(panel -> click(panel.sendAllMenu().orElseThrow())));
+
+        assertThat(sentTitles).containsExactly("Tool: echo", "Resource: a", "Template: files", "Prompt: summary");
+    }
+
     private McpScannerTab connectedTab() throws Exception {
         ConnectResult result = new ConnectResult(
                 List.of(new McpToolDefinition("echo", "", "{}")),

@@ -34,9 +34,9 @@ final class SseRequestHeaders {
         return headers;
     }
 
-    static Map<String, String> challenge(HttpHeaders headers) {
+    static Map<String, List<String>> challenge(HttpHeaders headers) {
         List<String> challenges = headers.allValues("WWW-Authenticate");
-        return challenges.isEmpty() ? Map.of() : Map.of("WWW-Authenticate", String.join(", ", challenges));
+        return challenges.isEmpty() ? Map.of() : Map.of("WWW-Authenticate", challenges);
     }
 
     private static TreeSet<String> connectionTokens(Map<String, String> headers) {

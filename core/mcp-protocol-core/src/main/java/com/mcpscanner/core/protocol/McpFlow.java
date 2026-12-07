@@ -1,7 +1,19 @@
 package com.mcpscanner.core.protocol;
 
 public final class McpFlow {
-    public record HttpResponse(int status, java.util.Map<String, String> headers, String body, boolean complete) {
+    public record HttpResponse(int status, java.util.Map<String, String> headers, String body, boolean complete,
+            java.util.Map<String, java.util.List<String>> headerFields) {
+        public HttpResponse(int status, java.util.Map<String, String> headers, String body, boolean complete) {
+            this(status, headers, body, complete, singleFields(headers));
+        }
+
+        private static java.util.Map<String, java.util.List<String>> singleFields(java.util.Map<String, String> headers) {
+            var fields = new java.util.LinkedHashMap<String, java.util.List<String>>();
+            if (headers != null)
+                headers.forEach((name, value) -> fields.put(name, java.util.Collections.singletonList(value)));
+            return fields;
+        }
+
         public boolean successful() { return status >= 200 && status < 300 && complete; }
     }
     public interface HttpPort { HttpResponse send(McpRequests.Request request); }

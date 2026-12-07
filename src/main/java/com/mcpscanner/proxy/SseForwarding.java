@@ -2,6 +2,7 @@ package com.mcpscanner.proxy;
 
 import com.mcpscanner.client.HttpAuthResponses;
 import com.mcpscanner.client.McpScannerSession;
+import com.mcpscanner.http.FlatHeaders;
 import com.mcpscanner.mcp.McpHeaders;
 import com.mcpscanner.mcp.McpRequestDetector;
 import com.mcpscanner.core.connection.ConnectionAuthException;
@@ -84,7 +85,8 @@ final class SseForwarding implements ForwardingStrategy {
     private boolean recovered(OperationRecovery recovery, ProxyResponse challenge, ProxyConnection connection) {
         guard.requireLive(connection);
         RecoveryResult result = recovery.recover(new McpFlow.HttpResponse(
-                challenge.statusCode(), challenge.headers(), challenge.body(), true));
+                challenge.statusCode(), FlatHeaders.of(challenge.headers()), challenge.body(), true,
+                challenge.headers()));
         guard.requireLive(connection);
         if (result == RecoveryResult.APPROVAL_REQUIRED || result == RecoveryResult.DENIED) {
             throw new ConnectionAuthException(result);

@@ -15,18 +15,12 @@ final class RelayedHeaders {
 
     private RelayedHeaders() {}
 
-    static Map<String, String> of(Map<String, String> upstream) {
-        Map<String, String> relayed = new LinkedHashMap<>();
-        upstream.forEach((name, value) -> {
-            if (isRelayed(name)) relayed.put(name, value);
+    static Map<String, List<String>> of(Map<String, List<String>> upstream) {
+        Map<String, List<String>> relayed = new LinkedHashMap<>();
+        upstream.forEach((name, values) -> {
+            if (isRelayed(name) && !values.isEmpty()) relayed.put(name, List.copyOf(values));
         });
         return relayed;
-    }
-
-    static Map<String, String> ofMultiValued(Map<String, List<String>> upstream) {
-        Map<String, String> joined = new LinkedHashMap<>();
-        upstream.forEach((name, values) -> joined.put(name, String.join(", ", values)));
-        return of(joined);
     }
 
     private static boolean isRelayed(String name) {
