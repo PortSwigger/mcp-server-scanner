@@ -80,8 +80,22 @@ class McpHttpHandlerTest {
         stubSseEndpoint();
         when(request.withHeader(ScannerSentinels.ROUTED_HEADER, routingKey.value())).thenReturn(keyedRequest);
         when(relay.needsRelay(request)).thenReturn(true);
-        when(relay.relay(org.mockito.ArgumentMatchers.eq(keyedRequest), proxyService()))
+        when(relay.relay(org.mockito.ArgumentMatchers.eq(keyedRequest), proxyService(), any()))
                 .thenReturn(java.util.Optional.of(loopbackResponse));
+
+        RequestToBeSentAction result = handler.handleHttpRequestToBeSent(request);
+
+        assertThat(((SpoofedRequestAction) result).response()).isSameAs(loopbackResponse);
+    }
+
+    @Test
+    void relayIsToldWhichToolSentTheRequest() {
+        stubSseEndpoint();
+        when(request.toolSource()).thenReturn(toolSource);
+        when(request.withHeader(ScannerSentinels.ROUTED_HEADER, routingKey.value())).thenReturn(keyedRequest);
+        when(relay.needsRelay(request)).thenReturn(true);
+        when(relay.relay(org.mockito.ArgumentMatchers.eq(keyedRequest), proxyService(),
+                org.mockito.ArgumentMatchers.same(toolSource))).thenReturn(java.util.Optional.of(loopbackResponse));
 
         RequestToBeSentAction result = handler.handleHttpRequestToBeSent(request);
 
@@ -518,12 +532,29 @@ class McpHttpHandlerTest {
     }
 
     @Test
-    void unmarkedRequestOnSseTransportStillGoesThroughTheProxy() {
+    void realClientMessageThroughBurpProxyOnSseTransportGoesToTheRealServerUntouched() {
+        when(scannerSession.transportType()).thenReturn(TransportType.SSE);
+        when(scannerSession.resolvedEndpoint()).thenReturn("http://localhost:3001/messages?session_id=ours");
+        when(proxy.port()).thenReturn(9999);
+        stubRequest("localhost", 3001, "/messages");
+        when(toolSource.isFromTool(burp.api.montoya.core.ToolType.PROXY)).thenReturn(true);
+        when(request.headers()).thenReturn(java.util.List.of());
+
+        RequestToBeSentAction result = handler.handleHttpRequestToBeSent(request);
+
+        assertThat(result.request()).isSameAs(request);
+        verify(request, never()).withService(any(HttpService.class));
+        verify(request, never()).withHeader(anyString(), anyString());
+    }
+
+    @Test
+    void viaProxyRequestOnSseTransportGoesThroughTheProxy() {
         when(scannerSession.transportType()).thenReturn(TransportType.SSE);
         when(scannerSession.resolvedEndpoint()).thenReturn("http://localhost:3001/message");
         when(proxy.port()).thenReturn(9999);
         stubRequest("localhost", 3001, "/message");
-        when(request.headers()).thenReturn(java.util.List.of());
+        var viaProxy = sentinel(ScannerSentinels.VIA_PROXY_HEADER);
+        when(request.headers()).thenReturn(java.util.List.of(viaProxy));
         when(request.withService(any(HttpService.class))).thenReturn(rewrittenRequest);
 
         assertThat(handler.handleHttpRequestToBeSent(request).request()).isSameAs(rewrittenRequest);
@@ -543,7 +574,7 @@ class McpHttpHandlerTest {
         when(proxy.port()).thenReturn(9999);
         stubRequest("mcp.example.com", 443, "/mcp");
         when(relay.needsRelay(request)).thenReturn(true);
-        when(relay.relay(org.mockito.ArgumentMatchers.eq(request), proxyService())).thenReturn(java.util.Optional.of(loopbackResponse));
+        when(relay.relay(org.mockito.ArgumentMatchers.eq(request), proxyService(), any())).thenReturn(java.util.Optional.of(loopbackResponse));
 
         RequestToBeSentAction result = handler.handleHttpRequestToBeSent(request);
 
@@ -559,7 +590,7 @@ class McpHttpHandlerTest {
         when(proxy.port()).thenReturn(9999);
         stubRequest("mcp.example.com", 443, "/mcp");
         when(relay.needsRelay(request)).thenReturn(true);
-        when(relay.relay(org.mockito.ArgumentMatchers.eq(request), any(HttpService.class))).thenReturn(java.util.Optional.empty());
+        when(relay.relay(org.mockito.ArgumentMatchers.eq(request), any(HttpService.class), any())).thenReturn(java.util.Optional.empty());
         when(request.withService(any(HttpService.class))).thenReturn(rewrittenRequest);
 
         RequestToBeSentAction result = handler.handleHttpRequestToBeSent(request);
@@ -578,7 +609,7 @@ class McpHttpHandlerTest {
         RequestToBeSentAction result = handler.handleHttpRequestToBeSent(request);
 
         assertThat(result.request()).isSameAs(rewrittenRequest);
-        verify(relay, never()).relay(any(), any());
+        verify(relay, never()).relay(any(), any(), any());
     }
 
     @Test

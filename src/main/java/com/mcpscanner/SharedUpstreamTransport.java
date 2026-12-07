@@ -11,6 +11,7 @@ import com.mcpscanner.client.SelectableProtocolTransport;
 import com.mcpscanner.client.StreamedReplyFallbackTransport;
 import com.mcpscanner.http.ReceivedExchanges;
 import com.mcpscanner.logging.McpEventLog;
+import com.mcpscanner.proxy.ContentDecodingTransport;
 import com.mcpscanner.proxy.SentinelStrippingTransport;
 import com.mcpscanner.proxy.UpstreamCaptures;
 
@@ -31,8 +32,8 @@ final class SharedUpstreamTransport {
         this.burpTransport = burpTransport;
         this.burpUnlessStreamed = new StreamedReplyFallbackTransport(burpTransport, jdkTransport,
                 captures::forwarding, resendable, eventLog);
-        this.sentinelFreeTransport = new SentinelStrippingTransport(captures.recording(
-                new SelectableProtocolTransport(useBurpNetworking, burpUnlessStreamed, jdkTransport, eventLog)));
+        this.sentinelFreeTransport = new SentinelStrippingTransport(new ContentDecodingTransport(captures.recording(
+                new SelectableProtocolTransport(useBurpNetworking, burpUnlessStreamed, jdkTransport, eventLog))));
     }
 
     static SharedUpstreamTransport over(Http http, BooleanSupplier useBurpNetworking,

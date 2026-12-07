@@ -29,6 +29,7 @@ import com.mcpscanner.mcp.ScannerSentinels;
 import com.mcpscanner.mcp.ToolParamHeaders;
 import com.mcpscanner.proxy.Http1LoopbackRelay;
 import com.mcpscanner.proxy.LocalAnswers;
+import com.mcpscanner.proxy.LoopbackSocket;
 import com.mcpscanner.proxy.McpHttpHandler;
 import com.mcpscanner.proxy.ProxyDroppedChanges;
 import com.mcpscanner.proxy.ProxyRouting;
@@ -38,9 +39,12 @@ import com.mcpscanner.proxy.UpstreamRecording;
 
 import java.io.IOException;
 import java.time.Clock;
+import java.time.Duration;
 import java.util.List;
 
 final class ConnectionWiring {
+
+    private static final Duration LOOPBACK_READ_TIMEOUT = ProxySettings.DEFAULT_RESPONSE_TIMEOUT.multipliedBy(4);
 
     private final MontoyaApi api;
     private final ExtensionFoundation foundation;
@@ -251,7 +255,7 @@ final class ConnectionWiring {
         scannerSession().setSseProxyPort(sseProxy::port);
         resetOnDisconnect(List.of(sseProxy::resetScanSession));
         api.http().registerHttpHandler(new McpHttpHandler(scannerSession(), sseProxy,
-                new Http1LoopbackRelay(api.http())));
+                new Http1LoopbackRelay(api.http(), new LoopbackSocket(LOOPBACK_READ_TIMEOUT))));
     }
 
     private void reportProxyUnavailable(IOException e) {

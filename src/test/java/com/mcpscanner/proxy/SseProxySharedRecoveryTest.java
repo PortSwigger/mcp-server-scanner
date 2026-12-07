@@ -280,6 +280,26 @@ class SseProxySharedRecoveryTest {
         }
     }
 
+    @Test
+    void plainSendToHandoffKeepsItsOwnIdentityAndNeverForwardsTheViaProxySentinel() throws Exception {
+        try (Server server = new Server(Stage.OPERATION, 401, 0)) {
+            McpScannerSession scanner = scanner();
+            when(scanner.scannerHeaders()).thenReturn(Map.of("Authorization", "Bearer A"));
+            SseProxyServer proxy = TestSseProxies.builder(scanner).httpClient(server.client).build();
+            try {
+                var result = proxy.serve(request(Map.of("Authorization", "Bearer B", "Host", "localhost:1234",
+                        ScannerSentinels.VIA_PROXY_HEADER, ScannerSentinels.SENTINEL_VALUE,
+                        "Content-Length", "58", "Content-Type", "application/json")));
+                assertThat(result.getStatus().getRequestStatus()).isEqualTo(200);
+                assertThat(server.requests).isNotEmpty().allSatisfy(sent -> {
+                    assertThat(sent.headers().firstValue("Authorization")).contains("Bearer B");
+                    assertThat(sent.headers().firstValue(ScannerSentinels.VIA_PROXY_HEADER)).isEmpty();
+                });
+                verify(scanner, never()).scannerHeaders();
+            } finally { proxy.stop(); }
+        }
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"Authorization", "Cookie", "X-Api-Key"})
     void copiedAuditWithRemovedCredentialDoesNotRestoreIt(String removed) throws Exception {

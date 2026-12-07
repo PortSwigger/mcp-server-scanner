@@ -109,6 +109,46 @@ class SseProxyServerTest {
     }
 
     @Test
+    @SuppressWarnings("unchecked")
+    void aBurpToolReplyOnLegacySseCarriesTheStandardReasonPhrase() throws Exception {
+        HttpClient httpClient = mock(HttpClient.class);
+        when(scannerSession.resolvedEndpoint()).thenReturn("http://upstream/message");
+        when(scannerSession.sseUrl()).thenReturn("http://upstream/sse");
+        when(scannerSession.transportType()).thenReturn(TransportType.SSE);
+        AtomicLong ids = new AtomicLong(100);
+        when(scannerSession.nextRequestId()).thenAnswer(invocation -> ids.getAndIncrement());
+        SseScanSessionTest.QueueInputStream stream = new SseScanSessionTest.QueueInputStream();
+        stream.push("event: endpoint\ndata: /message\n\n");
+        HttpResponse<InputStream> opened = mockStreamResponse(200, "text/event-stream", "");
+        when(opened.body()).thenReturn(stream);
+        when(httpClient.send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class)))
+                .thenAnswer(invocation -> {
+                    HttpRequest request = invocation.getArgument(0);
+                    if (request.method().equals("GET")) return opened;
+                    var body = com.mcpscanner.mcp.McpObjectMapper.INSTANCE.readTree(extractBody(request));
+                    if (body.has("id")) {
+                        stream.push("event: message\ndata: {\"jsonrpc\":\"2.0\",\"id\":"
+                                + body.get("id") + ",\"result\":{}}\n\n");
+                    }
+                    HttpResponse<String> response = mock(HttpResponse.class);
+                    when(response.statusCode()).thenReturn(202);
+                    when(response.body()).thenReturn("");
+                    return response;
+                });
+        SseProxyServer proxy = TestSseProxies.builder(scannerSession).httpClient(httpClient).build();
+        try {
+            NanoHTTPD.Response response = proxy.serve(mockIHttpSession(
+                    "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}",
+                    Map.of(ScannerSentinels.RAW_REPLY_HEADER, ScannerSentinels.SENTINEL_VALUE)));
+
+            assertThat(response.getStatus().getDescription()).isEqualTo("200 OK");
+        } finally {
+            proxy.stop();
+            stream.close();
+        }
+    }
+
+    @Test
     void startsAndStopsWithoutError() throws Exception {
         SseProxyServer proxy = TestSseProxies.builder(scannerSession).build();
         proxy.start();

@@ -23,6 +23,10 @@ final class SentinelHeaders {
         return carries(headers, ScannerSentinels.KEEP_SESSION_HEADER);
     }
 
+    static boolean hasRawReply(Map<String, String> headers) {
+        return carries(headers, ScannerSentinels.RAW_REPLY_HEADER);
+    }
+
     private static boolean carries(Map<String, String> headers, String sentinel) {
         return headers.keySet().stream().anyMatch(sentinel::equalsIgnoreCase);
     }

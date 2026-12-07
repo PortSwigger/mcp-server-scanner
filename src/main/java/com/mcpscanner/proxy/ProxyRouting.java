@@ -31,10 +31,7 @@ public final class ProxyRouting {
     Optional<URI> target(HttpRequest request) {
         TransportType transport = endpoint.transportType();
         String resolved = endpoint.resolvedEndpoint();
-        if (!PROXIED_TRANSPORTS.contains(transport) || resolved == null) {
-            return Optional.empty();
-        }
-        if (transport != TransportType.SSE && !carriesScannerSentinel(request)) {
+        if (!PROXIED_TRANSPORTS.contains(transport) || resolved == null || !carriesScannerSentinel(request)) {
             return Optional.empty();
         }
         URI target = URI.create(resolved);
