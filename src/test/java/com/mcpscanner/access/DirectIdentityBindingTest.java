@@ -31,10 +31,13 @@ class DirectIdentityBindingTest {
     private static final Principal PRIMARY = Principal.primary(() -> Map.of("Authorization", "Bearer alice"));
     private static final Principal BOB = new Principal("bob", "bob", PrincipalRole.PEER,
             () -> Map.of("Authorization", "Bearer bob"), Optional.empty(), Map.of());
+    private static final Principal CAROL = new Principal("carol", "carol", PrincipalRole.PEER,
+            () -> Map.of("X-Api-Key", "carol-key"), Optional.empty(), Map.of());
 
     private final List<HttpRequest> sent = new ArrayList<>();
     private final List<String> warnings = new ArrayList<>();
     private final AtomicBoolean handleInBurpTools = new AtomicBoolean();
+    private final AtomicBoolean legacySse = new AtomicBoolean();
     private Function<HttpRequest, HttpResponse> server = request -> reply(200, Optional.of("bob-session"));
     private Optional<String> liveSession = Optional.of("live-session");
     private IdentityRequests requests;
@@ -50,8 +53,9 @@ class DirectIdentityBindingTest {
             return HttpRequestResponse.httpRequestResponse(request, server.apply(request));
         });
         IdentityBinding direct = new DirectIdentityBinding(http, () -> liveSession, warnings::add);
-        requests = new IdentityRequests(() -> PrincipalRoster.of(PRIMARY, List.of(BOB)),
-                IdentityBinding.routedWhen(handleInBurpTools::get, direct));
+        requests = new IdentityRequests(() -> PrincipalRoster.of(PRIMARY, List.of(BOB, CAROL)),
+                IdentityBinding.routedWhen(handleInBurpTools::get,
+                        IdentityBinding.choosing(legacySse::get, IdentityBinding.VIA_PROXY, direct)));
         primaryRequest = ImmutableHttpRequest.post("http://mcp.test/mcp",
                 Map.of("Authorization", "Bearer alice", McpHeaders.SESSION_ID, "live-session"), "{}");
     }
@@ -109,6 +113,48 @@ class DirectIdentityBindingTest {
 
         assertThat(requests.as(BOB, primaryRequest).hasHeader(McpHeaders.SESSION_ID)).isFalse();
         assertThat(warnings).singleElement().asString().contains("bob").contains("no reply");
+    }
+
+    @Test
+    void offOnLegacySseSendsAComparedUserThroughTheProxyWithOnlyItsOwnCredentials() {
+        legacySse.set(true);
+
+        HttpRequest carol = requests.as(CAROL, primaryRequest);
+
+        assertThat(carol.headerValue("X-Api-Key")).isEqualTo("carol-key");
+        assertThat(carol.hasHeader("Authorization")).isFalse();
+        assertThat(carol.hasHeader(McpHeaders.SESSION_ID)).isFalse();
+        assertThat(scannerHeadersOf(carol)).containsExactly(ScannerSentinels.VIA_PROXY_HEADER);
+        assertThat(carol.headerValue(ScannerSentinels.VIA_PROXY_HEADER)).isEqualTo(ScannerSentinels.SENTINEL_VALUE);
+        assertThat(sent).isEmpty();
+    }
+
+    @Test
+    void offOnLegacySseAComparedUsersItemDoesNotCarryThePrimarysSessionInItsUrl() {
+        legacySse.set(true);
+        HttpRequest primaryMessage = ImmutableHttpRequest.post("http://mcp.test/messages?session_id=primary-stream",
+                Map.of("Authorization", "Bearer alice"), "{}");
+
+        HttpRequest bob = requests.as(BOB, primaryMessage);
+
+        assertThat(bob.path()).isEqualTo("/messages");
+        assertThat(bob.url()).doesNotContain("primary-stream");
+    }
+
+    @Test
+    void offOnLegacySseCarriesOneViaProxySentinelWhenThePrimaryRequestAlreadyHasOne() {
+        legacySse.set(true);
+        HttpRequest routedPrimary = primaryRequest.withAddedHeader(ScannerSentinels.VIA_PROXY_HEADER,
+                ScannerSentinels.SENTINEL_VALUE);
+
+        HttpRequest bob = requests.as(BOB, routedPrimary);
+        HttpRequest primary = requests.as(PRIMARY, routedPrimary);
+
+        assertThat(scannerHeadersOf(bob)).containsExactly(ScannerSentinels.VIA_PROXY_HEADER);
+        assertThat(bob.headerValue("Authorization")).isEqualTo("Bearer bob");
+        assertThat(scannerHeadersOf(primary)).containsExactly(ScannerSentinels.VIA_PROXY_HEADER);
+        assertThat(primary.headerValue("Authorization")).isEqualTo("Bearer alice");
+        assertThat(sent).isEmpty();
     }
 
     @Test

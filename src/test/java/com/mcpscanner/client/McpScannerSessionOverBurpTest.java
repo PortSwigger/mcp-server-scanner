@@ -58,7 +58,7 @@ class McpScannerSessionOverBurpTest {
     void connectAndCatalogCompleteWhileBurpRunsTheRealHandlerOnAnotherThread(TransportType transport) {
         McpScannerSession session = sessionThrough(new ScriptedBurpHttp(this::replyAfterTheHandlerRoutesARequest),
                 McpScannerSession.DEFAULT_REQUEST_TIMEOUT);
-        handler = new McpHttpHandler(session, proxy, new Http1LoopbackRelay(mock(Http.class)));
+        handler = new McpHttpHandler(session, proxy, new Http1LoopbackRelay(mock(Http.class), mock(com.mcpscanner.proxy.LoopbackSocket.class)));
 
         assertTimeoutPreemptively(CONNECT_BOUND, () -> {
             session.connect(config(transport));

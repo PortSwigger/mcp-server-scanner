@@ -6,6 +6,7 @@ import com.mcpscanner.client.ConnectedEndpoint;
 import com.mcpscanner.client.McpScannerSession;
 import com.mcpscanner.client.TransportType;
 import com.mcpscanner.logging.McpEventLog;
+import com.mcpscanner.mcp.ScannerSentinels;
 import com.mcpscanner.testutil.MontoyaTestFactory;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -29,7 +30,8 @@ class LocalAnswersTest {
 
     @Test
     void aRequestTheProxyRoutingAnswersLocallyIsLocal() {
-        assertThat(localAnswers(TransportType.SSE).test(HttpRequest.httpRequestFromUrl(ENDPOINT))).isTrue();
+        assertThat(localAnswers(TransportType.SSE).test(HttpRequest.httpRequestFromUrl(ENDPOINT)
+                .withAddedHeader(ScannerSentinels.VIA_PROXY_HEADER, ScannerSentinels.SENTINEL_VALUE))).isTrue();
     }
 
     @Test

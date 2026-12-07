@@ -31,13 +31,26 @@ class ProxyRoutingTest {
     }
 
     @Test
-    void answersEveryRequestToAnSseEndpointLocally() {
-        assertThat(routing(TransportType.SSE).answersLocally(endpointRequest())).isTrue();
+    void sendsAnUnmarkedSseMessageUpstream() {
+        assertThat(routing(TransportType.SSE).answersLocally(endpointRequest())).isFalse();
+    }
+
+    @Test
+    void sendsAnotherClientsSseMessageUpstream() {
+        assertThat(routing(TransportType.SSE).answersLocally(
+                HttpRequest.httpRequestFromUrl(ENDPOINT + "?session_id=another-client"))).isFalse();
+    }
+
+    @Test
+    void answersAViaProxySseMessageLocally() {
+        assertThat(routing(TransportType.SSE).answersLocally(endpointRequest()
+                .withAddedHeader(ScannerSentinels.VIA_PROXY_HEADER, ScannerSentinels.SENTINEL_VALUE))).isTrue();
     }
 
     @Test
     void sendsADirectDeliveryUpstream() {
         assertThat(routing(TransportType.SSE).answersLocally(endpointRequest()
+                .withAddedHeader(ScannerSentinels.VIA_PROXY_HEADER, ScannerSentinels.SENTINEL_VALUE)
                 .withAddedHeader(ScannerSentinels.DIRECT_DELIVERY_HEADER, ScannerSentinels.SENTINEL_VALUE))).isFalse();
     }
 

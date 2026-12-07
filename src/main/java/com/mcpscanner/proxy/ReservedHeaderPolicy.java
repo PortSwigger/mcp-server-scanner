@@ -8,7 +8,7 @@ import java.util.Set;
 final class ReservedHeaderPolicy {
 
     private static final Set<String> TRANSPORT_FRAMING = McpHeaders.caseInsensitive(
-            "host", "content-length", "content-type", "accept", "connection", "upgrade",
+            "host", "content-length", "accept-encoding", "content-type", "accept", "connection", "upgrade",
             "transfer-encoding", "http2-settings", "proxy-connection", "expect", "keep-alive",
             "te", "trailer", "trailers", "date", "from", "via", "warning");
 

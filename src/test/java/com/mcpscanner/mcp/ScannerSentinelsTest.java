@@ -11,15 +11,17 @@ class ScannerSentinelsTest {
     void routesToProxyNamesTheSentinelsThatSendARequestThroughTheLocalProxy() {
         assertThat(ScannerSentinels.ROUTES_TO_PROXY).containsExactlyInAnyOrder(
                 ScannerSentinels.AUDIT_CAPABILITY_HEADER, ScannerSentinels.STRIP_AUTH_HEADER,
-                ScannerSentinels.IDENTITY_HEADER);
+                ScannerSentinels.IDENTITY_HEADER, ScannerSentinels.VIA_PROXY_HEADER);
     }
 
     @Test
     void strippedBeforeUpstreamNamesEverySentinelTheProxyRemovesBeforeForwarding() {
         assertThat(ScannerSentinels.STRIPPED_BEFORE_UPSTREAM).containsExactlyInAnyOrder(
                 ScannerSentinels.AUDIT_CAPABILITY_HEADER, ScannerSentinels.STRIP_AUTH_HEADER,
-                ScannerSentinels.IDENTITY_HEADER, ScannerSentinels.KEEP_SESSION_HEADER,
-                ScannerSentinels.ROUTED_HEADER, ScannerSentinels.FRAMED_OPERATION_HEADER);
+                ScannerSentinels.IDENTITY_HEADER, ScannerSentinels.VIA_PROXY_HEADER,
+                ScannerSentinels.KEEP_SESSION_HEADER, ScannerSentinels.ROUTED_HEADER,
+                ScannerSentinels.FRAMED_OPERATION_HEADER,
+                ScannerSentinels.RAW_REPLY_HEADER);
     }
 
     @Test

@@ -46,14 +46,27 @@ final class JsonRpcIdRewriter {
     }
 
     String restoreId(String replyBody, String rewrittenBody, String scannerBody) {
+        return idSwap(replyBody, rewrittenBody, scannerBody)
+                .map(swap -> swap.reply().spliceInto(replyBody, swap.scanner()))
+                .orElse(replyBody);
+    }
+
+    String restoreIdInEvent(String event, String rewrittenBody, String scannerBody) {
+        EventDataLines lines = EventDataLines.of(event);
+        return idSwap(lines.data(), rewrittenBody, scannerBody)
+                .map(swap -> lines.replacingData(swap.reply().start(), swap.reply().end(), swap.scanner().text()))
+                .orElse(event);
+    }
+
+    private static Optional<IdSwap> idSwap(String replyBody, String rewrittenBody, String scannerBody) {
         Optional<TopLevelId> replyId = TopLevelId.in(replyBody);
         Optional<TopLevelId> rewrittenId = TopLevelId.in(rewrittenBody);
         Optional<TopLevelId> scannerId = TopLevelId.in(scannerBody);
         if (replyId.isEmpty() || rewrittenId.isEmpty() || scannerId.isEmpty()
                 || !replyId.get().text().equals(rewrittenId.get().text())) {
-            return replyBody;
+            return Optional.empty();
         }
-        return replyId.get().spliceInto(replyBody, scannerId.get());
+        return Optional.of(new IdSwap(replyId.get(), scannerId.get()));
     }
 
     // Force long ids so within-session uniqueness holds regardless of what the
@@ -77,4 +90,6 @@ final class JsonRpcIdRewriter {
         }
         return rewroteAny;
     }
+
+    private record IdSwap(TopLevelId reply, TopLevelId scanner) {}
 }

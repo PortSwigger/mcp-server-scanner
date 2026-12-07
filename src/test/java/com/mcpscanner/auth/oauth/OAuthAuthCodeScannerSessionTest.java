@@ -146,7 +146,7 @@ class OAuthAuthCodeScannerSessionTest {
                 new OAuthAuthCodeStrategy(URI.create(server.origin()), oauth.clientId(), oauth.sharedSession(),
                         clock, McpEventLog.noop())));
         clock.advance(Duration.ofHours(2));
-        var sendTo = new com.mcpscanner.scan.SendToConnectionPolicy(() -> false,
+        var sendTo = new com.mcpscanner.scan.SendToConnectionPolicy(() -> false, () -> false,
                 () -> com.mcpscanner.scan.ScanConnection.unbound(baseline -> Map.of()), scannerSession::scannerHeaders);
 
         Map<String, String> handoff = sendTo.get().headers(Map.of());

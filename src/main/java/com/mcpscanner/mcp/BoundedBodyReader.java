@@ -14,6 +14,10 @@ public final class BoundedBodyReader {
     }
 
     public static String readUtf8(InputStream body) throws IOException {
+        return new String(readBytes(body), StandardCharsets.UTF_8);
+    }
+
+    public static byte[] readBytes(InputStream body) throws IOException {
         ByteArrayOutputStream buffer = new ByteArrayOutputStream();
         byte[] chunk = new byte[READ_CHUNK_BYTES];
         int totalRead = 0;
@@ -25,7 +29,7 @@ public final class BoundedBodyReader {
             }
             buffer.write(chunk, 0, n);
         }
-        return buffer.toString(StandardCharsets.UTF_8);
+        return buffer.toByteArray();
     }
 
     public static IOException oversizedResponse() {

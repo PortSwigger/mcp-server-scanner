@@ -4,6 +4,7 @@ import fi.iki.elonen.NanoHTTPD;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.io.OutputStream;
 import java.io.PrintWriter;
 import java.util.HashMap;
 import java.util.List;
@@ -18,7 +19,11 @@ final class RelayedReply extends NanoHTTPD.Response {
     }
 
     static RelayedReply of(NanoHTTPD.Response encoded) throws IOException {
-        return new RelayedReply(encoded.getStatus(), encoded.getMimeType(), encoded.getData().readAllBytes());
+        return of(encoded.getStatus(), encoded.getMimeType(), encoded.getData().readAllBytes());
+    }
+
+    static RelayedReply of(IStatus status, String mimeType, byte[] body) {
+        return new RelayedReply(status, mimeType, body);
     }
 
     void addHeaderLines(String name, List<String> values) {
@@ -30,6 +35,11 @@ final class RelayedReply extends NanoHTTPD.Response {
     public void addHeader(String name, String value) {
         fieldLines.remove(name);
         super.addHeader(name, value);
+    }
+
+    @Override
+    protected void send(OutputStream outputStream) {
+        super.send(new TrimmedStatusLine(outputStream));
     }
 
     @Override

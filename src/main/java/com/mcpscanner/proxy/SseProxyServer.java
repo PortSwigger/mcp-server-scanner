@@ -1,5 +1,6 @@
 package com.mcpscanner.proxy;
 
+import com.mcpscanner.mcp.McpHeaders;
 import com.mcpscanner.mcp.McpOperationFraming;
 import com.mcpscanner.mcp.ResendableRequests;
 import com.mcpscanner.mcp.ScannerSentinels;
@@ -14,9 +15,13 @@ import com.mcpscanner.client.RedirectPolicy;
 import com.mcpscanner.client.StaleConnectionResendingTransport;
 import com.mcpscanner.client.TransportType;
 import com.mcpscanner.scan.ScanConnection;
+import com.mcpscanner.http.evidence.StatusReasons;
 import burp.api.montoya.http.HttpService;
+import burp.api.montoya.http.message.responses.HttpResponse;
 import fi.iki.elonen.NanoHTTPD;
 
+import java.io.ByteArrayInputStream;
+import java.nio.charset.StandardCharsets;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.util.Map;
@@ -46,6 +51,7 @@ public class SseProxyServer extends NanoHTTPD {
 
     private final McpScannerSession scannerSession;
     private final JsonRpcIdRewriter idRewriter;
+    private final RawEventStreamReply rawEventStreams;
     private final BoundedPostBody postBody;
     private final ProvenanceGuard guard;
     private final SseSessionPool sseSessions;
@@ -76,6 +82,7 @@ public class SseProxyServer extends NanoHTTPD {
         this.recording = recording;
         this.toolCallReplies = new ConnectAsToolCallTap(toolCallReplies);
         this.idRewriter = new JsonRpcIdRewriter(scannerSession::nextRequestId, scannerSession.eventLog());
+        this.rawEventStreams = new RawEventStreamReply(idRewriter);
         this.postBody = new BoundedPostBody(settings.postBodyLimit());
         this.guard = new ProvenanceGuard(scannerSession);
         var redirectPolicy = new RedirectPolicy(scannerSession.eventLog(), settings.redirectMode());
@@ -192,16 +199,38 @@ public class SseProxyServer extends NanoHTTPD {
         try (ForwardCapture capture = recording.open()) {
             ProxyResponse forwarded = forwardUpstream(strategy, request, headers, audit);
             toolCallReplies.observe(request.scannerBody(), headers, audit, forwarded);
-            RelayedReply response = RelayedReply.of(newFixedLengthResponse(statusOf(forwarded.statusCode()),
-                    forwarded.contentType(), idRewriter.restoreId(Objects.requireNonNullElse(forwarded.body(), ""),
-                            request.rewrittenBody(), request.scannerBody())));
+            Optional<HttpResponse> upstreamReply = SentinelHeaders.hasRawReply(headers)
+                    ? UpstreamWireReply.of(capture, request.rewrittenBody())
+                    : Optional.empty();
+            RelayedReply response = RelayedReply.of(encodedReply(forwarded, request, upstreamReply));
             forwarded.headers().forEach(response::addHeaderLines);
-            recording.keep(capture, request.scannerBody(), request.rewrittenBody())
-                    .ifPresent(id -> response.addHeader(ScannerSentinels.EXCHANGE_HEADER, id));
+            upstreamReply.map(reply -> reply.headerValue(McpHeaders.SESSION_ID))
+                    .ifPresent(session -> response.addHeader(McpHeaders.SESSION_ID, session));
+            if (!SentinelHeaders.hasRawReply(headers)) {
+                tagForIssueEvidence(response, capture, request);
+            }
             return response;
         } catch (Exception e) {
             return failure(strategy, e);
         }
+    }
+
+    private void tagForIssueEvidence(RelayedReply response, ForwardCapture capture, ScannerRequest request) {
+        recording.keep(capture, request.scannerBody(), request.rewrittenBody())
+                .ifPresent(id -> response.addHeader(ScannerSentinels.EXCHANGE_HEADER, id));
+    }
+
+    private Response encodedReply(ProxyResponse forwarded, ScannerRequest request,
+                                  Optional<HttpResponse> upstreamReply) {
+        Response.IStatus status = statusOf(forwarded.statusCode(),
+                upstreamReply.map(HttpResponse::reasonPhrase).orElse(""));
+        return upstreamReply
+                .flatMap(reply -> rawEventStreams.relayed(reply, request.rewrittenBody(), request.scannerBody()))
+                .map(raw -> newFixedLengthResponse(status, raw.contentType(), new ByteArrayInputStream(raw.body()),
+                        raw.body().length))
+                .orElseGet(() -> newFixedLengthResponse(status, forwarded.contentType(),
+                        idRewriter.restoreId(Objects.requireNonNullElse(forwarded.body(), ""),
+                                request.rewrittenBody(), request.scannerBody())));
     }
 
     private ProxyResponse forwardUpstream(ForwardingStrategy strategy, ScannerRequest request,
@@ -231,6 +260,11 @@ public class SseProxyServer extends NanoHTTPD {
         Thread.currentThread().interrupt();
         scannerSession.eventLog().warn(message);
         return errorResponse(statusOf(502), "Request interrupted");
+    }
+
+    @Override
+    protected boolean useGzipWhenAccepted(Response response) {
+        return false;
     }
 
     int concurrencyPermitsAvailable() {
@@ -281,12 +315,20 @@ public class SseProxyServer extends NanoHTTPD {
     private record ScannerRequest(String scannerBody, String rewrittenBody) {}
 
     private static Response errorResponse(Response.IStatus status, String message) {
-        return newFixedLengthResponse(status, "application/json", JsonErrorBody.of(message));
+        return RelayedReply.of(status, "application/json", JsonErrorBody.of(message).getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static String reasonOrStandard(int code, String reasonPhrase) {
+        return reasonPhrase == null || reasonPhrase.isBlank() ? StatusReasons.of(code) : reasonPhrase;
     }
 
     private static Response.IStatus statusOf(int code) {
+        return statusOf(code, "");
+    }
+
+    private static Response.IStatus statusOf(int code, String reasonPhrase) {
         return new Response.IStatus() {
-            @Override public String getDescription() { return code + " "; }
+            @Override public String getDescription() { return (code + " " + reasonOrStandard(code, reasonPhrase)).strip(); }
             @Override public int getRequestStatus() { return code; }
         };
     }
