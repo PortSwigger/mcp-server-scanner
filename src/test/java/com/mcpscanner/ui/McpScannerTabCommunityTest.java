@@ -29,6 +29,7 @@ import static com.mcpscanner.ui.EditionTabProbe.texts;
 import static com.mcpscanner.ui.EditionTabProbe.tickBoxColumnsOf;
 import static com.mcpscanner.ui.EditionTabProbe.tickableInventoryPanels;
 import static com.mcpscanner.ui.EditionTabProbe.toolRowMenuTexts;
+import static com.mcpscanner.ui.EditionTabProbe.toolSendAllMenuTexts;
 import static com.mcpscanner.ui.EditionTabProbe.tooltips;
 import static com.mcpscanner.ui.McpScannerTabFixture.drawer;
 import static com.mcpscanner.ui.McpScannerTabFixture.fromEdt;
@@ -146,6 +147,11 @@ class McpScannerTabCommunityTest {
     @Test
     void sendsToRepeaterAndOrganizer() throws Exception {
         assertThat(toolRowMenuTexts(tab)).contains("Send to Repeater", "Send to Organizer");
+    }
+
+    @Test
+    void sendsAllShownToRepeaterAndOrganizer() throws Exception {
+        assertThat(toolSendAllMenuTexts(tab)).containsExactly("Send 1 tool to Repeater", "Send 1 tool to Organizer");
     }
 
     @Test

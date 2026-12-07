@@ -72,7 +72,7 @@ final class SseMessagePoster {
         RecordedPostBodies bodies = new RecordedPostBodies();
         HttpResponse<String> response = redirectInterceptor.sendAndLog(httpClient, request, bodies);
         int status = response.statusCode();
-        return new MessagePostResult(status, response.body(), RelayedHeaders.ofMultiValued(headersOf(response)),
+        return new MessagePostResult(status, response.body(), RelayedHeaders.of(headersOf(response)),
                 recorded(request, jsonBody, response, bodies.lastReceived()));
     }
 

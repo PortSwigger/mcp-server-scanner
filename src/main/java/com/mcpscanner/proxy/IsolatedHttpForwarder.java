@@ -148,7 +148,8 @@ final class IsolatedHttpForwarder {
             response.headers().forEach((name, values) -> headers.put(name, String.join(", ", values)));
             headers.keySet().removeIf("Content-Type"::equalsIgnoreCase);
             headers.put("Content-Type", converted.contentType());
-            return new McpFlow.HttpResponse(converted.statusCode(), Map.copyOf(headers), converted.body(), true);
+            return new McpFlow.HttpResponse(converted.statusCode(), Map.copyOf(headers), converted.body(), true,
+                    response.headers());
         }
     }
 
@@ -184,6 +185,6 @@ final class IsolatedHttpForwarder {
 
     static ProxyResponse proxyResponse(McpFlow.HttpResponse response) {
         return new ProxyResponse(response.status(), response.headers().getOrDefault("Content-Type", "application/json"),
-                response.body(), RelayedHeaders.of(response.headers()));
+                response.body(), RelayedHeaders.of(response.headerFields()));
     }
 }

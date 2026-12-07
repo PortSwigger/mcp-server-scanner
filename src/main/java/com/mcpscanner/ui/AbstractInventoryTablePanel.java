@@ -3,6 +3,8 @@ package com.mcpscanner.ui;
 import com.mcpscanner.client.ListOutcome;
 import com.mcpscanner.scan.ScanMode;
 import com.mcpscanner.ui.detail.DetailSession;
+import com.mcpscanner.ui.sendto.SendAllButton;
+import com.mcpscanner.ui.sendto.SendAllMenu;
 import com.mcpscanner.ui.sendto.SendToBinding;
 import com.mcpscanner.ui.widgets.SteadySelectionColours;
 import com.mcpscanner.ui.widgets.SwingHtmlGuard;
@@ -18,6 +20,8 @@ import java.awt.BorderLayout;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Supplier;
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 public abstract class AbstractInventoryTablePanel<T, D extends InventoryDetailPanel<T>> extends JPanel {
 
@@ -29,6 +33,7 @@ public abstract class AbstractInventoryTablePanel<T, D extends InventoryDetailPa
     private final InventoryRowPopup<T> rowPopup;
     private final InventoryView view;
     private final ListStatusBanner listStatus;
+    private final SendAllButton<T> sendAll;
 
     protected AbstractInventoryTablePanel() {
         this(InventoryTicks.SCAN_SELECTION, List.of());
@@ -41,8 +46,9 @@ public abstract class AbstractInventoryTablePanel<T, D extends InventoryDetailPa
         this.detail = createDetailPanel(ticks);
         this.rowPopup = new InventoryRowPopup<>(table, model);
         this.listStatus = new ListStatusBanner(listMethod());
+        this.sendAll = new SendAllButton<>(itemNoun(), this::shownItems);
         this.view = new InventoryView(table, model, detail.component(), itemNoun() + "s",
-                filterSubject(), toolbarActions, ticks);
+                filterSubject(), withSendAll(toolbarActions), ticks);
 
         configureSelectColumn(ticks);
         SwingHtmlGuard.guardTextColumns(table);
@@ -89,9 +95,10 @@ public abstract class AbstractInventoryTablePanel<T, D extends InventoryDetailPa
         rowPopup.refreshShortcuts();
     }
 
-    public final void setSendTo(SendToBinding<T> binding) {
+    public final void setSendTo(SendToBinding<T> binding, SendAllMenu sendAllMenu) {
         rowPopup.setSendTo(binding, view);
         detail.bindSendTo(binding);
+        sendAll.bind(binding, sendAllMenu);
     }
 
     final void setScan(ScanItemBinding<T> binding, Supplier<ScanMode> mode) {
@@ -128,6 +135,19 @@ public abstract class AbstractInventoryTablePanel<T, D extends InventoryDetailPa
 
     final JPopupMenu rowMenu(int viewRow) {
         return rowPopup.menuForViewRow(viewRow);
+    }
+
+    final Optional<JPopupMenu> sendAllMenu() {
+        return sendAll.dropdown();
+    }
+
+    private List<JComponent> withSendAll(List<JComponent> toolbarActions) {
+        return Stream.concat(toolbarActions.stream(), Stream.of(sendAll)).toList();
+    }
+
+    private List<T> shownItems() {
+        return IntStream.range(0, table.getRowCount())
+                .mapToObj(viewRow -> model.rowAt(table.convertRowIndexToModel(viewRow))).toList();
     }
 
     private void configureSelectColumn(InventoryTicks ticks) {

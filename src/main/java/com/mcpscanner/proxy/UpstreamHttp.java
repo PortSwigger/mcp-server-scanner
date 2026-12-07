@@ -25,7 +25,7 @@ record UpstreamHttp(ProtocolHttpTransport transport, StreamingResponseReader res
         UnstreamedReply reply = responseReader.read(response.status(), contentTypeOf(response), response.body(),
                 requestBody, pingAnswerer(sent));
         return new ProxyResponse(reply.statusCode(), reply.contentType(), reply.body())
-                .withHeaders(RelayedHeaders.ofMultiValued(response.headers()));
+                .withHeaders(RelayedHeaders.of(response.headers()));
     }
 
     private static String contentTypeOf(ProtocolHttpResponse response) {

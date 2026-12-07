@@ -32,6 +32,8 @@ import com.mcpscanner.ui.scans.ScansPanel;
 import com.mcpscanner.ui.scans.ScansServices;
 import com.mcpscanner.ui.sendto.LiveSendToShortcuts;
 import com.mcpscanner.ui.sendto.SendToDestination;
+import com.mcpscanner.ui.sendto.SendAllMenu;
+import com.mcpscanner.ui.sendto.SendAllPrompt;
 import com.mcpscanner.ui.sendto.SendToMenu;
 import com.mcpscanner.ui.sendto.SendToShortcuts;
 import com.mcpscanner.ui.serverinfo.ServerCardSource;
@@ -274,8 +276,10 @@ public class McpScannerTab extends JPanel {
     }
 
     private void configureInventory() {
-        inventory.bindSendTo(new SendToMenu(() -> sendToDestinations, this::sendToUnavailableReason,
-                deps.logging()::logToError, () -> sendToShortcuts.get()), repeaterRequests());
+        SendToMenu sendTo = new SendToMenu(() -> sendToDestinations, this::sendToUnavailableReason,
+                deps.logging()::logToError, () -> sendToShortcuts.get());
+        inventory.bindSendTo(sendTo, new SendAllMenu(sendTo, new SendAllPrompt(deps.dialogOwner(), this)),
+                repeaterRequests());
         scanFeature.bindInventory();
         inventory.bindCompletion(ValueCompletion.forClient(clientManager, this::isConnected, deps.dialogOwner()));
         inventory.tools().setSelectionPersistence(configStore, this::activeEndpoint);
