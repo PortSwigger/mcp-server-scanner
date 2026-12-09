@@ -49,6 +49,7 @@ class OutboundRequestCheckIT {
             + "\"jwks_uri\":\"https://client.example.test/jwks.json\"}";
 
     private static final String FIELD_PREFIX = "<p>Field: ";
+    private static final String URL_VALUED_ARGUMENT = "MCP field: params.arguments.url in ";
     private static final List<String> HANDSHAKE_ERA = List.of("--protocol-version", "2025-11-25");
     private static final List<String> EVERY_VERSION_NEGOTIATING_STATELESS = List.of();
 
@@ -78,6 +79,7 @@ class OutboundRequestCheckIT {
         assertThat(issues).filteredOn(issue -> location(issue).contains("params.clientInfo."))
                 .isNotEmpty().allSatisfy(issue -> assertThat(issue.severity()).isEqualTo(AuditIssueSeverity.INFORMATION));
         assertThat(issues).filteredOn(issue -> location(issue).contains("tools/call fetch_document"))
+                .filteredOn(issue -> !location(issue).startsWith(URL_VALUED_ARGUMENT))
                 .allSatisfy(issue -> assertThat(issue.severity()).isEqualTo(AuditIssueSeverity.MEDIUM));
     }
 
@@ -101,7 +103,11 @@ class OutboundRequestCheckIT {
         assertThat(issues).filteredOn(issue -> location(issue).contains("modelcontextprotocol/clientInfo."))
                 .isNotEmpty().allSatisfy(issue -> assertThat(issue.severity()).isEqualTo(AuditIssueSeverity.INFORMATION));
         assertThat(issues).filteredOn(issue -> location(issue).contains("params.arguments."))
+                .filteredOn(issue -> !location(issue).startsWith(URL_VALUED_ARGUMENT))
                 .isNotEmpty().allSatisfy(issue -> assertThat(issue.severity()).isEqualTo(AuditIssueSeverity.MEDIUM));
+        assertThat(issues).filteredOn(issue -> location(issue).startsWith(URL_VALUED_ARGUMENT))
+                .singleElement().satisfies(issue -> assertThat(issue.severity())
+                        .isEqualTo(AuditIssueSeverity.INFORMATION));
     }
 
     @Test

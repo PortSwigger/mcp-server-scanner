@@ -4,6 +4,8 @@ import burp.api.montoya.scanner.audit.issues.AuditIssueConfidence;
 import com.mcpscanner.checks.api.SignedInProbe;
 import com.mcpscanner.checks.api.SkipReason;
 import com.mcpscanner.checks.shared.oauth.AuthorizationServer;
+import com.mcpscanner.checks.shared.oauth.CodeGrantClient;
+import com.mcpscanner.checks.shared.oauth.IssuedCode;
 import com.mcpscanner.checks.shared.oauth.OAuthHttp;
 
 import java.util.List;
@@ -24,7 +26,7 @@ final class ScopeGrantJudge {
         this.skips = skips;
     }
 
-    Optional<AuditIssueConfidence> judge(ProbeClient own, IssuedCode code, List<String> extra, FindingDraft draft) {
+    Optional<AuditIssueConfidence> judge(CodeGrantClient own, IssuedCode code, List<String> extra, FindingDraft draft) {
         if (server.tokenEndpoint().isEmpty()) {
             draft.fact(SignedInFacts.SCOPE_UNREADABLE + "the authorization server advertises no token endpoint.");
             return Optional.of(AuditIssueConfidence.TENTATIVE);

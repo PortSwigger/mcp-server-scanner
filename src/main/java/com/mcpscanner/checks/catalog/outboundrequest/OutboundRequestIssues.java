@@ -13,8 +13,12 @@ import com.mcpscanner.checks.shared.collaborator.ObservedInteractions;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 final class OutboundRequestIssues {
+
+    private static final Set<ProbeForm> FLAG_FORMS = Set.of(ProbeForm.LONG_FLAG_SERVER,
+            ProbeForm.LONG_FLAG_URL, ProbeForm.ATTACHED_SHORT_FLAG);
 
     private static final String FIELD_PREFIX = "Field: ";
     private static final String CONFIRMED_IN = "Confirmed in ";
@@ -51,7 +55,7 @@ final class OutboundRequestIssues {
         InteractionEvidence evidence = new InteractionEvidence(triggering.stream()
                 .flatMap(probe -> observed.of(probe.payload()).stream()).toList());
         List<String> credentials = forwardedCredentialHeaders(triggering, observed);
-        FieldCategory category = field.category().reported(!credentials.isEmpty());
+        FieldCategory category = reportedCategory(field, triggering, observed, credentials);
         IssueRating rating = category.rating(evidence.strength(), !credentials.isEmpty());
         SentProbe strongest = strongest(triggering, observed);
         return Optional.of(new OutboundFinding(AuditIssue.auditIssue(category.issueName(),
@@ -61,6 +65,21 @@ final class OutboundRequestIssues {
                 IssueMetadataRenderer.background(descriptor.issueBackground(), descriptor.cwes(),
                         descriptor.references()),
                 null, rating.severity(), new ArrayList<>(List.of(strongest.exchange()))), evidence.strength()));
+    }
+
+    private static FieldCategory reportedCategory(ProbedField field, List<SentProbe> triggering,
+                                                  ObservedInteractions observed, List<String> credentials) {
+        FieldCategory category = field.category().reported(!credentials.isEmpty());
+        return category == FieldCategory.URL_VALUE && fetchedOnlyFlagForms(triggering, observed)
+                ? FieldCategory.REQUEST_FIELD : category;
+    }
+
+    private static boolean fetchedOnlyFlagForms(List<SentProbe> triggering, ObservedInteractions observed) {
+        List<SentProbe> httpRequests = triggering.stream()
+                .filter(probe -> new InteractionEvidence(observed.of(probe.payload())).strength()
+                        == InteractionStrength.HTTP_REQUEST)
+                .toList();
+        return !httpRequests.isEmpty() && httpRequests.stream().allMatch(probe -> FLAG_FORMS.contains(probe.form()));
     }
 
     private static List<String> forwardedCredentialHeaders(List<SentProbe> triggering, ObservedInteractions observed) {

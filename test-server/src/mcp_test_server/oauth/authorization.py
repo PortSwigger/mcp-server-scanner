@@ -67,6 +67,7 @@ class AuthorizationRequest:
             scope=self.scope,
             code_challenge=self.parameters.get("code_challenge"),
             subject=subject,
+            resource=self.parameters.get("resource"),
         )
         return self.redirect({"code": self._context.grants.issue_code(grant)})
 

@@ -42,6 +42,7 @@ public enum SettingKey {
     PASSIVE_SCAN_RECEIVED("mcp.passive_scan.received", USER_DEFAULT),
     USE_BURP_NETWORKING("mcp.networking.use_burp", USER_DEFAULT),
     SCAN_MODE("mcp.scan.mode", USER_DEFAULT),
+    SSRF_PROBE_SCHEMES("mcp.scan.ssrf_probe_schemes", USER_DEFAULT),
     HEADER_FIELDS_ENABLED("mcp.fields.headers.enabled", USER_DEFAULT),
     META_ENVELOPE_EVERY_REQUEST("mcp.fields.meta.every_request", USER_DEFAULT),
     CHECK_ENABLED("mcp.check.", ".enabled", USER_DEFAULT),

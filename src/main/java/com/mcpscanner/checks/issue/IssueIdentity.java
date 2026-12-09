@@ -17,6 +17,10 @@ public final class IssueIdentity {
         return sameNameAnd(existing, candidate, IssueIdentity::firstParagraph);
     }
 
+    public static boolean sameSubjectUnderAnyName(AuditIssue existing, AuditIssue candidate) {
+        return sameDetailPart(existing, candidate, IssueIdentity::firstParagraph);
+    }
+
     public static boolean sameDetail(AuditIssue existing, AuditIssue candidate) {
         return sameNameAnd(existing, candidate, UnaryOperator.identity());
     }
@@ -35,11 +39,13 @@ public final class IssueIdentity {
     }
 
     private static boolean sameNameAnd(AuditIssue existing, AuditIssue candidate, UnaryOperator<String> identity) {
+        return Objects.equals(existing.name(), candidate.name()) && sameDetailPart(existing, candidate, identity);
+    }
+
+    private static boolean sameDetailPart(AuditIssue existing, AuditIssue candidate, UnaryOperator<String> part) {
         String detail = existing.detail();
         String otherDetail = candidate.detail();
-        return Objects.equals(existing.name(), candidate.name())
-                && detail != null && otherDetail != null
-                && identity.apply(detail).equals(identity.apply(otherDetail));
+        return detail != null && otherDetail != null && part.apply(detail).equals(part.apply(otherDetail));
     }
 
     private static String firstParagraph(String detail) {

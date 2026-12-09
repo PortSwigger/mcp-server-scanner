@@ -304,6 +304,12 @@ public final class OAuthAuthCodeStrategy implements AuthStrategy, RefreshGrantSt
         public void adopt(IssuedTokens tokens) {
             OAuthAuthCodeStrategy.this.adopt(tokens);
         }
+
+        @Override
+        public void adoptRefreshToken(String refreshToken) {
+            sharedSession.adoptRefreshToken(refreshToken);
+            eventLog.info("OAuth refresh token replaced by a refresh-grant check exchange");
+        }
     }
 
     @Override

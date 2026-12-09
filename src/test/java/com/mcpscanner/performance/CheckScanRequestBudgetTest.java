@@ -2,6 +2,7 @@ package com.mcpscanner.performance;
 
 import burp.api.montoya.http.message.HttpRequestResponse;
 import burp.api.montoya.http.message.requests.HttpRequest;
+import burp.api.montoya.collaborator.CollaboratorServer;
 import com.mcpscanner.auth.BearerTokenAuthStrategy;
 import com.mcpscanner.checks.api.AccessLedger;
 import com.mcpscanner.checks.api.CheckCatalog;
@@ -10,6 +11,7 @@ import com.mcpscanner.checks.api.CheckServices;
 import com.mcpscanner.checks.api.McpCheck;
 import com.mcpscanner.checks.api.PrincipalListings;
 import com.mcpscanner.checks.api.PrincipalRoster;
+import com.mcpscanner.checks.shared.collaborator.FakeCollaborator;
 import com.mcpscanner.client.McpFixtureProfile;
 import com.mcpscanner.client.McpFixtureServer;
 import com.mcpscanner.client.McpHttpClients;
@@ -24,11 +26,16 @@ import com.mcpscanner.testutil.RecordingRealHttp;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.provider.MethodSource;
 
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.Stream;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 class CheckScanRequestBudgetTest {
 
@@ -71,6 +78,21 @@ class CheckScanRequestBudgetTest {
         RequestBudgets.assertWithin("Scan of one tool call, " + checkId, server.requests());
     }
 
+    @Test
+    void urlValuedToolCallRunsBothSsrfSchemesWithinBudget() {
+        RecordingRealHttp http = new RecordingRealHttp();
+        HttpRequestResponse base = http.sendRequest(toolCall().withBody("{\"jsonrpc\":\"2.0\",\"id\":7,"
+                + "\"method\":\"tools/call\",\"params\":{\"name\":\"echo\","
+                + "\"arguments\":{\"url\":\"https://docs.example.test/a\"}}}"));
+        server.forgetRequests();
+
+        new CheckRunner(http, new McpInsertionPointProvider()::provideInsertionPoints)
+                .run(ssrfCatalogWithIpv4Collaborator().find("ssrf-filter-bypass").orElseThrow(), List.of(base));
+
+        assertThat(server.requests()).hasSize(24);
+        RequestBudgets.assertWithin("Scan of one URL-valued tool call, ssrf-filter-bypass", server.requests());
+    }
+
     static Stream<String> catalogCheckIds() {
         return CheckCatalog.discover(CheckServices.standalone()).all().stream()
                 .map(check -> check.descriptor().id())
@@ -81,6 +103,20 @@ class CheckScanRequestBudgetTest {
         return CheckCatalog.discover(new CheckServices(McpEventLog.noop(), () -> new BearerTokenAuthStrategy(TOKEN),
                 () -> Optional.of(collaborator), Optional::empty, PrincipalRoster::empty, AccessLedger.noop(),
                 PrincipalListings.unknown()));
+    }
+
+    private CheckCatalog ssrfCatalogWithIpv4Collaborator() {
+        CollaboratorServer collaboratorServer = mock(CollaboratorServer.class);
+        when(collaboratorServer.address()).thenReturn("198.51.100.7");
+        FakeCollaborator client = new FakeCollaborator() {
+            @Override
+            public CollaboratorServer server() {
+                return collaboratorServer;
+            }
+        };
+        return CheckCatalog.discover(new CheckServices(McpEventLog.noop(),
+                () -> new BearerTokenAuthStrategy(TOKEN), () -> Optional.of(client), Optional::empty,
+                PrincipalRoster::empty, AccessLedger.noop(), PrincipalListings.unknown()));
     }
 
     private HttpRequest toolCall() {

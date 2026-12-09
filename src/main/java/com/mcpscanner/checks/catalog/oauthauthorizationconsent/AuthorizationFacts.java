@@ -1,5 +1,7 @@
 package com.mcpscanner.checks.catalog.oauthauthorizationconsent;
 
+import com.mcpscanner.checks.shared.oauth.UnattendedAuthorization;
+
 import java.net.URI;
 
 final class AuthorizationFacts {

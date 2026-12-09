@@ -12,6 +12,7 @@ import com.mcpscanner.config.RedirectMode;
 import com.mcpscanner.config.ExtensionConfigStore;
 import com.mcpscanner.config.ResourceCap;
 import com.mcpscanner.config.SignedInConsentSetting;
+import com.mcpscanner.mcp.SsrfProbeSchemes;
 import com.mcpscanner.testutil.SwingTree;
 import org.junit.jupiter.api.Test;
 
@@ -26,6 +27,19 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class SettingsPanelTest {
+    @Test
+    void ssrfSchemeSelectorPersistsAndIsScanningOnly() {
+        ExtensionConfigStore config = com.mcpscanner.testutil.InMemoryPersistedObject.configStore();
+        SettingsPanel scanning = new SettingsPanel(config, SettingsScope.WITH_SCANNING);
+        SettingsPanel withoutScanning = new SettingsPanel(config, SettingsScope.WITHOUT_SCANNING);
+
+        assertThat(scanning.ssrfSchemesSelectorForTest()).isNotNull();
+        assertThat(scanning.ssrfSchemesSelectorForTest().getSelectedItem()).isEqualTo(SsrfProbeSchemes.BOTH);
+        scanning.ssrfSchemesSelectorForTest().setSelectedItem(SsrfProbeSchemes.HTTPS_ONLY);
+        assertThat(config.ssrfProbeSchemes()).isEqualTo(SsrfProbeSchemes.HTTPS_ONLY);
+        assertThat(SwingTree.descendants(withoutScanning))
+                .doesNotContain(withoutScanning.ssrfSchemesSelectorForTest());
+    }
     @Test
     void sharedSettingsStayInSyncAndPersistAcrossPanels() throws Exception {
         PersistedObject persisted = mock(PersistedObject.class);

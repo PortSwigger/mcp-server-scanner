@@ -92,6 +92,11 @@ class ArmBoundOAuthStrategyTest {
                     public void adopt(com.mcpscanner.auth.grant.IssuedTokens tokens) {
                         throw new AssertionError("the harness never adopts tokens");
                     }
+
+                    @Override
+                    public void adoptRefreshToken(String refreshToken) {
+                        throw new AssertionError("the harness never adopts tokens");
+                    }
                 })));
     }
 

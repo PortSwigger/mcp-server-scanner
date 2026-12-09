@@ -17,14 +17,15 @@ enum FieldCategory {
                     + "destinations from server-side configuration, or check caller-supplied URLs against an "
                     + "explicit host allowlist after parsing and before any DNS lookup. Never attach server or "
                     + "caller credentials to a caller-chosen host."),
-    FETCH_BY_DESIGN(
-            "MCP server outbound request by design",
+    URL_VALUE(
+            "MCP server outbound request from supplied URL",
             new IssueRating(AuditIssueSeverity.INFORMATION, AuditIssueConfidence.FIRM),
             new IssueRating(AuditIssueSeverity.INFORMATION, AuditIssueConfidence.TENTATIVE),
-            "The tool's name and this URL argument say that requesting the URL the caller supplies is the tool's "
-                    + "purpose, so the request itself is expected. This does not show that internal addresses are "
-                    + "reachable or that the server sends credentials with the request.",
-            "If callers should not reach internal destinations, send the tool's requests through an egress path "
+            "This field's own value was an HTTP URL, so it is a URL input of this operation, and the server "
+                    + "contacted the host the scanner put in it. This observation does not establish whether the "
+                    + "request was intended, whether internal addresses are reachable, or whether the server sends "
+                    + "credentials with the request.",
+            "If callers should not reach internal destinations, send outbound requests through an egress path "
                     + "that refuses private, loopback and link-local destinations and does not follow redirects to "
                     + "them. Never attach server or caller credentials to the requested URL."),
     CLIENT_METADATA(
@@ -77,7 +78,7 @@ enum FieldCategory {
     }
 
     FieldCategory reported(boolean credentialForwarded) {
-        return credentialForwarded && this == FETCH_BY_DESIGN ? REQUEST_FIELD : this;
+        return credentialForwarded && this == URL_VALUE ? REQUEST_FIELD : this;
     }
 
     IssueRating rating(InteractionStrength strength, boolean credentialForwarded) {

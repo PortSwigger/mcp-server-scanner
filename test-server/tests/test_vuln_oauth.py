@@ -7,13 +7,16 @@ from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
 import httpx
+import jwt
 import pytest
 
 from tests.conftest import ServerFactory
-from tests.support import TestServer, pkce_pair, raw_get
+from tests.support import BASE_URL, TestServer, pkce_pair, raw_get
 
 REGISTERED = "http://127.0.0.1:49151/scancheck-registered-1"
 HTTPS_REGISTERED = "https://client.example/callback"
+
+MCP_RESOURCE = f"{BASE_URL}/mcp"
 
 
 def _register(server: TestServer, redirect_uris: list[str], **metadata: Any) -> httpx.Response:
@@ -148,11 +151,13 @@ def test_consent_page_has_form_and_approval_issues_code(make_server: ServerFacto
     assert "error=access_denied" in denied.headers["location"]
 
 
-def _tokens(server: TestServer, client_id: str, secret: str | None, redirect_uri: str, scope: str) -> dict[str, Any]:
+def _tokens(server: TestServer, client_id: str, secret: str | None, redirect_uri: str, scope: str,
+            resource: str | None = MCP_RESOURCE) -> dict[str, Any]:
     verifier, challenge = pkce_pair()
+    bound = {"resource": resource} if resource else {}
     response = server.client.get("/authorize", params={
         "response_type": "code", "client_id": client_id, "redirect_uri": redirect_uri, "state": "s",
-        "code_challenge": challenge, "code_challenge_method": "S256", "scope": scope})
+        "code_challenge": challenge, "code_challenge_method": "S256", "scope": scope, **bound})
     code = parse_qs(urlsplit(response.headers["location"]).query)["code"][0]
     form = {"grant_type": "authorization_code", "code": code, "redirect_uri": redirect_uri,
             "code_verifier": verifier, "client_id": client_id}
@@ -303,3 +308,11 @@ def test_code_redemption_race_admits_only_overlapping_redemptions(make_server: S
     statuses = asyncio.run(_concurrent_redemption_statuses(server, code, verifier, 3))
     assert statuses.count(200) == issued
     assert server.client.post("/token", data=_redemption_form(code, verifier)).status_code == 400
+
+
+def test_code_flow_token_names_the_server_only_when_the_client_asked_for_it(make_server: ServerFactory) -> None:
+    server = make_server(consent="auto")
+    bound = _tokens(server, "public-client", None, HTTPS_REGISTERED, "mcp:tools")
+    unbound = _tokens(server, "public-client", None, HTTPS_REGISTERED, "mcp:tools", resource=None)
+    assert jwt.decode(bound["access_token"], options={"verify_signature": False})["aud"] == MCP_RESOURCE
+    assert "aud" not in jwt.decode(unbound["access_token"], options={"verify_signature": False})

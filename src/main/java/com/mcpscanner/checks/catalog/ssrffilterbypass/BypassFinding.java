@@ -12,8 +12,17 @@ record BypassFinding(HttpRequestResponse base, FetchField field, Refusal refusal
         return !page.shownIn(refusal.evidence()) && proven.stream().anyMatch(this::showsPage);
     }
 
+    boolean connectsToLoopback() {
+        return proven.stream().anyMatch(lead -> lead.lead().connects());
+    }
+
+    boolean firm() {
+        return showsTargetPage() || connectsToLoopback();
+    }
+
     ControlledLead attachedLead() {
         return proven.stream().filter(lead -> showsTargetPage() && showsPage(lead)).findFirst()
+                .or(() -> proven.stream().filter(lead -> lead.lead().connects()).findFirst())
                 .orElse(proven.get(0));
     }
 

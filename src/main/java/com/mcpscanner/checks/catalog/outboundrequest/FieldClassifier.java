@@ -3,7 +3,7 @@ package com.mcpscanner.checks.catalog.outboundrequest;
 import burp.api.montoya.http.message.requests.HttpRequest;
 import burp.api.montoya.scanner.audit.insertionpoint.AuditInsertionPoint;
 
-import com.mcpscanner.checks.shared.fetch.OutboundFetchPurpose;
+import com.mcpscanner.checks.shared.fetch.HttpUrlValue;
 import com.mcpscanner.checks.shared.field.InsertionPointNames;
 import com.mcpscanner.mcp.BurpNativeJsonRpcFields;
 
@@ -17,7 +17,6 @@ final class FieldClassifier {
     private static final Pattern OPERATION_SPECIFIC = Pattern.compile(
             "^MCP (?:field: params\\.arguments[.\\[]|template variable: )");
 
-    private final OutboundFetchPurpose fetchPurpose = new OutboundFetchPurpose();
     private final InsertionPointNames insertionPointNames;
 
     FieldClassifier(BurpNativeJsonRpcFields burpNativeFields) {
@@ -27,7 +26,7 @@ final class FieldClassifier {
     Optional<ProbedField> classify(HttpRequest request, AuditInsertionPoint point) {
         Optional<McpEnvelope> envelope = McpEnvelope.of(request.body().getBytes());
         if (envelope.isPresent()) {
-            return mcpFieldName(request, point).map(name -> mcpField(envelope.get(), name));
+            return mcpFieldName(request, point).map(name -> mcpField(envelope.get(), name, point.baseValue()));
         }
         return oauthField(request, point);
     }
@@ -37,21 +36,21 @@ final class FieldClassifier {
                 .or(() -> insertionPointNames.burpArgumentNameOf(request, point));
     }
 
-    private ProbedField mcpField(McpEnvelope envelope, String fieldName) {
+    private ProbedField mcpField(McpEnvelope envelope, String fieldName, String value) {
         String request = envelope.describe();
         Optional<String> operation = Optional.of(request).filter(ignored -> isOperationSpecific(fieldName));
-        return new ProbedField(mcpCategory(envelope, fieldName), fieldName, operation, request);
+        return new ProbedField(mcpCategory(fieldName, value), fieldName, operation, request);
     }
 
     private static boolean isOperationSpecific(String fieldName) {
         return OPERATION_SPECIFIC.matcher(fieldName).find();
     }
 
-    private FieldCategory mcpCategory(McpEnvelope envelope, String fieldName) {
+    private FieldCategory mcpCategory(String fieldName, String value) {
         if (CLIENT_METADATA.matcher(fieldName).find()) {
             return FieldCategory.CLIENT_METADATA;
         }
-        return fetchPurpose.fetchesByDesign(envelope.method(), envelope.target(), fieldName) ? FieldCategory.FETCH_BY_DESIGN
+        return isOperationSpecific(fieldName) && HttpUrlValue.isHttpUrl(value) ? FieldCategory.URL_VALUE
                 : FieldCategory.REQUEST_FIELD;
     }
 

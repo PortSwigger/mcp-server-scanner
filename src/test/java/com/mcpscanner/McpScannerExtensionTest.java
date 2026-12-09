@@ -123,6 +123,8 @@ class McpScannerExtensionTest {
         verify(scanner).registerActiveScanCheck(argThat(activeManagedWithId("sql-injection")),
                 eq(ScanCheckType.PER_INSERTION_POINT));
         verify(scanner).registerActiveScanCheck(argThat(activeManagedWithId("oauth-refresh-grant")), eq(ScanCheckType.PER_REQUEST));
+        verify(scanner).registerActiveScanCheck(argThat(activeManagedWithId("oauth-token-audience")),
+                eq(ScanCheckType.PER_REQUEST));
         verify(scanner).registerActiveScanCheck(argThat(activeManagedWithId("oauth-authorization-consent")),
                 eq(ScanCheckType.PER_REQUEST));
         verify(scanner).registerActiveScanCheck(argThat(activeManagedWithId("downstream-route-escape")),
@@ -140,7 +142,7 @@ class McpScannerExtensionTest {
                 eq(ScanCheckType.PER_REQUEST));
         verify(scanner).registerActiveScanCheck(argThat(activeManagedWithId("unadvertised-capability")),
                 eq(ScanCheckType.PER_REQUEST));
-        verify(scanner, times(0 + 4 + 17)).registerActiveScanCheck(any(ActiveScanCheck.class), any(ScanCheckType.class));
+        verify(scanner, times(0 + 4 + 18)).registerActiveScanCheck(any(ActiveScanCheck.class), any(ScanCheckType.class));
     }
 
     @Test

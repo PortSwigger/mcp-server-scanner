@@ -2,7 +2,7 @@ package com.mcpscanner.checks.catalog.ssrffilterbypass;
 
 import java.util.function.Function;
 
-enum AddressSpelling {
+enum AddressSpelling implements LoopbackSpelling {
 
     MAPPED_IPV6_HEX("IPv4-mapped IPv6 address in hexadecimal", Ipv4Literal::mappedHex),
     MAPPED_IPV6_DOTTED("IPv4-mapped IPv6 address in dotted form", Ipv4Literal::mappedDotted),
@@ -19,15 +19,18 @@ enum AddressSpelling {
         this.spelling = spelling;
     }
 
-    String label() {
+    @Override
+    public String label() {
         return label;
     }
 
-    String loopbackHost() {
+    @Override
+    public String loopbackHost() {
         return spelling.apply(Ipv4Literal.LOOPBACK);
     }
 
-    String controlHost(Ipv4Literal collaborator) {
-        return spelling.apply(collaborator);
+    @Override
+    public String controlHost(CollaboratorTarget collaborator) {
+        return spelling.apply(collaborator.address());
     }
 }

@@ -1,6 +1,7 @@
 package com.mcpscanner.checks.catalog.oauthauthorizationconsent;
 
 import com.mcpscanner.checks.api.BrowserConsentObservation;
+import com.mcpscanner.checks.shared.oauth.UnattendedAuthorization;
 
 final class SignedInFacts {
 

@@ -1,6 +1,7 @@
 package com.mcpscanner.checks.catalog.oauthauthorizationconsent;
 
 import com.mcpscanner.checks.shared.oauth.ClientMetadata;
+import com.mcpscanner.checks.shared.oauth.CodeGrantClient;
 import com.mcpscanner.checks.shared.oauth.ProbeCallback;
 import com.mcpscanner.checks.shared.oauth.ProbeClientRegistrar;
 
@@ -45,7 +46,7 @@ final class SignedInProbeClients {
     private Optional<RegisteredProbe> register(String name, URI callback, Optional<String> softwareId) {
         ClientMetadata codeGrant = ClientMetadata.codeGrant(name, List.of(callback.toString()));
         ClientMetadata metadata = softwareId.map(codeGrant::withSoftwareId).orElse(codeGrant);
-        return ProbeClient.register(registrar, metadata, callback).map(client -> new RegisteredProbe(client, name));
+        return CodeGrantClient.register(registrar, metadata, callback).map(client -> new RegisteredProbe(client, name));
     }
 
     private URI unrelatedCallback() {

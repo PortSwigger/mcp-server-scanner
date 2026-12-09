@@ -4,6 +4,9 @@ import com.mcpscanner.checks.api.ScannerClient;
 import com.mcpscanner.checks.api.SignedInProbe;
 import com.mcpscanner.checks.api.SkipReason;
 import com.mcpscanner.checks.shared.oauth.AuthorizationServer;
+import com.mcpscanner.checks.shared.oauth.CodeGrantClient;
+import com.mcpscanner.checks.shared.oauth.UnattendedAuthorization;
+import com.mcpscanner.checks.shared.oauth.UnattendedAuthorizer;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -45,10 +48,10 @@ final class ScopeUpgradeProbe {
             return skipped(SkipReason.notApplicable("the authorization server advertises no scope beyond the granted \""
                     + String.join(" ", granted) + "\" other than OpenID Connect scopes"));
         }
-        return upgrade(new ProbeClient(scanner.get().credentials(), scanner.get().redirectUri()), granted, extra);
+        return upgrade(new CodeGrantClient(scanner.get().credentials(), scanner.get().redirectUri()), granted, extra);
     }
 
-    private Optional<ConsentFinding> upgrade(ProbeClient own, List<String> granted, List<String> extra) {
+    private Optional<ConsentFinding> upgrade(CodeGrantClient own, List<String> granted, List<String> extra) {
         UnattendedAuthorization control = authorizer.authorize(own, Optional.of(String.join(" ", granted)));
         if (control.code().isEmpty()) {
             return skipped(SkipReason.notApplicable("the scanner's own client received no code without a consent "

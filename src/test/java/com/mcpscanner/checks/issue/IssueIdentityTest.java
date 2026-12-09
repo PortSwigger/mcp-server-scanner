@@ -27,6 +27,15 @@ class IssueIdentityTest {
     }
 
     @Test
+    void theSameFirstParagraphUnderAnyNameIsTheSameSubject() {
+        assertThat(IssueIdentity.sameSubjectUnderAnyName(issue("Name", SUBJECT + "<p>one</p>"),
+                issue("Other", SUBJECT + "<p>two</p>"))).isTrue();
+        assertThat(IssueIdentity.sameSubjectUnderAnyName(issue("Name", SUBJECT),
+                issue("Name", "<p>Field: b</p>"))).isFalse();
+        assertThat(IssueIdentity.sameSubjectUnderAnyName(issue("Name", null), issue("Name", SUBJECT))).isFalse();
+    }
+
+    @Test
     void aDetailWithoutParagraphsIsComparedWhole() {
         assertThat(IssueIdentity.sameSubject(issue("Name", "plain"), issue("Name", "plain"))).isTrue();
         assertThat(IssueIdentity.sameSubject(issue("Name", "plain"), issue("Name", "other"))).isFalse();

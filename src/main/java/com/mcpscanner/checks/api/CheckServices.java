@@ -7,6 +7,7 @@ import com.mcpscanner.auth.NoAuthStrategy;
 import com.mcpscanner.checks.shared.collaborator.CollaboratorWatch;
 import com.mcpscanner.logging.McpEventLog;
 import com.mcpscanner.mcp.BurpNativeJsonRpcFields;
+import com.mcpscanner.mcp.SsrfProbeSchemes;
 import com.mcpscanner.mcp.ScanSelections;
 import com.mcpscanner.mcp.SseProbeStreams;
 
@@ -26,8 +27,20 @@ public record CheckServices(
         LateIssueSink lateIssues,
         BurpNativeJsonRpcFields burpNativeFields,
         SignedInConsent signedInConsent,
-        ScanSelections scanSelections
+        ScanSelections scanSelections,
+        Supplier<SsrfProbeSchemes> ssrfProbeSchemes
 ) {
+    public CheckServices(McpEventLog eventLog, Supplier<AuthStrategy> authStrategy,
+                         CollaboratorWatch collaboratorWatch, Supplier<Optional<HttpService>> probeService,
+                         Supplier<PrincipalRoster> principals, AccessLedger accessLedger,
+                         PrincipalListings principalListings, Supplier<Optional<SseProbeStreams>> sseProbeStreams,
+                         LateIssueSink lateIssues, BurpNativeJsonRpcFields burpNativeFields,
+                         SignedInConsent signedInConsent, ScanSelections scanSelections) {
+        this(eventLog, authStrategy, collaboratorWatch, probeService, principals, accessLedger, principalListings,
+                sseProbeStreams, lateIssues, burpNativeFields, signedInConsent, scanSelections,
+                () -> SsrfProbeSchemes.BOTH);
+    }
+
     public CheckServices(McpEventLog eventLog, Supplier<AuthStrategy> authStrategy,
                          CollaboratorWatch collaboratorWatch, Supplier<Optional<HttpService>> probeService,
                          Supplier<PrincipalRoster> principals, AccessLedger accessLedger,
@@ -67,6 +80,7 @@ public record CheckServices(
         Objects.requireNonNull(burpNativeFields, "burpNativeFields must not be null");
         Objects.requireNonNull(signedInConsent, "signedInConsent must not be null");
         Objects.requireNonNull(scanSelections, "scanSelections must not be null");
+        Objects.requireNonNull(ssrfProbeSchemes, "ssrfProbeSchemes must not be null");
     }
 
     public static CheckServices standalone() {
@@ -76,16 +90,25 @@ public record CheckServices(
 
     public CheckServices reportingLateIssues(CollaboratorWatch watch, LateIssueSink sink) {
         return new CheckServices(eventLog, authStrategy, watch, probeService, principals, accessLedger,
-                principalListings, sseProbeStreams, sink, burpNativeFields, signedInConsent, scanSelections);
+                principalListings, sseProbeStreams, sink, burpNativeFields, signedInConsent, scanSelections,
+                ssrfProbeSchemes);
     }
 
     public CheckServices withSignedInConsent(SignedInConsent consent) {
         return new CheckServices(eventLog, authStrategy, collaboratorWatch, probeService, principals, accessLedger,
-                principalListings, sseProbeStreams, lateIssues, burpNativeFields, consent, scanSelections);
+                principalListings, sseProbeStreams, lateIssues, burpNativeFields, consent, scanSelections,
+                ssrfProbeSchemes);
     }
 
     public CheckServices withScanSelections(ScanSelections selections) {
         return new CheckServices(eventLog, authStrategy, collaboratorWatch, probeService, principals, accessLedger,
-                principalListings, sseProbeStreams, lateIssues, burpNativeFields, signedInConsent, selections);
+                principalListings, sseProbeStreams, lateIssues, burpNativeFields, signedInConsent, selections,
+                ssrfProbeSchemes);
+    }
+
+    public CheckServices withSsrfProbeSchemes(Supplier<SsrfProbeSchemes> schemes) {
+        return new CheckServices(eventLog, authStrategy, collaboratorWatch, probeService, principals, accessLedger,
+                principalListings, sseProbeStreams, lateIssues, burpNativeFields, signedInConsent, scanSelections,
+                schemes);
     }
 }

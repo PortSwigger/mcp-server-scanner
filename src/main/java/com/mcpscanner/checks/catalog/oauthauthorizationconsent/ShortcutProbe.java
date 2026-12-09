@@ -3,7 +3,11 @@ package com.mcpscanner.checks.catalog.oauthauthorizationconsent;
 import burp.api.montoya.scanner.audit.issues.AuditIssueConfidence;
 import com.mcpscanner.checks.api.SignedInProbe;
 import com.mcpscanner.checks.shared.oauth.AuthorizationServer;
+import com.mcpscanner.checks.shared.oauth.CodeGrantClient;
+import com.mcpscanner.checks.shared.oauth.IssuedCode;
 import com.mcpscanner.checks.shared.oauth.OAuthHttp;
+import com.mcpscanner.checks.shared.oauth.UnattendedAuthorization;
+import com.mcpscanner.checks.shared.oauth.UnattendedAuthorizer;
 
 import java.net.URI;
 import java.util.List;
@@ -51,7 +55,7 @@ final class ShortcutProbe {
         return AuditIssueConfidence.FIRM;
     }
 
-    private AuditIssueConfidence redeemed(URI tokenEndpoint, ProbeClient client, IssuedCode code,
+    private AuditIssueConfidence redeemed(URI tokenEndpoint, CodeGrantClient client, IssuedCode code,
                                           FindingDraft draft) {
         Redemption redemption = new CodeRedeemer(http, tokenEndpoint, server.resource(), client,
                 tokens.ledgerFor(client)).redeem(code);

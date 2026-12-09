@@ -2,6 +2,8 @@ package com.mcpscanner.checks.catalog.oauthauthorizationconsent;
 
 import burp.api.montoya.http.message.responses.HttpResponse;
 import com.mcpscanner.checks.shared.oauth.OAuthResponseParameters;
+import com.mcpscanner.checks.shared.oauth.UnattendedAuthorization;
+import com.mcpscanner.checks.shared.oauth.UnattendedAuthorizer;
 
 import java.net.URI;
 import java.util.Optional;

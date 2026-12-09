@@ -16,3 +16,4 @@ com.mcpscanner.checks.catalog.sessionbinding.SessionBindingCheckFactory
 com.mcpscanner.checks.catalog.ssrffilterbypass.SsrfFilterBypassCheckFactory
 com.mcpscanner.checks.catalog.sqlinjection.SqlInjectionCheckFactory
 com.mcpscanner.checks.catalog.unadvertisedcapability.UnadvertisedCapabilityCheckFactory
+com.mcpscanner.checks.catalog.oauthtokenaudience.OAuthTokenAudienceCheckFactory

@@ -38,4 +38,15 @@ class ClientMetadataTest {
                 .isEqualTo("acme-agent");
         assertThat(McpObjectMapper.INSTANCE.readTree(CODE_GRANT.toJson()).has("software_id")).isFalse();
     }
+
+    @Test
+    void describesAConfidentialClientCredentialsClientWithoutRedirects() throws Exception {
+        JsonNode body = com.mcpscanner.mcp.McpObjectMapper.INSTANCE.readTree(
+                ClientMetadata.clientCredentialsGrant("MCP Scanner audience probe").toJson());
+
+        assertThat(body.path("grant_types")).extracting(JsonNode::asText).containsExactly("client_credentials");
+        assertThat(body.path("token_endpoint_auth_method").asText()).isEqualTo("client_secret_basic");
+        assertThat(body.has("redirect_uris")).isFalse();
+        assertThat(body.has("response_types")).isFalse();
+    }
 }
