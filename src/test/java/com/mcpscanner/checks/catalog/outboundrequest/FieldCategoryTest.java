@@ -32,11 +32,11 @@ class FieldCategoryTest {
     }
 
     @Test
-    void ratesFetchingByDesignAsInformationUntilCredentialsAreForwarded() {
-        assertThat(FieldCategory.FETCH_BY_DESIGN.rating(InteractionStrength.HTTP_REQUEST, false))
+    void ratesUrlValuedInputsAsInformationUntilCredentialsAreForwarded() {
+        assertThat(FieldCategory.URL_VALUE.rating(InteractionStrength.HTTP_REQUEST, false))
                 .isEqualTo(new IssueRating(AuditIssueSeverity.INFORMATION, AuditIssueConfidence.FIRM));
-        assertThat(FieldCategory.FETCH_BY_DESIGN.reported(false)).isEqualTo(FieldCategory.FETCH_BY_DESIGN);
-        assertThat(FieldCategory.FETCH_BY_DESIGN.reported(true)).isEqualTo(FieldCategory.REQUEST_FIELD);
+        assertThat(FieldCategory.URL_VALUE.reported(false)).isEqualTo(FieldCategory.URL_VALUE);
+        assertThat(FieldCategory.URL_VALUE.reported(true)).isEqualTo(FieldCategory.REQUEST_FIELD);
         assertThat(FieldCategory.REQUEST_FIELD.reported(true)).isEqualTo(FieldCategory.REQUEST_FIELD);
     }
 

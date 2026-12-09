@@ -50,15 +50,15 @@ class OutboundRequestCheckTest {
     }
 
     @Test
-    void reportsAnHttpRequestToThePayloadHostAsAMediumFirmOutboundRequest() {
+    void reportsAnHttpRequestFromAUrlValuedInputAsInformation() {
         target.fetchingWhen(bodyContains("\"url\":\"http://"));
         HttpRequest toolCall = mcpRequest(OutboundFixtures.TOOL_CALL);
 
         List<AuditIssue> issues = audit(toolCall, URL_FIELD);
 
         assertThat(issues).singleElement().satisfies(issue -> {
-            assertThat(issue.name()).isEqualTo("MCP server outbound request");
-            assertThat(issue.severity()).isEqualTo(AuditIssueSeverity.MEDIUM);
+            assertThat(issue.name()).isEqualTo("MCP server outbound request from supplied URL");
+            assertThat(issue.severity()).isEqualTo(AuditIssueSeverity.INFORMATION);
             assertThat(issue.confidence()).isEqualTo(AuditIssueConfidence.FIRM);
             assertThat(issue.detail()).startsWith("<p>Field: MCP field: params.arguments.url in tools/call "
                     + "render_report</p>").contains("HTTP request").contains("absolute URL");
@@ -73,8 +73,23 @@ class OutboundRequestCheckTest {
         List<AuditIssue> issues = audit(mcpRequest(OutboundFixtures.TOOL_CALL), URL_FIELD);
 
         assertThat(issues).singleElement().satisfies(issue -> {
+            assertThat(issue.name()).isEqualTo("MCP server outbound request");
+            assertThat(issue.severity()).isEqualTo(AuditIssueSeverity.MEDIUM);
             assertThat(issue.detail()).contains("long flag --server --server=http://");
             assertThat(issue.requestResponses()).hasSize(1);
+        });
+    }
+
+    @Test
+    void keepsFlagOnlyDnsLookupsFromAUrlValuedInputInformational() {
+        target.fetchingWhen(bodyContains("\"url\":\"--server=http://")).resolvingOnly();
+
+        List<AuditIssue> issues = audit(mcpRequest(OutboundFixtures.TOOL_CALL), URL_FIELD);
+
+        assertThat(issues).singleElement().satisfies(issue -> {
+            assertThat(issue.name()).isEqualTo("MCP server outbound request from supplied URL");
+            assertThat(issue.severity()).isEqualTo(AuditIssueSeverity.INFORMATION);
+            assertThat(issue.confidence()).isEqualTo(AuditIssueConfidence.TENTATIVE);
         });
     }
 
@@ -89,13 +104,13 @@ class OutboundRequestCheckTest {
     }
 
     @Test
-    void reportsALookupWithoutARequestAsLowTentative() {
+    void reportsALookupFromAUrlValuedInputAsInformationalTentative() {
         target.fetchingWhen(bodyContains(FakeCollaborator.DOMAIN)).resolvingOnly();
 
         List<AuditIssue> issues = audit(mcpRequest(OutboundFixtures.TOOL_CALL), URL_FIELD);
 
         assertThat(issues).singleElement().satisfies(issue -> {
-            assertThat(issue.severity()).isEqualTo(AuditIssueSeverity.LOW);
+            assertThat(issue.severity()).isEqualTo(AuditIssueSeverity.INFORMATION);
             assertThat(issue.confidence()).isEqualTo(AuditIssueConfidence.TENTATIVE);
             assertThat(issue.detail()).contains("DNS").contains("validator")
                     .contains("absolute URL", "bare host", "long flag --server", "attached short flag -s")
@@ -152,13 +167,13 @@ class OutboundRequestCheckTest {
     }
 
     @Test
-    void reportsAFetchToolRequestingItsUrlAsAnOutboundRequestByDesign() {
+    void reportsAUrlValuedToolInputAsObservedOutboundContact() {
         target.fetchingWhen(bodyContains("\"url\":\"http://"));
 
         List<AuditIssue> issues = audit(mcpRequest(OutboundFixtures.FETCH_TOOL_CALL), URL_FIELD);
 
         assertThat(issues).singleElement().satisfies(issue -> {
-            assertThat(issue.name()).isEqualTo("MCP server outbound request by design");
+            assertThat(issue.name()).isEqualTo("MCP server outbound request from supplied URL");
             assertThat(issue.severity()).isEqualTo(AuditIssueSeverity.INFORMATION);
             assertThat(issue.confidence()).isEqualTo(AuditIssueConfidence.FIRM);
             assertThat(issue.definition().background()).doesNotContain("did not intend");
@@ -166,14 +181,100 @@ class OutboundRequestCheckTest {
     }
 
     @Test
-    void reportsAFetchPromptRequestingItsUrlAsAnOutboundRequestByDesign() {
+    void reportsAUrlValuedPromptInputAsObservedOutboundContact() {
         target.fetchingWhen(bodyContains("\"url\":\"http://"));
 
         List<AuditIssue> issues = audit(mcpRequest(OutboundFixtures.FETCH_PROMPT_GET), URL_FIELD);
 
         assertThat(issues).singleElement().satisfies(issue -> {
-            assertThat(issue.name()).isEqualTo("MCP server outbound request by design");
+            assertThat(issue.name()).isEqualTo("MCP server outbound request from supplied URL");
             assertThat(issue.severity()).isEqualTo(AuditIssueSeverity.INFORMATION);
+        });
+    }
+
+    @Test
+    void ratesANonUrlPromptInputThatFetchesOnlyTheAbsoluteUrlProbeAsAMediumOutboundRequest() {
+        target.fetchingWhen(bodyContains("\"url\":\"http://"));
+        HttpRequest prompt = mcpRequest(OutboundFixtures.FETCH_PROMPT_GET
+                .replace("https://docs.example.test/a", "pending"));
+
+        List<AuditIssue> issues = audit(prompt, URL_FIELD);
+
+        assertThat(issues).singleElement().satisfies(issue -> {
+            assertThat(issue.name()).isEqualTo("MCP server outbound request");
+            assertThat(issue.severity()).isEqualTo(AuditIssueSeverity.MEDIUM);
+            assertThat(issue.confidence()).isEqualTo(AuditIssueConfidence.FIRM);
+            assertThat(issue.detail()).contains("absolute URL").doesNotContain("given an HTTP URL");
+        });
+    }
+
+    @Test
+    void ratesAMetaFieldThatFetchesOnlyTheAbsoluteUrlProbeAsAMediumOutboundRequest() {
+        target.fetchingWhen(bodyContains("\"progressToken\":\"http://"));
+
+        List<AuditIssue> issues = audit(mcpRequest(OutboundFixtures.TOOL_CALL), PROGRESS_TOKEN);
+
+        assertThat(issues).singleElement().satisfies(issue -> {
+            assertThat(issue.name()).isEqualTo("MCP server outbound request");
+            assertThat(issue.severity()).isEqualTo(AuditIssueSeverity.MEDIUM);
+        });
+    }
+
+    @Test
+    void ratesAUrlValuedHeaderThatFetchesOnlyTheAbsoluteUrlProbeAsAMediumOutboundRequest() {
+        target.fetchingWhen(request -> request.headerValue("X-Grafana-URL") != null
+                && request.headerValue("X-Grafana-URL").startsWith("http://"));
+        HttpRequest toolCall = OutboundFixtures.mcpRequestWithHeader(OutboundFixtures.TOOL_CALL, "X-Grafana-URL",
+                "https://grafana.example.test");
+
+        List<AuditIssue> issues = audit(toolCall, "MCP header: X-Grafana-URL");
+
+        assertThat(issues).singleElement().satisfies(issue -> {
+            assertThat(issue.name()).isEqualTo("MCP server outbound request");
+            assertThat(issue.severity()).isEqualTo(AuditIssueSeverity.MEDIUM);
+        });
+    }
+
+    @Test
+    void doesNotProbeAConfirmedFieldAgainWhenItsSeedValueChanges() {
+        target.fetchingWhen(bodyContains("\"url\":\"http://"));
+        HttpRequest pending = mcpRequest(OutboundFixtures.FETCH_PROMPT_GET
+                .replace("https://docs.example.test/a", "pending"));
+        HttpRequest url = mcpRequest(OutboundFixtures.FETCH_PROMPT_GET);
+
+        assertThat(audit(pending, URL_FIELD)).hasSize(1);
+        int sentAfterConfirmation = target.received().size();
+
+        assertThat(audit(url, URL_FIELD)).isEmpty();
+        assertThat(target.received()).hasSize(sentAfterConfirmation);
+    }
+
+    @Test
+    void retainsMediumForANonUrlInputThatFetchesOnlyAFlagProbe() {
+        target.fetchingWhen(bodyContains("\"url\":\"--server=http://"));
+        HttpRequest prompt = mcpRequest(OutboundFixtures.FETCH_PROMPT_GET
+                .replace("https://docs.example.test/a", "pending"));
+
+        List<AuditIssue> issues = audit(prompt, URL_FIELD);
+
+        assertThat(issues).singleElement().satisfies(issue -> {
+            assertThat(issue.name()).isEqualTo("MCP server outbound request");
+            assertThat(issue.severity()).isEqualTo(AuditIssueSeverity.MEDIUM);
+        });
+    }
+
+    @Test
+    void retainsHighWhenANonUrlInputForwardsCredentialsWithTheAbsoluteUrlProbe() {
+        target.fetchingWhen(bodyContains("\"url\":\"http://"))
+                .forwarding(Map.of("Authorization", "Bearer t"));
+        HttpRequest prompt = mcpRequest(OutboundFixtures.FETCH_PROMPT_GET
+                .replace("https://docs.example.test/a", "pending"));
+
+        List<AuditIssue> issues = audit(prompt, URL_FIELD);
+
+        assertThat(issues).singleElement().satisfies(issue -> {
+            assertThat(issue.name()).isEqualTo("MCP server outbound request");
+            assertThat(issue.severity()).isEqualTo(AuditIssueSeverity.HIGH);
         });
     }
 
@@ -190,26 +291,26 @@ class OutboundRequestCheckTest {
     }
 
     @Test
-    void keepsAFetchToolByDesignWhenItsOnlyAuthorizationIsTheProbesOwnUserInfo() {
+    void keepsAUrlValuedInputInformationalWhenItsOnlyAuthorizationIsProbeUserInfo() {
         target.fetchingWhen(bodyContains(FakeCollaborator.DOMAIN)).authenticatingWithUrlUserInfo();
 
         List<AuditIssue> issues = audit(mcpRequest(OutboundFixtures.FETCH_TOOL_CALL), URL_FIELD);
 
         assertThat(issues).singleElement().satisfies(issue -> {
-            assertThat(issue.name()).isEqualTo("MCP server outbound request by design");
+            assertThat(issue.name()).isEqualTo("MCP server outbound request from supplied URL");
             assertThat(issue.severity()).isEqualTo(AuditIssueSeverity.INFORMATION);
             assertThat(issue.detail()).doesNotContain("credential headers");
         });
     }
 
     @Test
-    void ratesARequestFieldMediumWhenItsOnlyAuthorizationIsTheProbesOwnUserInfo() {
+    void ratesAnotherUrlValuedInputInformationalWhenItsOnlyAuthorizationIsProbeUserInfo() {
         target.fetchingWhen(bodyContains(FakeCollaborator.DOMAIN)).authenticatingWithUrlUserInfo();
 
         List<AuditIssue> issues = audit(mcpRequest(OutboundFixtures.TOOL_CALL), URL_FIELD);
 
         assertThat(issues).singleElement().satisfies(issue ->
-                assertThat(issue.severity()).isEqualTo(AuditIssueSeverity.MEDIUM));
+                assertThat(issue.severity()).isEqualTo(AuditIssueSeverity.INFORMATION));
     }
 
     @Test
@@ -287,7 +388,7 @@ class OutboundRequestCheckTest {
         List<AuditIssue> issues = audit(mcpRequest(OutboundFixtures.TOOL_CALL), URL_FIELD);
 
         assertThat(issues).singleElement()
-                .satisfies(issue -> assertThat(issue.name()).isEqualTo("MCP server outbound request"));
+                .satisfies(issue -> assertThat(issue.name()).isEqualTo("MCP server outbound request from supplied URL"));
     }
 
     @Test

@@ -6,8 +6,10 @@ import com.mcpscanner.checks.api.SignedInConsent;
 import com.mcpscanner.checks.api.SignedInSession;
 import com.mcpscanner.checks.shared.oauth.AuthorizationServer;
 import com.mcpscanner.checks.shared.oauth.ProbeClientRegistrar;
+import com.mcpscanner.checks.shared.oauth.ResourceNaming;
 import com.mcpscanner.checks.shared.oauth.SameOriginRedirects;
 import com.mcpscanner.checks.shared.oauth.TokenRevocation;
+import com.mcpscanner.checks.shared.oauth.UnattendedAuthorizer;
 import com.mcpscanner.logging.McpEventLog;
 
 import java.util.List;
@@ -62,7 +64,8 @@ final class HeadlessConsentProbes {
 
     private SignedInAudit audit(ProbeClientRegistrar registrar, ProbeTokens tokens) {
         UnattendedAuthorizer authorizer = new UnattendedAuthorizer(SameOriginRedirects.carryingCookies(
-                run.oauthHttp(), UnattendedAuthorizer.MAX_REDIRECTS, session.cookies()), server);
+                run.oauthHttp(), UnattendedAuthorizer.MAX_REDIRECTS, session.cookies()), server,
+                ResourceNaming.THE_SERVERS_RESOURCE);
         ProbeSkips skips = new ProbeSkips(run.skips(), run.mcpEndpoint());
         ScannerClientAtServer scanner = ScannerClientAtServer.of(consent.scannerClient(), server.issuer());
         return new SignedInAudit(

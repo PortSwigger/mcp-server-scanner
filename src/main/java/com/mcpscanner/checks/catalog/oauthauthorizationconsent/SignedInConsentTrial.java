@@ -14,8 +14,8 @@ import com.mcpscanner.checks.api.SkipReason;
 import com.mcpscanner.checks.api.SkipSubject;
 import com.mcpscanner.checks.shared.oauth.AuthorizationServer;
 import com.mcpscanner.checks.shared.oauth.AuthorizationServerDiscovery;
-import com.mcpscanner.checks.shared.oauth.HttpUris;
 import com.mcpscanner.checks.shared.oauth.OAuthHttp;
+import com.mcpscanner.checks.shared.oauth.SignedInSessionUse;
 import com.mcpscanner.logging.McpEventLog;
 
 import java.net.URI;
@@ -93,26 +93,14 @@ final class SignedInConsentTrial implements HostTrial {
     }
 
     private Optional<SkipReason> whyNoCookieSession(SignedInRun run, AuthorizationServer server) {
-        if (!HttpUris.isSecureOrLoopback(server.authorizationEndpoint())) {
-            return Optional.of(SignedInSkips.plainHttpAuthorization(server.authorizationEndpoint()));
-        }
-        return server.whyEndpointsLeaveIssuerOrigin()
-                .or(() -> whyResourceLeavesMcpOrigin(run, server.resource()))
-                .map(SignedInSkips::splitOrigins)
-                .or(() -> whyUnapproved(URI.create(run.mcpEndpoint()), server.authorizationEndpoint()));
+        URI mcpEndpoint = URI.create(run.mcpEndpoint());
+        return SignedInSessionUse.whyNotApplicable(server, mcpEndpoint).map(SkipReason::notApplicable)
+                .or(() -> whyUnapproved(mcpEndpoint, server.authorizationEndpoint()));
     }
 
     private Optional<SkipReason> whyUnapproved(URI mcpEndpoint, URI authorizationEndpoint) {
         return consent.approvesSignInAt(authorizationEndpoint, mcpEndpoint)
                 ? Optional.empty()
                 : Optional.of(SignedInSkips.unapprovedServer(authorizationEndpoint.getHost(), mcpEndpoint.getHost()));
-    }
-
-    private static Optional<String> whyResourceLeavesMcpOrigin(SignedInRun run, URI resource) {
-        URI mcpEndpoint = URI.create(run.mcpEndpoint());
-        return HttpUris.sameOrigin(mcpEndpoint, resource)
-                ? Optional.empty()
-                : Optional.of("the protected resource " + resource + " is not on the origin of the MCP endpoint "
-                        + HttpUris.origin(mcpEndpoint));
     }
 }

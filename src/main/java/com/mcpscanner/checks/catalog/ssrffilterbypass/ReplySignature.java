@@ -21,9 +21,17 @@ final class ReplySignature {
     }
 
     static String of(HttpResponse response, ProbeUrl probe) {
+        return masked(response, probe, renderings(probe.host()));
+    }
+
+    static String sentHostOnly(HttpResponse response, ProbeUrl probe) {
+        return masked(response, probe, List.of(probe.host()));
+    }
+
+    private static String masked(HttpResponse response, ProbeUrl probe, List<String> hostRenderings) {
         String text = McpReply.in(response).message().map(ReplySignature::withoutId)
                 .orElseGet(() -> ReplyBody.text(response));
-        for (String rendering : renderings(probe.host())) {
+        for (String rendering : hostRenderings) {
             text = text.replace(rendering, HOST);
         }
         return response.statusCode() + " " + text.replace(HOST + ":" + probe.port(), HOST + ":§port");

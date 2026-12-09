@@ -1,5 +1,6 @@
 package com.mcpscanner.checks.catalog.ssrffilterbypass;
 
+import com.mcpscanner.checks.shared.collaborator.FakeCollaborator;
 import org.junit.jupiter.api.Test;
 
 import java.net.Inet4Address;
@@ -20,8 +21,10 @@ class AddressSpellingTest {
 
     @Test
     void spellsTheCollaboratorAddressTheSameWay() {
-        assertThat(AddressSpelling.values()).extracting(spelling -> spelling.controlHost(COLLABORATOR))
-                .containsExactly("[::ffff:c633:6407]", "[::ffff:198.51.100.7]", "0xc6336407", "3325256711", "0306.063.0144.07", "198.3367943");
+        assertThat(AddressSpelling.values()).extracting(spelling -> spelling.controlHost(
+                        new CollaboratorTarget(COLLABORATOR, FakeCollaborator.payload("abc123"))))
+                .containsExactly("[::ffff:c633:6407]", "[::ffff:198.51.100.7]", "0xc6336407", "3325256711",
+                        "0306.063.0144.07", "198.3367943");
     }
 
     private static Ipv4Literal collaborator() {

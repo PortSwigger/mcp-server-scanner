@@ -4,7 +4,11 @@ import burp.api.montoya.http.message.HttpRequestResponse;
 import com.mcpscanner.checks.api.OAuthSkipLog;
 import com.mcpscanner.checks.api.SkipReason;
 import com.mcpscanner.checks.shared.oauth.AuthorizationServer;
+import com.mcpscanner.checks.shared.oauth.CodeGrantClient;
+import com.mcpscanner.checks.shared.oauth.IssuedCode;
 import com.mcpscanner.checks.shared.oauth.OAuthHttp;
+import com.mcpscanner.checks.shared.oauth.UnattendedAuthorization;
+import com.mcpscanner.checks.shared.oauth.UnattendedAuthorizer;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -30,7 +34,7 @@ final class ConsentAudit {
         this.redemptionTests = "the code redemption and reuse tests for " + mcpEndpoint;
     }
 
-    List<ConsentFinding> run(ProbeClient client) {
+    List<ConsentFinding> run(CodeGrantClient client) {
         UnattendedAuthorization authorization = authorizer.authorize(client);
         if (authorization.code().isEmpty()) {
             skips.notRun(redemptionTests, noCodeReason(authorization));
@@ -46,7 +50,7 @@ final class ConsentAudit {
                 : SkipReason.notApplicable("the authorization endpoint issued no code without login or consent");
     }
 
-    private List<ConsentFinding> codeFindings(ProbeClient client, UnattendedAuthorization authorization,
+    private List<ConsentFinding> codeFindings(CodeGrantClient client, UnattendedAuthorization authorization,
                                               IssuedCode code) {
         FindingDraft draft = new FindingDraft(server.authorizationEndpoint())
                 .fact(AuthorizationFacts.issued(authorization))
@@ -65,7 +69,7 @@ final class ConsentAudit {
         return List.of(draft.fact(AuthorizationFacts.NO_TOKEN_ENDPOINT).as(unredeemedKind(sessionCreated)));
     }
 
-    private List<ConsentFinding> redeemed(CodeRedeemer redeemer, ProbeClient client, IssuedCode code,
+    private List<ConsentFinding> redeemed(CodeRedeemer redeemer, CodeGrantClient client, IssuedCode code,
                                           FindingDraft draft, boolean sessionCreated) {
         Redemption redemption = redeemer.redeem(code);
         return redemption.accessToken()
@@ -74,7 +78,7 @@ final class ConsentAudit {
                         .fact(AuthorizationFacts.REDEMPTION_NOT_ATTACHED).as(unredeemedKind(sessionCreated))));
     }
 
-    private List<ConsentFinding> judged(CodeRedeemer redeemer, ProbeClient client, IssuedCode code,
+    private List<ConsentFinding> judged(CodeRedeemer redeemer, CodeGrantClient client, IssuedCode code,
                                         Redemption redemption, FindingDraft draft, boolean sessionCreated) {
         AccessJudgement judgement = access.judge(redemption.accessToken().orElseThrow());
         FindingKind kind = FindingKind.forAccess(judgement.access(), sessionCreated);

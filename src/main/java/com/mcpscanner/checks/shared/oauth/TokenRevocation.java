@@ -26,17 +26,17 @@ public final class TokenRevocation {
         this.eventLog = eventLog;
     }
 
-    public void revoke(String clientId, List<IssuedToken> tokens) {
-        revoke(ClientCredentials.publicClient(clientId), tokens);
+    public List<IssuedToken> revoke(String clientId, List<IssuedToken> tokens) {
+        return revoke(ClientCredentials.publicClient(clientId), tokens);
     }
 
-    public void revoke(ClientCredentials client, List<IssuedToken> tokens) {
+    public List<IssuedToken> revoke(ClientCredentials client, List<IssuedToken> tokens) {
         if (tokens.isEmpty()) {
-            return;
+            return List.of();
         }
         if (revocationEndpoint.isEmpty()) {
             logLeft(client.clientId(), tokens, "the authorization server advertises no revocation endpoint");
-            return;
+            return tokens;
         }
         OAuthHttp cleanup = http.forCleanup();
         List<IssuedToken> unrevoked = tokens.stream()
@@ -45,6 +45,7 @@ public final class TokenRevocation {
             logLeft(client.clientId(), unrevoked,
                     "revocation at " + revocationEndpoint.get() + " was refused, rate-limited or unanswered");
         }
+        return unrevoked;
     }
 
     private static boolean revoked(OAuthHttp http, URI endpoint, ClientCredentials client, IssuedToken token) {

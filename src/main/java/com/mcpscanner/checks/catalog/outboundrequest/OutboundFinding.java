@@ -14,6 +14,9 @@ record OutboundFinding(AuditIssue issue, InteractionStrength strength) {
     }
 
     boolean isStrongerThan(OutboundFinding other) {
+        if (strength != other.strength) {
+            return strength == InteractionStrength.HTTP_REQUEST;
+        }
         return rating().isStrongerThan(other.rating());
     }
 }

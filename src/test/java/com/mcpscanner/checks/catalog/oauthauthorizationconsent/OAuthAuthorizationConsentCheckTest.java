@@ -8,6 +8,7 @@ import burp.api.montoya.scanner.audit.issues.AuditIssueSeverity;
 import com.mcpscanner.auth.BearerTokenAuthStrategy;
 import com.mcpscanner.checks.api.CheckKind;
 import com.mcpscanner.checks.shared.oauth.ScriptedHttp;
+import com.mcpscanner.checks.shared.oauth.UnattendedAuthorizer;
 import com.mcpscanner.logging.McpEventLog;
 import com.mcpscanner.testutil.MontoyaTestFactory;
 import org.junit.jupiter.api.BeforeEach;

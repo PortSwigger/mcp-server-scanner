@@ -2,17 +2,32 @@ package com.mcpscanner.checks.catalog.ssrffilterbypass;
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.stream.Stream;
 
-record Lead(AddressSpelling spelling, SentUrl loopback) {
+record Lead(LoopbackSpelling spelling, SentUrl loopback, boolean connects) {
 
-    static List<Lead> find(FieldSender sender, int targetPort, Refusal refusal) {
-        return Arrays.stream(AddressSpelling.values())
-                .map(spelling -> new Lead(spelling, sendLoopback(sender, spelling, targetPort)))
-                .filter(lead -> lead.loopback().answered() && !refusal.repeatedBy(lead.loopback()))
+    static List<Lead> find(FieldSender sender, int targetPort, Refusal refusal, String scheme) {
+        List<Lead> addresses = Arrays.stream(AddressSpelling.values())
+                .map(spelling -> send(sender, spelling, targetPort, scheme))
+                .filter(lead -> lead.notRefused(refusal))
+                .toList();
+        return Stream.concat(addresses.stream(), NameLeads.find(sender, targetPort, refusal, scheme).stream())
                 .toList();
     }
 
-    private static SentUrl sendLoopback(FieldSender sender, AddressSpelling spelling, int targetPort) {
-        return sender.send(ProbeUrl.loopback(spelling.loopbackHost(), targetPort));
+    static Lead send(FieldSender sender, LoopbackSpelling spelling, int port, String scheme) {
+        return new Lead(spelling, sender.send(ProbeUrl.loopback(scheme, spelling.loopbackHost(), port)), false);
+    }
+
+    boolean notRefused(Refusal refusal) {
+        return loopback.answered() && !refusal.repeatedBy(loopback);
+    }
+
+    Lead connecting() {
+        return new Lead(spelling, loopback, true);
+    }
+
+    Lead withLoopback(SentUrl kept) {
+        return new Lead(spelling, kept, connects);
     }
 }

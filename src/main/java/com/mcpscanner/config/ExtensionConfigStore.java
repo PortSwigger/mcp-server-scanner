@@ -7,6 +7,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.mcpscanner.mcp.McpObjectMapper;
 import com.mcpscanner.core.oauth.RegistrationMode;
+import com.mcpscanner.mcp.SsrfProbeSchemes;
 
 import java.util.List;
 import java.util.Map;
@@ -116,6 +117,24 @@ public final class ExtensionConfigStore {
 
     public void setRedirectMode(RedirectMode mode) {
         store.setString(SettingKey.REDIRECT_MODE.key(), Objects.requireNonNull(mode).name());
+        notifySettingsChanged();
+    }
+
+    public SsrfProbeSchemes ssrfProbeSchemes() {
+        String saved = store.getString(SettingKey.SSRF_PROBE_SCHEMES.key());
+        if (saved == null) {
+            return SsrfProbeSchemes.BOTH;
+        }
+        try {
+            return SsrfProbeSchemes.valueOf(saved);
+        } catch (IllegalArgumentException invalid) {
+            logging.logToError("Unknown saved SSRF probe schemes; using HTTP and HTTPS");
+            return SsrfProbeSchemes.BOTH;
+        }
+    }
+
+    public void setSsrfProbeSchemes(SsrfProbeSchemes schemes) {
+        store.setString(SettingKey.SSRF_PROBE_SCHEMES.key(), Objects.requireNonNull(schemes).name());
         notifySettingsChanged();
     }
 

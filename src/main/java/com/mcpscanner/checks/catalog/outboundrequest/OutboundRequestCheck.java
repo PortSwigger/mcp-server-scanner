@@ -5,6 +5,7 @@ import burp.api.montoya.http.message.HttpRequestResponse;
 import burp.api.montoya.scanner.ConsolidationAction;
 import burp.api.montoya.scanner.audit.insertionpoint.AuditInsertionPoint;
 import burp.api.montoya.scanner.audit.issues.AuditIssue;
+import burp.api.montoya.scanner.audit.issues.AuditIssueConfidence;
 import com.mcpscanner.checks.api.CheckDescriptor;
 import com.mcpscanner.checks.api.CheckLog;
 import com.mcpscanner.checks.api.ConnectionScoped;
@@ -14,11 +15,13 @@ import com.mcpscanner.checks.api.RateLimitedProbing;
 import com.mcpscanner.checks.api.SkipReason;
 import com.mcpscanner.checks.api.SkipSubject;
 import com.mcpscanner.checks.issue.IssueIdentity;
+import com.mcpscanner.checks.issue.IssueRating;
 import com.mcpscanner.checks.shared.collaborator.CollaboratorWatch;
 import com.mcpscanner.logging.McpEventLog;
 import com.mcpscanner.mcp.BurpNativeJsonRpcFields;
 
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -74,7 +77,16 @@ public final class OutboundRequestCheck implements InsertionPointCheck, Connecti
 
     @Override
     public ConsolidationAction consolidate(AuditIssue existingIssue, AuditIssue newIssue) {
-        return IssueIdentity.keepStrongerOfSameSubject(existingIssue, newIssue);
+        if (!IssueIdentity.sameSubjectUnderAnyName(existingIssue, newIssue)
+                || !Objects.equals(existingIssue.baseUrl(), newIssue.baseUrl())) {
+            return ConsolidationAction.KEEP_BOTH;
+        }
+        if (existingIssue.confidence() != newIssue.confidence()) {
+            return newIssue.confidence() == AuditIssueConfidence.FIRM
+                    ? ConsolidationAction.KEEP_NEW : ConsolidationAction.KEEP_EXISTING;
+        }
+        return IssueRating.of(newIssue).isStrongerThan(IssueRating.of(existingIssue))
+                ? ConsolidationAction.KEEP_NEW : ConsolidationAction.KEEP_EXISTING;
     }
 
     @Override

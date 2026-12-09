@@ -1,6 +1,7 @@
 package com.mcpscanner.checks.catalog.oauthauthorizationconsent;
 
 import com.mcpscanner.checks.shared.oauth.ClientCredentials;
+import com.mcpscanner.checks.shared.oauth.CodeGrantClient;
 import com.mcpscanner.checks.shared.oauth.TokenRevocation;
 
 import java.util.LinkedHashMap;
@@ -10,7 +11,7 @@ final class ProbeTokens {
 
     private final Map<ClientCredentials, TokenLedger> ledgers = new LinkedHashMap<>();
 
-    TokenLedger ledgerFor(ProbeClient client) {
+    TokenLedger ledgerFor(CodeGrantClient client) {
         return ledgers.computeIfAbsent(client.credentials(), credentials -> new TokenLedger());
     }
 

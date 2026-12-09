@@ -8,6 +8,8 @@ from dataclasses import dataclass, field
 from typing import Any, Protocol
 
 PUBLIC_AUTH_METHOD = "none"
+CODE_FLOW_GRANTS = ("authorization_code", "refresh_token")
+CLIENT_CREDENTIALS = "client_credentials"
 SOFTWARE_ID_TAIL_LENGTH = 16
 _ALPHANUMERIC = string.ascii_letters + string.digits
 
@@ -38,10 +40,18 @@ class RegisteredClient:
     auth_method: str = PUBLIC_AUTH_METHOD
     secret: str | None = None
     metadata: dict[str, Any] = field(default_factory=dict)
+    grant_types: tuple[str, ...] = CODE_FLOW_GRANTS
 
     @property
     def confidential(self) -> bool:
         return self.secret is not None
+
+    def allows(self, grant_type: str) -> bool:
+        return grant_type in self.grant_types
+
+    @property
+    def service_only(self) -> bool:
+        return self.grant_types == (CLIENT_CREDENTIALS,)
 
     def describe(self) -> dict[str, Any]:
         described = {
@@ -50,8 +60,8 @@ class RegisteredClient:
             "client_name": self.client_name,
             "redirect_uris": list(self.redirect_uris),
             "token_endpoint_auth_method": self.auth_method,
-            "grant_types": ["authorization_code", "refresh_token"],
-            "response_types": ["code"],
+            "grant_types": list(self.grant_types),
+            "response_types": [] if self.service_only else ["code"],
         }
         if self.secret is not None:
             described["client_secret"] = self.secret
@@ -93,7 +103,15 @@ class ClientRegistry:
             auth_method=auth_method,
             secret=None if auth_method == PUBLIC_AUTH_METHOD else secrets.token_urlsafe(24),
             metadata={k: v for k, v in metadata.items() if k not in {"client_id", "client_secret"}},
+            grant_types=requested_grants(metadata),
         )
         with self._lock:
             self._clients[client.client_id] = client
         return client
+
+
+def requested_grants(metadata: Mapping[str, Any]) -> tuple[str, ...]:
+    grants = metadata.get("grant_types")
+    if not isinstance(grants, list) or not grants:
+        return CODE_FLOW_GRANTS
+    return tuple(str(grant) for grant in grants)

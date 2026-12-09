@@ -54,6 +54,15 @@ class JsonSchemaDefaultsTest {
     }
 
     @Test
+    void aUrlNamedPromptArgumentGetsAnAbsoluteUrl() {
+        McpPromptDefinition prompt = new McpPromptDefinition("fetch", "",
+                List.of(new PromptArgument("url", "", true), new PromptArgument("reason", "", false)));
+
+        assertThat(PromptDefaults.arguments(prompt).toString())
+                .isEqualTo("{\"url\":\"https://example.com/\",\"reason\":\"test\"}");
+    }
+
+    @Test
     void stringPropertyDefaultsToTest() {
         String schema = """
                 {"properties":{"name":{"type":"string"}}}""";
@@ -606,6 +615,24 @@ class JsonSchemaDefaultsTest {
         assertThat(arguments.get("imageUrl").asText()).isEqualTo("https://example.com/");
         assertThat(arguments.get("target_url").asText()).isEqualTo("https://example.com/");
         assertThat(arguments.get("curl_options").asText()).isEqualTo("test");
+    }
+
+    @Test
+    void stringNamedWithAUrlOrLinkWordAnywhereIsAnAbsoluteUrl() throws Exception {
+        String schema = """
+                {"properties":{"link":{"type":"string"},"href":{"type":"string"},"url_to_fetch":{"type":"string"},
+                "pageLink":{"type":"string"},"urls":{"type":"array","items":{"type":"string"}},
+                "symlink":{"type":"string"},"hyperlocal":{"type":"string"}}}""";
+
+        JsonNode arguments = MAPPER.readTree(JsonSchemaDefaults.buildDefaultArgumentsJson(schema));
+
+        assertThat(arguments.get("link").asText()).isEqualTo("https://example.com/");
+        assertThat(arguments.get("href").asText()).isEqualTo("https://example.com/");
+        assertThat(arguments.get("url_to_fetch").asText()).isEqualTo("https://example.com/");
+        assertThat(arguments.get("pageLink").asText()).isEqualTo("https://example.com/");
+        assertThat(arguments.get("urls").get(0).asText()).isEqualTo("https://example.com/");
+        assertThat(arguments.get("symlink").asText()).isEqualTo("test");
+        assertThat(arguments.get("hyperlocal").asText()).isEqualTo("test");
     }
 
     @Test

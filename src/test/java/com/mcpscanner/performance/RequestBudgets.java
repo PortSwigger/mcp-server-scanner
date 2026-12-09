@@ -28,6 +28,7 @@ public final class RequestBudgets {
             Scan of one tool call, oauth-consent-structure-reflection       | 5
             Scan of one tool call, oauth-redirect-policy                    | 5
             Scan of one tool call, oauth-refresh-grant                      | 0
+            Scan of one tool call, oauth-token-audience                     | 5  | opaque held token, no protected resource metadata: discovery only (2 PRM locations, an anonymous ping, 2 metadata locations at the origin); a full run adds 3 baseline replays, then tier R: a refresh for a made-up resource (plus a restoring refresh when the authorization server rotates the refresh token, and an introspection for an opaque token) and up to 3 foreign-token replays, with no revocation because revoking a token of the session's own grant can end the session; when tier R does not decide, a registration, a token request, 3 foreign-token replays, a revocation per issued token (the refresh token first, when one was issued, then the access token) and a deletion; without client_credentials (signed-in session) the token request becomes an authorization request with up to 5 same-origin redirects and a code redemption
             Scan of one tool call, origin-host-admission                    | 0
             Scan of one tool call, outbound-request                         | 25
             Scan of one tool call, session-lifecycle                        | 17
@@ -35,6 +36,7 @@ public final class RequestBudgets {
             Scan of one tool call, sql-injection                            | 36
             Scan of one tool call, sibling-route-auth-parity                | 0
             Scan of one tool call, ssrf-filter-bypass                       | 0
+            Scan of one URL-valued tool call, ssrf-filter-bypass            | 57 | worst case with both schemes (29 with one): per scheme 2 refusal probes, 6 spellings and 4 host names (24 for both schemes when all are refused, 4 when there is no filter); for each name not refused a closed-port probe and, if that answers differently, one more on the target port, up to the first name shown to connect; then one repeated refusal and one Collaborator control per lead (6 spellings and 1 name); plus one target page GET shared by both schemes
             Scan of one tool call, unauthenticated-request-execution        | 14
             Scan of one tool call, unadvertised-capability                  | 10 | probe session handshake and close, up to 4 listings, setLevel, one unknown-method control; completion, subscribe and unsubscribe only when the scan selected a prompt or resource, so none for one tool call
             Unadvertised capability probes at connect, every family answering | 2 | completion, one unknown-method control; Burp Suite Professional only, only when completions is not advertised; Connect sends nothing that changes server state, so no setLevel or subscribe

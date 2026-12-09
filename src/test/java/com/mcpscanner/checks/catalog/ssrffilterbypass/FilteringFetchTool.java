@@ -13,6 +13,7 @@ import com.mcpscanner.checks.shared.collaborator.FakeCollaborator;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.function.IntFunction;
@@ -32,7 +33,7 @@ final class FilteringFetchTool {
     static final Set<String> DOTTED_ONLY_FILTER = Set.of("127.0.0.1", "0x7f000001", "2130706433", "0177.00.00.01",
             "127.1", "[::ffff:127.0.0.1]");
 
-    private static final Pattern URL_ARGUMENT = Pattern.compile("\"url\":\"(http://(\\[[^\\]]+\\]|[^/:\\[]+)[^\"]*)\"");
+    private static final Pattern URL_ARGUMENT = Pattern.compile("\"url\":\"(https?://(\\[[^\\]]+\\]|[^/:\\[]+)[^\"]*)\"");
     private static final Pattern PAYLOAD = Pattern.compile("/([a-z0-9]+)\\." + Pattern.quote(FakeCollaborator.DOMAIN));
 
     private final FakeCollaborator collaborator = new FakeCollaborator() {
@@ -57,6 +58,10 @@ final class FilteringFetchTool {
     private Predicate<String> parsedHost = host -> true;
     private Function<String, String> connectFailure = url -> "fetch failed";
     private Predicate<String> servesHomePage = host -> false;
+    private Function<String, Optional<String>> nameRefusal = host -> Optional.empty();
+    private Predicate<String> unresolvable = host -> false;
+    private Predicate<String> unansweredUrl = url -> false;
+    private boolean rejectHttpsNumericControls;
     private int answeredBeforeRateLimit = Integer.MAX_VALUE;
     private int quotaSpentFrom = Integer.MAX_VALUE;
     private IntFunction<String> refusal = received -> REFUSAL;
@@ -86,6 +91,30 @@ final class FilteringFetchTool {
 
     FilteringFetchTool servingTheHomePageOnLoopbackTo(Predicate<String> hosts) {
         this.servesHomePage = hosts;
+        return this;
+    }
+
+    FilteringFetchTool refusingNamesInTheirOwnWords(Predicate<String> names) {
+        return refusingNamesWith(host -> names.test(host) ? "Access to \"" + host + "\" is not allowed." : null);
+    }
+
+    FilteringFetchTool refusingNamesWith(Function<String, String> refusalOfName) {
+        this.nameRefusal = host -> Optional.ofNullable(refusalOfName.apply(host));
+        return this;
+    }
+
+    FilteringFetchTool notResolving(Predicate<String> names) {
+        this.unresolvable = names;
+        return this;
+    }
+
+    FilteringFetchTool notAnswering(Predicate<String> urls) {
+        this.unansweredUrl = urls;
+        return this;
+    }
+
+    FilteringFetchTool rejectingHttpsNumericControls() {
+        this.rejectHttpsNumericControls = true;
         return this;
     }
 
@@ -120,6 +149,9 @@ final class FilteringFetchTool {
 
     private HttpRequestResponse respond(HttpRequest request) {
         received.add(request);
+        if (urlArgument(request).filter(unansweredUrl).isPresent()) {
+            return HttpRequestResponse.httpRequestResponse(request, null);
+        }
         return HttpRequestResponse.httpRequestResponse(request, HttpResponse.httpResponse(withQuota(answer(request))));
     }
 
@@ -141,6 +173,11 @@ final class FilteringFetchTool {
         return toolResult(url.find() ? fetch(url.group(1), url.group(2)) : "no url");
     }
 
+    private static Optional<String> urlArgument(HttpRequest request) {
+        Matcher url = URL_ARGUMENT.matcher(request.bodyToString());
+        return url.find() ? Optional.of(url.group(1)) : Optional.empty();
+    }
+
     private String fetch(String url, String host) {
         if (!parsedHost.test(host)) {
             return "Invalid URL: " + url;
@@ -148,13 +185,23 @@ final class FilteringFetchTool {
         if (refusedHost.test(host)) {
             return refusal.apply(received.size());
         }
+        Optional<String> refusedName = nameRefusal.apply(host);
+        if (refusedName.isPresent()) {
+            return refusedName.get();
+        }
+        if (unresolvable.test(host)) {
+            return "Server not found: " + url;
+        }
         fetchedUrls.add(url);
         Matcher payload = PAYLOAD.matcher(url);
         if (payload.find()) {
+            if (rejectHttpsNumericControls && url.startsWith("https://")) {
+                return "TLS certificate name mismatch";
+            }
             collaborator.interact(FakeCollaborator.payload(payload.group(1)), InteractionType.HTTP);
             return "ok";
         }
-        return servesHomePage.test(host) ? HOME_PAGE : connectFailure.apply(url);
+        return servesHomePage.test(host) && !url.endsWith(":1/") ? HOME_PAGE : connectFailure.apply(url);
     }
 
     private static String toolResult(String text) {

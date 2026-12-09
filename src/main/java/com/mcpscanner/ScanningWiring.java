@@ -66,7 +66,8 @@ record ScanningWiring(RequestBuildingWiring requests,
         LaunchedSelections selections = new LaunchedSelections();
         CheckCatalog catalog = CheckCatalog.discover(
                 checkServices(foundation, scan, connection.scannerSession(), access, lateIssues)
-                        .withSignedInConsent(signedInConsent).withScanSelections(selections));
+                        .withSignedInConsent(signedInConsent).withScanSelections(selections)
+                        .withSsrfProbeSchemes(foundation.configStore()::ssrfProbeSchemes));
         ScanCheckRegistry checkRegistry = new ScanCheckRegistry(catalog, foundation.checkSettings(), foundation.eventLog(),
                 instrumentation, connection.upstreamExchanges(), connection.connectionReuse(), siteMap,
                 new ScannedLeaves(fields.addedArguments(), fields.metaEnvelopes(),

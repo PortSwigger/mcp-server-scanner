@@ -12,6 +12,7 @@ from typing import Any
 from jwt.algorithms import RSAAlgorithm
 
 from mcp_test_server.oauth.signer import KEY_ID, JwtSigner
+from mcp_test_server.oauth.token_ledger import TokenLedger
 from mcp_test_server.weakness import WeaknessSet
 
 
@@ -30,9 +31,10 @@ class InvalidToken(Exception):
 
 
 class TokenVerifier:
-    def __init__(self, signer: JwtSigner, weaknesses: WeaknessSet[JwtWeakness]) -> None:
+    def __init__(self, signer: JwtSigner, weaknesses: WeaknessSet[JwtWeakness], ledger: TokenLedger) -> None:
         self._signer = signer
         self._weaknesses = weaknesses
+        self._ledger = ledger
 
     def accepts(self, token: str) -> bool:
         try:
@@ -42,9 +44,15 @@ class TokenVerifier:
         return True
 
     def verify(self, token: str) -> dict[str, Any]:
+        claims = self._ledger.recorded(token) or self._signed_claims(token)
+        self._verify_claims(claims)
+        if self._ledger.revoked(claims.get("jti")):
+            raise InvalidToken("Revoked token")
+        return claims
+
+    def _signed_claims(self, token: str) -> dict[str, Any]:
         header, claims, signing_input, signature = _split(token)
         self._verify_signature(header, signing_input, signature)
-        self._verify_claims(claims)
         return claims
 
     def _verify_signature(self, header: dict[str, Any], signing_input: bytes, signature: bytes) -> None:

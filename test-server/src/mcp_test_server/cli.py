@@ -10,6 +10,8 @@ import uvicorn
 
 from mcp_test_server.app import build_app
 from mcp_test_server.modes import Mode
+from mcp_test_server.oauth.access_tokens import TokenFormat
+from mcp_test_server.oauth.refresh_policy import RefreshResource
 from mcp_test_server.oauth.server_context import ConsentMode
 from mcp_test_server.protocol.families import Family
 from mcp_test_server.protocol.versions import KNOWN_PROTOCOL_VERSIONS
@@ -34,6 +36,12 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--sessions", choices=[p.value for p in SessionPolicy])
     parser.add_argument("--response-mode", choices=[m.value for m in ResponseMode])
     parser.add_argument("--consent", choices=[m.value for m in ConsentMode])
+    parser.add_argument("--refresh-resource", choices=[m.value for m in RefreshResource],
+                        help="Whether a refresh_token grant honours a resource parameter (RFC 8707)")
+    parser.add_argument("--refresh-rotation", choices=["on", "off"],
+                        help="Issue a new refresh token on every refresh and invalidate the presented one")
+    parser.add_argument("--token-format", choices=[m.value for m in TokenFormat],
+                        help="Access tokens as signed JWTs or opaque strings kept server-side")
     parser.add_argument("--files-dir", type=Path)
     parser.add_argument("--request-log", type=Path, help="Append every received request to this JSONL file")
     parser.add_argument("--command-timeout", type=float)

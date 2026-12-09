@@ -7,6 +7,7 @@ import com.mcpscanner.config.ExtensionConfigStore;
 import com.mcpscanner.config.CapKind;
 import com.mcpscanner.config.ResourceCap;
 import com.mcpscanner.config.SignedInConsentSetting;
+import com.mcpscanner.mcp.SsrfProbeSchemes;
 import com.mcpscanner.ui.widgets.SwingHtmlGuard;
 import com.mcpscanner.ui.widgets.WrapLayout;
 import com.mcpscanner.ui.widgets.WrappingText;
@@ -53,7 +54,9 @@ public final class SettingsPanel extends JPanel {
             "Send to", "Authentication", "Limits", "Discovery", "SSE", "Traversal", "Ping", "TLS", "Network",
             "Streaming", "Defaults", "New projects");
     private static final Set<String> SCANNING_KEYWORDS = Set.of("Workers", "Concurrency", "Extension scan",
-            "Collect IDs", "OAuth consent", "Sign-in", "Passive");
+            "Collect IDs", "OAuth consent", "Sign-in", "Passive", "SSRF", "HTTPS", "HTTP");
+    private static final String SSRF_SCHEMES_EXPLANATION =
+            "Schemes used by the SSRF address filter bypass check. HTTP and HTTPS each get their own filter probes.";
     private static final String RESOURCE_LIMITS_EXPLANATION =
             "Limits that protect against hostile servers. Raise one if the Logger says it truncated a "
                     + "scan or discovery; leave blank for the default.";
@@ -68,6 +71,7 @@ public final class SettingsPanel extends JPanel {
     private final ExtensionConfigStore configStore;
     private final SettingsScope scope;
     private final JComboBox<RedirectMode> redirectModeSelector = new JComboBox<>(RedirectMode.values());
+    private final JComboBox<SsrfProbeSchemes> ssrfSchemesSelector = new JComboBox<>(SsrfProbeSchemes.values());
     private final WrappingText redirectExplanation = explanation(RedirectMode.METHOD_PRESERVING_SAME_ORIGIN.description());
     private final Map<ResourceCap, ResourceCapField> capFields = new EnumMap<>(ResourceCap.class);
     private final JCheckBox sendToAuthenticationCheckbox = SwingHtmlGuard.literal(new JCheckBox(), SEND_TO_AUTHENTICATION_LABEL);
@@ -110,6 +114,7 @@ public final class SettingsPanel extends JPanel {
         addCapRows(settings, CapKind.SAFETY_LIMIT);
         settings.add(Box.createVerticalStrut(16));
         addScanThroughput(settings);
+        addSsrfSchemes(settings);
         settings.add(checkboxRow(sendToAuthenticationCheckbox));
         settings.add(explanation(SEND_TO_AUTHENTICATION_EXPLANATION));
         settings.add(Box.createVerticalStrut(16));
@@ -131,6 +136,12 @@ public final class SettingsPanel extends JPanel {
             explainSelectedRedirectMode();
             if (!updatingFromConfig) {
                 whileSaving(() -> configStore.setRedirectMode((RedirectMode) redirectModeSelector.getSelectedItem()));
+            }
+        });
+        ssrfSchemesSelector.addActionListener(event -> {
+            if (!updatingFromConfig) {
+                whileSaving(() -> configStore.setSsrfProbeSchemes(
+                        (SsrfProbeSchemes) ssrfSchemesSelector.getSelectedItem()));
             }
         });
         sendToAuthenticationCheckbox.addActionListener(event -> saveSendToAuthentication());
@@ -209,6 +220,14 @@ public final class SettingsPanel extends JPanel {
         if (scope.includesScanning()) {
             addCapRows(settings, CapKind.SCAN_THROUGHPUT);
             settings.add(explanation(EXTENSION_SCAN_WORKERS_EXPLANATION));
+            settings.add(Box.createVerticalStrut(16));
+        }
+    }
+
+    private void addSsrfSchemes(JPanel settings) {
+        if (scope.includesScanning()) {
+            settings.add(labelAbove("SSRF probe schemes", ssrfSchemesSelector));
+            settings.add(explanation(SSRF_SCHEMES_EXPLANATION));
             settings.add(Box.createVerticalStrut(16));
         }
     }
@@ -315,6 +334,10 @@ public final class SettingsPanel extends JPanel {
                 redirectModeSelector.setSelectedItem(mode);
             }
             explainSelectedRedirectMode();
+            SsrfProbeSchemes schemes = configStore.ssrfProbeSchemes();
+            if (ssrfSchemesSelector.getSelectedItem() != schemes) {
+                ssrfSchemesSelector.setSelectedItem(schemes);
+            }
             capFields.values().forEach(ResourceCapField::refresh);
             sendToAuthenticationCheckbox.setSelected(configStore.handleSendToAuthentication());
             serverPingsCheckbox.setSelected(configStore.answerServerPings());
@@ -327,6 +350,10 @@ public final class SettingsPanel extends JPanel {
 
     JComboBox<RedirectMode> redirectModeSelectorForTest() {
         return redirectModeSelector;
+    }
+
+    JComboBox<SsrfProbeSchemes> ssrfSchemesSelectorForTest() {
+        return ssrfSchemesSelector;
     }
 
     String redirectExplanationForTest() {

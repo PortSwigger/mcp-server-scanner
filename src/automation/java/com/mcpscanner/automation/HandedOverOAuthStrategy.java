@@ -64,5 +64,10 @@ final class HandedOverOAuthStrategy implements AuthStrategy, RefreshGrantStore {
         public void adopt(IssuedTokens tokens) {
             HandedOverOAuthStrategy.this.adopt(tokens);
         }
+
+        @Override
+        public void adoptRefreshToken(String refreshToken) {
+            rotate(refreshToken);
+        }
     }
 }

@@ -19,6 +19,11 @@ record SentUrl(ProbeUrl probe, HttpRequestResponse exchange) {
                 .map(sent -> ReplySignature.of(exchange.response(), probe));
     }
 
+    Optional<String> sentHostSignature() {
+        return Optional.of(this).filter(SentUrl::answered)
+                .map(sent -> ReplySignature.sentHostOnly(exchange.response(), probe));
+    }
+
     SentUrl kept(HttpRequestResponse keptExchange) {
         return new SentUrl(probe, keptExchange);
     }

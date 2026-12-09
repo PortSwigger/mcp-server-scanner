@@ -1,4 +1,4 @@
-package com.mcpscanner.checks.catalog.oauthauthorizationconsent;
+package com.mcpscanner.checks.shared.oauth;
 
 import burp.api.montoya.http.message.HttpRequestResponse;
 
@@ -6,19 +6,19 @@ import java.net.URI;
 import java.util.List;
 import java.util.Optional;
 
-record UnattendedAuthorization(Optional<IssuedCode> code, List<HttpRequestResponse> exchanges,
+public record UnattendedAuthorization(Optional<IssuedCode> code, List<HttpRequestResponse> exchanges,
                                Optional<URI> sessionCreatedBy, boolean hopLimitReached, Optional<URI> callback) {
 
-    UnattendedAuthorization {
+    public UnattendedAuthorization {
         exchanges = List.copyOf(exchanges);
     }
 
-    static UnattendedAuthorization unanswered() {
+    public static UnattendedAuthorization unanswered() {
         return new UnattendedAuthorization(Optional.empty(), List.of(), Optional.empty(), false,
                 Optional.empty());
     }
 
-    int redirectsFollowed() {
+    public int redirectsFollowed() {
         return Math.max(0, exchanges.size() - 1);
     }
 }

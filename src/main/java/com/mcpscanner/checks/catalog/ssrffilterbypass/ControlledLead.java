@@ -11,18 +11,19 @@ import java.util.List;
 record ControlledLead(Lead lead, CollaboratorPayload payload, SentUrl control) {
 
     static List<ControlledLead> send(FieldSender sender, Ipv4Literal collaborator, List<Lead> leads,
-                                     PayloadSource payloads) {
+                                     PayloadSource payloads, String scheme) {
         List<ControlledLead> controlled = new ArrayList<>();
         for (Lead lead : leads) {
-            payloads.newPayload().ifPresent(payload -> controlled.add(send(sender, collaborator, lead, payload)));
+            payloads.newPayload().ifPresent(payload -> controlled.add(send(sender, collaborator, lead, payload,
+                    scheme)));
         }
         return controlled;
     }
 
     private static ControlledLead send(FieldSender sender, Ipv4Literal collaborator, Lead lead,
-                                       CollaboratorPayload payload) {
-        return new ControlledLead(lead, payload,
-                sender.send(ProbeUrl.control(lead.spelling().controlHost(collaborator), payload)));
+                                       CollaboratorPayload payload, String scheme) {
+        String host = lead.spelling().controlHost(new CollaboratorTarget(collaborator, payload));
+        return new ControlledLead(lead, payload, sender.send(ProbeUrl.control(scheme, host, payload)));
     }
 
     boolean fetchedBy(ObservedInteractions observed) {

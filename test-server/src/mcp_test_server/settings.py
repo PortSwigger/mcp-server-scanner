@@ -8,6 +8,8 @@ from pathlib import Path
 from typing import Any
 
 from mcp_test_server.modes import Mode
+from mcp_test_server.oauth.access_tokens import TokenFormat
+from mcp_test_server.oauth.refresh_policy import RefreshResource
 from mcp_test_server.oauth.server_context import ConsentMode
 from mcp_test_server.protocol.families import Family
 from mcp_test_server.protocol.versions import KNOWN_PROTOCOL_VERSIONS, parse_protocol_versions
@@ -31,6 +33,10 @@ class ServerSettings:
     sessions: SessionPolicy = SessionPolicy.REQUIRED
     response_mode: ResponseMode = ResponseMode.JSON
     consent: ConsentMode = ConsentMode.PROMPT
+    client_credentials: bool = True
+    refresh_resource: RefreshResource = RefreshResource.IGNORE
+    refresh_rotation: bool = False
+    token_format: TokenFormat = TokenFormat.JWT
     files_dir: Path | None = None
     request_log: Path | None = None
     command_timeout: float = 30.0
@@ -63,6 +69,10 @@ def _converters() -> dict[str, Any]:
         "sessions": SessionPolicy,
         "response_mode": ResponseMode,
         "consent": ConsentMode,
+        "client_credentials": _switch,
+        "refresh_resource": RefreshResource,
+        "refresh_rotation": _switch,
+        "token_format": TokenFormat,
         "files_dir": Path,
         "request_log": Path,
         "command_timeout": float,
@@ -70,6 +80,16 @@ def _converters() -> dict[str, Any]:
         "allowed_hosts": lambda value: tuple(str(item) for item in value),
         "protocol_versions": parse_protocol_versions,
     }
+
+
+def _switch(value: Any) -> bool:
+    if isinstance(value, bool):
+        return value
+    if str(value).lower() in ("on", "true", "1"):
+        return True
+    if str(value).lower() in ("off", "false", "0"):
+        return False
+    raise ValueError(f"Expected on or off, got {value!r}")
 
 
 def parse_vuln_assignments(assignments: list[str]) -> dict[str, str]:

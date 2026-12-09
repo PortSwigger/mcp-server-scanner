@@ -1,5 +1,6 @@
 package com.mcpscanner.scan;
 
+import java.util.Arrays;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
@@ -17,8 +18,9 @@ final class StringPlaceholder {
     private static final Set<String> DIRECTORY_NAMES = Set.of("dir", "folder", "cwd");
     private static final String DIRECTORY_NAME_MARKER = "directory";
     private static final String ABSOLUTE_URL = "https://example.com/";
-    private static final Pattern URL_NAME = Pattern.compile(
-            "(?i:^(url|uri)$)|(?i:[_-](url|uri)$)|[a-z](Url|URL|Uri|URI)$");
+    private static final Pattern WORD_BOUNDARY = Pattern.compile("[^A-Za-z0-9]+|(?<=[a-z0-9])(?=[A-Z])");
+    private static final Set<String> URL_WORDS = Set.of("url", "urls", "uri", "uris", "link", "links", "href",
+            "hrefs");
     private static final Map<String, String> BY_FORMAT = Map.ofEntries(
             Map.entry("email", "test@example.com"),
             Map.entry("idn-email", "test@example.com"),
@@ -56,7 +58,8 @@ final class StringPlaceholder {
     }
 
     private static boolean namesUrl(String name) {
-        return name != null && URL_NAME.matcher(name).find();
+        return name != null && Arrays.stream(WORD_BOUNDARY.split(name))
+                .anyMatch(word -> URL_WORDS.contains(word.toLowerCase(Locale.ROOT)));
     }
 
     private static boolean namesDirectory(String name) {
