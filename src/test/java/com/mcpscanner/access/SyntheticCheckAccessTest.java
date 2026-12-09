@@ -1,6 +1,7 @@
 package com.mcpscanner.access;
 
 import burp.api.montoya.http.message.requests.HttpRequest;
+import burp.api.montoya.scanner.audit.issues.AuditIssue;
 import com.mcpscanner.access.comparison.CrossIdentityComparison;
 import com.mcpscanner.access.comparison.CrossIdentityPorts;
 import com.mcpscanner.auth.BearerTokenAuthStrategy;
@@ -11,6 +12,7 @@ import com.mcpscanner.checks.api.crossidentity.FakeMcpTarget;
 import com.mcpscanner.checks.api.crossidentity.FakeReply;
 import com.mcpscanner.checks.api.crossidentity.SyntheticPrincipals;
 import com.mcpscanner.logging.McpEventLog;
+import com.mcpscanner.mcp.HttpOrigin;
 import com.mcpscanner.mcp.McpToolDefinition;
 import com.mcpscanner.scan.ScanTarget;
 import com.mcpscanner.testutil.ImmutableHttpRequest;
@@ -24,9 +26,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Executors;
 
 import static com.mcpscanner.access.AccessFixtures.ALICE;
+import static com.mcpscanner.access.AccessFixtures.BOB;
 import static com.mcpscanner.access.AccessFixtures.readOnlyTool;
 import static com.mcpscanner.access.AccessFixtures.tool;
 import static com.mcpscanner.access.AccessFixtures.toolKey;
@@ -43,6 +47,7 @@ class SyntheticCheckAccessTest {
     private final SyntheticCallLog calls = new SyntheticCallLog();
     private final FakeMcpTarget target = new FakeMcpTarget(request -> principal(request) == null
             ? FakeReply.unauthorized() : FakeReply.result("users: alice, bob"));
+    private final List<AuditIssue> issues = new CopyOnWriteArrayList<>();
     private AccessMatrix matrix;
 
     @BeforeEach
@@ -66,6 +71,27 @@ class SyntheticCheckAccessTest {
         assertThat(row.anonymous().outcome()).contains(AccessOutcome.REFUSED);
         assertThat(row.synthetic(Principal.FAKE_TOKEN_ID).outcome()).contains(AccessOutcome.SAME_RESULT);
         assertThat(calls.call(toolKey("list_users"), Principal.FAKE_TOKEN_ID)).isPresent();
+    }
+
+    @Test
+    void withOnlyThePrimaryConfiguredAFakeTokenGettingThePrimarysResultIsReportedAndShownOnItsCell() {
+        checkAccess(List.of(readOnlyTool("list_users")), tools -> true);
+
+        assertThat(issues).extracting(AuditIssue::name).containsExactly("MCP operation accepts a fake token");
+        AccessRow row = matrix.row(toolKey("list_users")).orElseThrow();
+        assertThat(row.synthetic(Principal.FAKE_TOKEN_ID).reported()).isTrue();
+        assertThat(row.reported()).isTrue();
+    }
+
+    @Test
+    void comparedUsersAndTheFakeTokenAreSentOnlyToTheConnectedEndpointsOrigin() {
+        fixtures.compare(BOB).lists(BOB, List.of(readOnlyTool("list_users")), List.of());
+
+        checkAccess(List.of(readOnlyTool("list_users")), tools -> true);
+
+        assertThat(target.sent()).extracting(FakeMcpTarget::principal).contains("bob-token", fakeToken());
+        assertThat(target.sent()).extracting(request -> HttpOrigin.of(request.httpService()))
+                .containsOnly(new HttpOrigin("https", "mcp.test", 443));
     }
 
     @Test
@@ -93,7 +119,7 @@ class SyntheticCheckAccessTest {
         OwnerRequests requests = new OwnerRequests(SyntheticCheckAccessTest::ownerRequest,
                 new IdentityRequests(fixtures::roster));
         CompletableFuture<AccessRunSummary> finished = new CompletableFuture<>();
-        Optional<AccessRun> run = new CheckAccessRunner(comparison, target.http(), requests, issue -> { },
+        Optional<AccessRun> run = new CheckAccessRunner(comparison, target.http(), requests, issues::add,
                 new WriteReplays(confirmations, ledger), runs, McpEventLog.noop())
                 .start(rows, approval, new AccessRunListener() {
                     @Override

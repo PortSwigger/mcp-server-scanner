@@ -18,7 +18,12 @@ public interface SignedInConsent {
         }
 
         @Override
-        public Optional<SignedInSession> cookieSession(URI authorizationEndpoint) {
+        public boolean approvesSignInAt(URI authorizationEndpoint, URI mcpEndpoint) {
+            return false;
+        }
+
+        @Override
+        public Optional<SignedInSession> cookieSession(URI authorizationEndpoint, URI mcpEndpoint) {
             return Optional.empty();
         }
 
@@ -32,7 +37,9 @@ public interface SignedInConsent {
 
     Optional<ScannerClient> scannerClient();
 
-    Optional<SignedInSession> cookieSession(URI authorizationEndpoint);
+    boolean approvesSignInAt(URI authorizationEndpoint, URI mcpEndpoint);
+
+    Optional<SignedInSession> cookieSession(URI authorizationEndpoint, URI mcpEndpoint);
 
     List<BrowserConsentObservation> browserObservations(URI authorizationEndpoint);
 }

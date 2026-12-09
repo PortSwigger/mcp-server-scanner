@@ -59,14 +59,14 @@ public final class ProbeSessions {
             return Optional.empty();
         }
         BurpSessionPorts ports = new BurpSessionPorts(http, endpoint, exchanges, requestOptions(), streaming);
-        return Optional.of(new ProbeEndpoint(connection(), ports, deletesSparing(base, ports),
+        return Optional.of(new ProbeEndpoint(connection(base), ports, deletesSparing(base, ports),
                 PROBE_CLIENT, HandshakeVersion.of(base.request())));
     }
 
     public SseProbeEndpoint sseEndpoint(HttpRequestResponse base, Http http,
                                                   Consumer<HttpRequestResponse> exchanges, SseProbeStreams streams) {
         RequestOptions options = requestOptions();
-        return new SseProbeEndpoint(connection(), streams,
+        return new SseProbeEndpoint(connection(base), streams,
                 messageUrl -> new BurpSessionPorts(http, messageUrl, exchanges, options, streaming), base.request().url(),
                 PROBE_CLIENT);
     }
@@ -82,8 +82,8 @@ public final class ProbeSessions {
                 .orElse(ports::delete);
     }
 
-    private McpConnection connection() {
+    private McpConnection connection(HttpRequestResponse base) {
         return new McpConnection(new McpFlow(BoundedBodyReader.MAX_RESPONSE_BYTES, MAX_FLOW_MESSAGES),
-                new StrategyCredentials(authStrategy.get()));
+                new StrategyCredentials(authStrategy.get().toward(base.httpService())));
     }
 }

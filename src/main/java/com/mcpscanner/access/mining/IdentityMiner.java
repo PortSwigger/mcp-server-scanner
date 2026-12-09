@@ -1,6 +1,7 @@
 package com.mcpscanner.access.mining;
 
 import com.mcpscanner.checks.api.Principal;
+import com.mcpscanner.identity.MinedPass;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -35,10 +36,20 @@ final class IdentityMiner {
         return !finished;
     }
 
-    List<Supplier<CallOutcome>> nextPass(int pass) {
+    String name() {
+        return identity.name();
+    }
+
+    List<MiningCall> planned(int pass) {
+        List<MiningCall> planned = pass == 1 ? kit.planner().firstPass() : kit.planner().fedPass(sightings);
+        return planned.stream().filter(call -> !sentCalls.contains(key(call))).filter(new DistinctCalls()::firstSeen)
+                .toList();
+    }
+
+    List<Supplier<CallOutcome>> sends(int pass, List<MiningCall> approved) {
         List<Supplier<CallOutcome>> sends = new ArrayList<>();
-        for (MiningCall call : approved(pass == 1 ? kit.planner().firstPass() : kit.planner().fedPass(sightings))) {
-            if (!allowance.reserve(StableExchange.SENDS_PER_CALL)) {
+        for (MiningCall call : approved) {
+            if (!allowance.reserve(StableExchange.sendsFor(call))) {
                 break;
             }
             sentCalls.add(key(call));
@@ -61,39 +72,34 @@ final class IdentityMiner {
     }
 
     private CallOutcome send(int pass, MiningCall first) {
-        List<Sighting> found = new ArrayList<>();
+        List<Sighting> sightings = new ArrayList<>();
         Optional<MiningCall> next = Optional.of(first);
         while (next.isPresent()) {
             MiningCall call = next.get();
             Optional<MiningStop> halted = kit.halt().stop();
             if (halted.isPresent()) {
-                return new CallOutcome(found, halted.get());
+                return new CallOutcome(sightings, halted.get());
             }
             Optional<StableExchange.Replies> replies = exchange.send(call);
             if (replies.isEmpty()) {
                 kit.halt().rateLimited();
-                return new CallOutcome(found, MiningStop.RATE_LIMITED);
+                return new CallOutcome(sightings, MiningStop.RATE_LIMITED);
             }
-            found.addAll(kit.replySightings().stable(call, replies.get().first(), replies.get().second(),
-                    OwnerEvidence.of(identity)));
+            MinedPass found = new MinedPass(pass, call.sent());
+            sightings.addAll(kit.replySightings().stable(call, replies.get().first(), replies.get().second(),
+                    OwnerEvidence.of(identity)).stream().map(sighting -> sighting.foundOn(found)).toList());
             kit.control().progress().progressed(new MiningStep(identity.id(), pass, allowance.sent()));
             next = nextPage(call, replies.get().first());
         }
-        return new CallOutcome(found, MiningStop.COMPLETED);
+        return new CallOutcome(sightings, MiningStop.COMPLETED);
     }
 
     private Optional<MiningCall> nextPage(MiningCall call, MiningReply reply) {
         return call instanceof MiningCall.ResourceListing listing && reply.usable()
                 ? listing.next(reply.result(), settings.listPages()).map(MiningCall.class::cast)
                         .filter(page -> sentCalls.add(key(page)))
-                        .filter(page -> allowance.reserve(StableExchange.SENDS_PER_CALL))
+                        .filter(page -> allowance.reserve(StableExchange.sendsFor(page)))
                 : Optional.empty();
-    }
-
-    private List<MiningCall> approved(List<MiningCall> planned) {
-        List<MiningCall> unsent = planned.stream().filter(call -> !sentCalls.contains(key(call)))
-                .filter(new DistinctCalls()::firstSeen).toList();
-        return new WriteCallScreen(kit.control().writes()).approved(identity.name(), unsent);
     }
 
     private static String key(MiningCall call) {

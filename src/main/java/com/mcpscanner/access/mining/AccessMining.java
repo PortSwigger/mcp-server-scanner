@@ -4,10 +4,12 @@ import com.mcpscanner.checks.api.Principal;
 import com.mcpscanner.identity.OwnedValueStore;
 import com.mcpscanner.logging.McpEventLog;
 import com.mcpscanner.mcp.McpToolDefinition;
+import com.mcpscanner.scan.GeneratedArgumentNotes;
 import com.mcpscanner.scan.ScanInventory;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.atomic.AtomicLong;
@@ -62,8 +64,8 @@ public final class AccessMining {
         return inputs.inventory().get().map(ScanInventory::tools).orElse(List.of());
     }
 
-    public List<McpToolDefinition> writeTools() {
-        return MiningPreferences.writeToolsIn(tools());
+    public List<String> callerNames() {
+        return AccessMiner.withAnonymous(inputs.roster().get().all()).stream().map(Principal::name).toList();
     }
 
     public MiningPreferences preferences() {
@@ -71,6 +73,11 @@ public final class AccessMining {
     }
 
     public Optional<MiningRun> start(MiningListener listener, WriteCallApproval approval) {
+        return start(listener, approval, MiningSelection.readOnlyPlus(Set.of()), Set.of());
+    }
+
+    public Optional<MiningRun> start(MiningListener listener, WriteCallApproval approval, MiningSelection selection,
+                                     Set<String> writeToolsConsentedUpFront) {
         Optional<ScanInventory> inventory = inputs.inventory().get();
         if (inventory.isEmpty()) {
             return Optional.empty();
@@ -80,8 +87,9 @@ public final class AccessMining {
             return Optional.empty();
         }
         MiningPlan plan = plan(inventory.get());
-        WriteCallApproval runApproval = new RunWriteApproval(approval);
-        worker.execute(() -> finish(run, plan, listener, mine(run, plan, listener, runApproval)));
+        WriteCallApproval runApproval = new RunWriteApproval(approval, writeToolsConsentedUpFront);
+        MiningSettings settings = preferences.settings().withSelection(selection);
+        worker.execute(() -> finish(run, plan, listener, mine(run, plan, settings, listener, runApproval)));
         return Optional.of(run);
     }
 
@@ -99,11 +107,12 @@ public final class AccessMining {
         return MiningPlan.of(inventory, inputs.roster().get(), inputs.primaryUserId().get());
     }
 
-    private MiningReport mine(MiningRun run, MiningPlan plan, MiningListener listener, WriteCallApproval approval) {
+    private MiningReport mine(MiningRun run, MiningPlan plan, MiningSettings settings, MiningListener listener,
+                              WriteCallApproval approval) {
         try {
             log.info("Collecting IDs started for " + plan.principals().size() + " users and " + Principal.ANONYMOUS_NAME);
-            MiningResult result = new AccessMiner(sender, preferences.settings(plan.inventory().tools()),
-                    sendWorkers.get())
+            GeneratedArgumentNotes.of(plan.inventory().tools()).forEach(line -> log.warn("Collecting IDs: " + line));
+            MiningResult result = new AccessMiner(sender, settings, sendWorkers.get())
                     .mine(plan.inventory(), plan.principals(),
                             new MiningControl(step -> listener.progressed(plan.nameOf(step.identityId()), step),
                                     run::cancelled, approval));

@@ -13,9 +13,20 @@ class RefreshWeakness(StrEnum):
     SCOPE_EXPANSION = "scope_expansion"
 
 
+class RefreshResource(StrEnum):
+    IGNORE = "ignore"
+    HONOUR = "honour"
+
+
 class RefreshPolicy:
-    def __init__(self, weaknesses: WeaknessSet[RefreshWeakness]) -> None:
+    def __init__(self, weaknesses: WeaknessSet[RefreshWeakness],
+                 resource: RefreshResource = RefreshResource.IGNORE, rotates: bool = False) -> None:
         self._weaknesses = weaknesses
+        self._resource = resource
+        self.rotates = rotates
+
+    def requested_resource(self, requested: str | None) -> str | None:
+        return requested if self._resource is RefreshResource.HONOUR and requested else None
 
     def client_authenticated(self, client: RegisteredClient, presented_secret: str | None) -> bool:
         if not client.confidential:

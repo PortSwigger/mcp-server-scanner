@@ -32,6 +32,7 @@ final class FakeJwtServer {
     private final List<Predicate<String>> acceptedForgeries = new ArrayList<>();
     private final Map<String, String> documents = new HashMap<>();
     private final List<HttpRequest> received = new ArrayList<>();
+    private final List<String> unresolvableHosts = new ArrayList<>();
     private boolean anonymousAllowed;
     private boolean anyBearerAllowed;
     private boolean claimsIgnored;
@@ -90,6 +91,11 @@ final class FakeJwtServer {
         return this;
     }
 
+    FakeJwtServer unresolvable(String host) {
+        unresolvableHosts.add(host);
+        return this;
+    }
+
     FakeJwtServer publishing(String url, String json) {
         documents.put(url, json);
         return this;
@@ -119,6 +125,9 @@ final class FakeJwtServer {
     }
 
     private HttpRequestResponse answer(HttpRequest request) {
+        if (unresolvableHosts.contains(request.httpService().host())) {
+            throw new RuntimeException(new java.net.UnknownHostException(request.httpService().host()));
+        }
         received.add(request);
         return HttpRequestResponse.httpRequestResponse(request, reply(request));
     }

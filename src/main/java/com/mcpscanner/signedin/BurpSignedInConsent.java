@@ -42,8 +42,19 @@ public final class BurpSignedInConsent implements SignedInConsent {
     }
 
     @Override
-    public Optional<SignedInSession> cookieSession(URI authorizationEndpoint) {
-        return optedIn() ? cookieJar.sessionFor(authorizationEndpoint) : Optional.empty();
+    public boolean approvesSignInAt(URI authorizationEndpoint, URI mcpEndpoint) {
+        boolean approved = SignInSite.sameHost(authorizationEndpoint, mcpEndpoint)
+                || setting.approvals().approves(authorizationEndpoint.getHost());
+        if (!approved) {
+            setting.approvals().refused(authorizationEndpoint.getHost());
+        }
+        return approved;
+    }
+
+    @Override
+    public Optional<SignedInSession> cookieSession(URI authorizationEndpoint, URI mcpEndpoint) {
+        return optedIn() && approvesSignInAt(authorizationEndpoint, mcpEndpoint)
+                ? cookieJar.sessionFor(authorizationEndpoint) : Optional.empty();
     }
 
     @Override

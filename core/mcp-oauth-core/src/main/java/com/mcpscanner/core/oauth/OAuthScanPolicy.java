@@ -53,7 +53,7 @@ public final class OAuthScanPolicy {
         String path = issuer.getRawPath() == null ? "" : issuer.getRawPath();
         return java.util.stream.Stream.of(
             safeHttpUri(origin(issuer) + "/.well-known/oauth-authorization-server" + path),
-            safeHttpUri(issuer.toString().replaceAll("/+$", "") + "/.well-known/openid-configuration"),
+            safeHttpUri(issuer.toString().replaceAll("(?<!/)/+$", "") + "/.well-known/openid-configuration"),
             safeHttpUri(origin(issuer) + "/.well-known/openid-configuration" + path))
             .filter(Objects::nonNull).distinct().toList();
     }

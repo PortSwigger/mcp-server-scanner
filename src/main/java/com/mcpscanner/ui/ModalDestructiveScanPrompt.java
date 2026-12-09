@@ -17,12 +17,12 @@ final class ModalDestructiveScanPrompt implements DestructiveScanPrompt {
 
     @Override
     public DestructiveScanConfirmation.Result ask(Component parent, List<McpToolDefinition> nonReadOnly,
-                                                  int selectedCount, String invoker) {
-        return askLines(parent, DestructiveScanConfirmation.scanLines(nonReadOnly, selectedCount, invoker));
+                                                  String invoker) {
+        return askLines(parent, ScanWriteWording.lines(nonReadOnly, invoker));
     }
 
     @Override
     public DestructiveScanConfirmation.Result askLines(Component parent, DestructiveScanConfirmation.Lines lines) {
-        return DestructiveScanConfirmation.promptLines(owner, parent, lines);
+        return DestructiveScanConfirmation.shell(lines).ask(owner, parent);
     }
 }

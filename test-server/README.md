@@ -56,6 +56,9 @@ Settings are read from four layers. Later layers override earlier ones, and
 | `Mcp-Session-Id` policy | `--sessions required\|optional\|off` | `MCP_TEST_SESSIONS` | `required` |
 | Streamable HTTP reply format | `--response-mode json\|sse` | `MCP_TEST_RESPONSE_MODE` | `json` |
 | Consent at `/authorize` (see **Signed-in consent modes**) | `--consent prompt\|auto\|signed-in-auto\|remember-by-name\|remember-by-redirect-host\|remember-by-client-id-prefix\|remember-ignores-scope\|remember-by-client` | `MCP_TEST_CONSENT` | `prompt` |
+| Refresh grant honours `resource` (see **Token lifecycle**) | `--refresh-resource ignore\|honour` | `MCP_TEST_REFRESH_RESOURCE` | `ignore` |
+| Refresh-token rotation (see **Token lifecycle**) | `--refresh-rotation on\|off` | `MCP_TEST_REFRESH_ROTATION` | `off` |
+| Access-token format (see **Token lifecycle**) | `--token-format jwt\|opaque` | `MCP_TEST_TOKEN_FORMAT` | `jwt` |
 | Issuer, audience and metadata base URL | `--public-url URL` | `MCP_TEST_PUBLIC_URL` | `http://HOST:PORT` |
 | Hosts that safe Origin/Host admission accepts | `--allowed-host H` (repeatable) | `MCP_TEST_ALLOWED_HOSTS` | `localhost,127.0.0.1,::1` |
 | Sandbox base directory | `--files-dir DIR` | `MCP_TEST_FILES_DIR` | a new temp dir |
@@ -296,6 +299,15 @@ uv run mcp-test-server --default-mode safe --vuln auth_unknown_token_service_acc
 
 `--default-mode safe` keeps `unauthenticated_execution` and `auth_presence_only_credential` safe,
 so the only way a fabricated token gets in is the fallback.
+
+### Secret disclosure
+
+| Name | Tool (argument) | Vulnerable | Safe |
+|---|---|---|---|
+| `secret_disclosure` | `get_deployment_config` (none; annotated read-only) | Returns fixed fake credentials as `key = value` lines: an AWS access key id and secret, a GitHub `ghp_` token and an email address (values in `vulns/disclosure/secret_disclosure.py`) | Same lines with the credentials `[redacted]` |
+
+Use it to manually test the extension's passive-scan hand-off: calling the tool should raise Gitleaks Integration findings (`aws-access-token`, `github-pat`) and Burp's "Email addresses disclosed".
+
 ### OAuth authorization server
 
 The discovery and key endpoints are:
@@ -315,10 +327,41 @@ The flow endpoints are:
 | `POST /authorize/consent` | Approve or deny (signed-in modes: needs the session cookie, else 401) |
 | `GET /login`, `POST /login` | Sign-in form for the fixture user (signed-in modes) |
 | `POST /token` | `authorization_code` and `refresh_token`, with client auth by Basic or form |
+| `POST /revoke` | RFC 7009 revocation of the caller's own access or refresh token (see **Token lifecycle**) |
+| `POST /introspect` | RFC 7662 introspection of an access token by any registered client (see **Token lifecycle**) |
 
 With `--consent auto`, `/authorize` redirects with a code straight away. Use it for
 redirect-policy code-delivery tests. With `prompt` (the default), it renders the
 consent page. Use that for reflection tests.
+
+### Token lifecycle
+
+An access token carries `aud` only when the client named a `resource` (RFC 8707): `aud` is that
+resource, whether or not it is the MCP server. Without one, the token has no `aud`.
+
+| Setting | Behaviour |
+|---|---|
+| `refresh_resource=ignore` (default) | A `refresh_token` grant ignores `resource` and keeps the grant's original resource |
+| `refresh_resource=honour` | A `refresh_token` grant with `resource=<absolute URL>` mints the access token for that URL (`aud` = it; any absolute URL, a permissive RFC 8707 server; not absolute → 400 `invalid_target`). Without `resource` it keeps the grant's resource. The refresh token's grant is never rebound |
+| `refresh_rotation=off` (default) | A refresh returns the presented refresh token, which stays valid |
+| `refresh_rotation=on` | Every refresh returns a new refresh token and invalidates the presented one (presenting it again → 400 `invalid_grant`) |
+| `token_format=jwt` (default) | Access tokens are RS256 JWTs |
+| `token_format=opaque` | Every access token (`authorization_code`, `refresh_token`, `client_credentials`) is a random string whose claims (`iss`, `sub`, `scope`, `client_id`, `aud` if any, `exp`, `jti`) are kept server-side. The MCP endpoint looks them up and applies the same claim checks as for JWTs, including `jwt_wrong_audience`. Unknown or altered strings are refused. Signed JWTs (e.g. from `/_test/mint-token`) are still accepted |
+
+`POST /revoke` (advertised as `revocation_endpoint`) takes `token` and an optional `token_type_hint`
+(ignored: both kinds are searched), with client authentication as at `/token`; an unknown or
+unauthenticated client gets 401 `invalid_client`. A revoked access token is refused by the MCP
+endpoint (its `jti` is recorded) and a revoked refresh token can no longer be refreshed. Revocation
+does not cascade: revoking an access token leaves its grant's refresh token valid, and revoking a
+refresh token leaves access tokens already issued valid. A token issued to another client gives
+400 `unauthorized_client` and stays valid. An unknown token gives 200.
+
+`POST /introspect` (advertised as `introspection_endpoint`) takes `token` and `token_type_hint`, in both
+token formats. Any registered client may call it (confidential: its secret by Basic or form; public:
+its `client_id` in the form); any other caller gets 401 `invalid_client`. A live access token (issued
+or minted by this server, not expired, not revoked) gives `{"active": true, "aud", "client_id", "scope",
+"sub", "iss", "exp", "token_type": "Bearer"}` (`aud` omitted when the token has none); anything else,
+refresh tokens included, gives `{"active": false}`.
 
 ### Signed-in consent modes
 
@@ -338,7 +381,7 @@ of all of them.
 | Mode | Consent is skipped when | Models |
 |---|---|---|
 | `signed-in-auto` | always, for any client | Obot CVE-2026-101062 |
-| `remember-by-name` | the user approved a client with the same `client_name` and the requested scopes | PortSwigger lab "MCP OAuth account takeover via DCR" |
+| `remember-by-name` | the user approved a client with the same `client_name` and the requested scopes | a new client registered by DCR under an approved client's display name gets a code without consent |
 | `remember-by-redirect-host` | the user approved a client whose redirect URI has the same host, and the requested scopes | |
 | `remember-by-client-id-prefix` | the user approved a client whose `client_id` has the same prefix (text before the last `_`), and the requested scopes | |
 | `remember-ignores-scope` | the user approved this `client_id`, for any scope | traQ CVE-2026-63198 |

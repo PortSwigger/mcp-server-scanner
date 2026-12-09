@@ -54,7 +54,7 @@ class AccessComparisonRunTest {
             () -> Map.of("Authorization", "Bearer A"), Optional.empty(), Map.of());
 
     private final McpEventLog eventLog = new McpEventLog(null);
-    private final RecordingLedger ledger = new RecordingLedger();
+    private final RecordingLedger ledger = new RecordingLedger().replayingWrites();
     private final List<Principal> compared = new ArrayList<>(List.of(PEER));
     private Principal owner = ComparisonHarness.owner(Optional.empty());
 

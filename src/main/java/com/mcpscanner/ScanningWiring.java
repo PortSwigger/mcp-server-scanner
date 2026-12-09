@@ -2,6 +2,7 @@ package com.mcpscanner;
 
 import burp.api.montoya.MontoyaApi;
 import com.mcpscanner.auth.CurrentAuthHolder;
+import com.mcpscanner.auth.OriginBoundAuth;
 import com.mcpscanner.checks.api.CheckCatalog;
 import com.mcpscanner.checks.api.CheckServices;
 import com.mcpscanner.checks.api.SignedInConsent;
@@ -22,6 +23,7 @@ import com.mcpscanner.logging.McpEventLog;
 import com.mcpscanner.access.mining.MinedValueRule;
 import com.mcpscanner.access.mining.MiningPreferences;
 import com.mcpscanner.config.ExtensionConfigStore;
+import com.mcpscanner.mcp.LaunchedSelections;
 import com.mcpscanner.mcp.McpRequestNames;
 import com.mcpscanner.scan.EngineScans;
 import com.mcpscanner.scan.McpScanLauncher;
@@ -32,6 +34,7 @@ import com.mcpscanner.scan.ScanDestinations;
 import com.mcpscanner.scan.ScanGenerationSettings;
 import com.mcpscanner.scan.ScanLabels;
 import com.mcpscanner.scan.ScanModeSetting;
+import com.mcpscanner.scan.SelectionRememberingScans;
 import com.mcpscanner.scan.SendToConnectionPolicy;
 import com.mcpscanner.scan.request.BaseRememberingRenderer;
 import com.mcpscanner.scan.request.ScanMessageRenderer;
@@ -48,7 +51,7 @@ record ScanningWiring(RequestBuildingWiring requests,
                       IdentityRegistry identities,
                       OwnerArgumentSource scanOwnerArguments,
                       ScanFoundation scan,
-                      EngineScans engineScans) {
+                      SelectionRememberingScans mcpOnlyScans) {
 
     static ScanningWiring create(MontoyaApi api, ExtensionFoundation foundation, ConnectionWiring connection,
                                  RequestBuildingWiring requests, AccessWiring access, ScanFoundation scan,
@@ -60,27 +63,29 @@ record ScanningWiring(RequestBuildingWiring requests,
         IssueDestination siteMap = (check, issues, scanContext) ->
                 engine.addIssues(check, issues, scanContext.map(ScanningWiring::credit));
         LateIssueRouter lateIssues = new LateIssueRouter(siteMap);
+        LaunchedSelections selections = new LaunchedSelections();
         CheckCatalog catalog = CheckCatalog.discover(
                 checkServices(foundation, scan, connection.scannerSession(), access, lateIssues)
-                        .withSignedInConsent(signedInConsent));
+                        .withSignedInConsent(signedInConsent).withScanSelections(selections)
+                        .withSsrfProbeSchemes(foundation.configStore()::ssrfProbeSchemes));
         ScanCheckRegistry checkRegistry = new ScanCheckRegistry(catalog, foundation.checkSettings(), foundation.eventLog(),
                 instrumentation, connection.upstreamExchanges(), connection.connectionReuse(), siteMap,
                 new ScannedLeaves(fields.addedArguments(), fields.metaEnvelopes(),
                         connection.proxyDroppedChanges()::dropsEveryChange),
-                ScanQueueBypass.through(connection.burpHttp()));
+                ScanQueueBypass.through(connection.burpHttp(), connection.receivedExchanges()));
         lateIssues.routeThrough(checkRegistry);
         checkRegistry.registerWith(api.scanner()::registerActiveScanCheck);
         EngineScans engineScans = engineScans(engine, foundation.identities(), connection.scannerSession());
         McpScanLauncher scanLauncher = scanLauncher(api, foundation, connection, fields, engineScans,
                 launchRenderer.apply(new BaseRememberingRenderer(requests.requestRenderer(), connection.launchedBases())),
                 checkRegistry::auditStarting,
-                access.preComparisonDiscovery());
+                access.preComparisonDiscovery(), selections);
         connection.clientManager().addConnectionLostListener(
                 () -> scanLauncher.failRunningScans(McpClientManager.CONNECTION_LOST));
         return new ScanningWiring(requests, catalog, checkRegistry, fields.generationSettings(),
                 new ScanModeSetting(foundation.configStore()), scanLauncher,
                 foundation.identities(), scanOwnerArguments(foundation.identities(), foundation.configStore()),
-                scan, engineScans);
+                scan, new SelectionRememberingScans(engineScans, selections));
     }
 
     CurrentAuthHolder authHolder() {
@@ -122,12 +127,13 @@ record ScanningWiring(RequestBuildingWiring requests,
     private static McpScanLauncher scanLauncher(MontoyaApi api, ExtensionFoundation foundation,
                                                 ConnectionWiring connection, ScanFieldWiring fields,
                                                 EngineScans engineScans, ScanMessageRenderer renderer,
-                                                Runnable auditStarting, PreComparisonDiscovery discovery) {
+                                                Runnable auditStarting, PreComparisonDiscovery discovery,
+                                                LaunchedSelections selections) {
         McpEventLog eventLog = foundation.eventLog();
         return new McpScanLauncher(api.logging(), renderer, connection.sseProxy()::captureScanConnection,
                 fields.templateExpansions(), fields.addedArguments(), metaEnvelopeCarriers(fields, eventLog),
                 ScanDestinations.of(api.scanner(), api.burpSuite(), eventLog, engineScans, auditStarting),
-                new RunningScans(eventLog, api.burpSuite()), discovery);
+                new RunningScans(eventLog, api.burpSuite()), discovery, selections);
     }
 
     private static MetaEnvelopeCarriers metaEnvelopeCarriers(ScanFieldWiring fields, McpEventLog eventLog) {
@@ -138,7 +144,8 @@ record ScanningWiring(RequestBuildingWiring requests,
     private static CheckServices checkServices(ExtensionFoundation foundation, ScanFoundation scan,
                                                McpScannerSession session, AccessWiring access,
                                                LateIssueRouter lateIssues) {
-        return new CheckServices(foundation.eventLog(), access.authHolder(), scan.collaboratorWatch(),
+        return new CheckServices(foundation.eventLog(), new OriginBoundAuth(access.authHolder(),
+                session::credentialOrigins), scan.collaboratorWatch(),
                 session::probeBaselineService, access.roster(), access.ledger(), access.listings(),
                 session::probeSseStreams, lateIssues, scan.fields().burpNativeFields());
     }

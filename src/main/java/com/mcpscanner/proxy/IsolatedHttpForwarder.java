@@ -9,6 +9,7 @@ import com.mcpscanner.mcp.McpHeaders;
 import com.mcpscanner.core.connection.ConnectionAuthException;
 import com.mcpscanner.core.connection.CredentialProviders;
 import com.mcpscanner.core.connection.McpConnection;
+import com.mcpscanner.core.protocol.HandshakeErrorReplyException;
 import com.mcpscanner.core.protocol.McpFlow;
 import com.mcpscanner.core.protocol.McpRequests;
 
@@ -51,7 +52,7 @@ final class IsolatedHttpForwarder {
             return proxyResponse(session.send(new McpRequests.Request(body,
                     Map.of(McpHeaders.PROTOCOL_VERSION, session.session().version()))));
         } catch (IllegalArgumentException | ConnectionAuthException failure) {
-            return exchange.refusal().map(IsolatedHttpForwarder::proxyResponse).orElseThrow(() -> failure);
+            return exchange.serverAnswerTo(failure).map(IsolatedHttpForwarder::proxyResponse).orElseThrow(() -> failure);
         } finally {
             deleteSessions(connection, credentials, exchange);
         }
@@ -61,10 +62,21 @@ final class IsolatedHttpForwarder {
         Map<String, String> credentials = isolatedCredentials(incoming);
         var exchange = new IsolatedExchange(connection, protocolVersion(connection));
         try {
-            return proxyResponse(exchange.send(new McpRequests.Request(body, credentials)));
+            return proxyResponse(exchange.send(new McpRequests.Request(body, initializeHeaders(incoming, credentials))));
         } finally {
             deleteSessions(connection, credentials, exchange);
         }
+    }
+
+    private Map<String, String> initializeHeaders(Map<String, String> incoming, Map<String, String> credentials) {
+        Map<String, String> headers = new HashMap<>(credentials);
+        incoming.forEach((name, value) -> {
+            if (name.equalsIgnoreCase(McpHeaders.PROTOCOL_VERSION)
+                    || name.equalsIgnoreCase(McpHeaders.SESSION_ID) && !scannerSession.isIssuedSessionId(value)) {
+                headers.put(name, value);
+            }
+        });
+        return headers;
     }
 
     private static Map<String, String> isolatedCredentials(Map<String, String> incoming) {
@@ -108,15 +120,13 @@ final class IsolatedHttpForwarder {
             return response;
         }
 
-        private Optional<McpFlow.HttpResponse> refusal() {
-            return Optional.ofNullable(last.get()).filter(response -> UpstreamRefusal.isRefusal(response.status()));
+        private Optional<McpFlow.HttpResponse> serverAnswerTo(RuntimeException failure) {
+            return Optional.ofNullable(last.get()).filter(response -> UpstreamRefusal.isRefusal(response.status())
+                    || failure instanceof HandshakeErrorReplyException);
         }
 
         private McpFlow.HttpResponse sendUpstream(McpRequests.Request framed) {
             String version = headerValue(framed.headers(), McpHeaders.PROTOCOL_VERSION, preferredVersion);
-            framed.headers().forEach((name, value) -> {
-                if (name.equalsIgnoreCase(McpHeaders.SESSION_ID)) sessions.put(value, version);
-            });
             ProtocolHttpRequest request = guard.use(connection,
                     () -> requests.post(connection.endpoint(), framed.body(), framed.headers()));
             try (ProtocolHttpResponse response = upstream.send(request)) {
@@ -138,7 +148,8 @@ final class IsolatedHttpForwarder {
             response.headers().forEach((name, values) -> headers.put(name, String.join(", ", values)));
             headers.keySet().removeIf("Content-Type"::equalsIgnoreCase);
             headers.put("Content-Type", converted.contentType());
-            return new McpFlow.HttpResponse(converted.statusCode(), Map.copyOf(headers), converted.body(), true);
+            return new McpFlow.HttpResponse(converted.statusCode(), Map.copyOf(headers), converted.body(), true,
+                    response.headers());
         }
     }
 
@@ -174,6 +185,6 @@ final class IsolatedHttpForwarder {
 
     static ProxyResponse proxyResponse(McpFlow.HttpResponse response) {
         return new ProxyResponse(response.status(), response.headers().getOrDefault("Content-Type", "application/json"),
-                response.body(), RelayedHeaders.of(response.headers()));
+                response.body(), RelayedHeaders.of(response.headerFields()));
     }
 }

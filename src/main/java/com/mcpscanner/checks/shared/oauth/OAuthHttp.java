@@ -5,15 +5,21 @@ import burp.api.montoya.http.message.HttpRequestResponse;
 import burp.api.montoya.http.message.requests.HttpRequest;
 import burp.api.montoya.http.message.responses.HttpResponse;
 import com.mcpscanner.http.BareRequests;
+import com.mcpscanner.http.CleanupSends;
 import com.mcpscanner.http.EmptyResponse;
 import com.mcpscanner.http.OutsideScanQueue;
+import com.mcpscanner.http.UnreachableHost;
 import com.mcpscanner.mcp.BurpStreamingRefusal;
+import com.mcpscanner.mcp.Sleeper;
 import com.mcpscanner.mcp.TooManyRequests;
 
 import java.net.URI;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Supplier;
 
 public final class OAuthHttp {
 
@@ -22,15 +28,35 @@ public final class OAuthHttp {
     public enum NoAnswer {
         RATE_LIMITED,
         STREAMED_REPLY,
-        NO_RESPONSE
+        NO_RESPONSE,
+        UNREACHABLE
     }
 
     private final Http http;
+    private final Sleeper sleeper;
+    private final Optional<CleanupWait> cleanupWait;
     private final AtomicReference<HttpResponse> rateLimitReply = new AtomicReference<>();
     private final AtomicReference<NoAnswer> missedSinceLastSuccess = new AtomicReference<>();
+    private final Set<String> unreachableHosts = ConcurrentHashMap.newKeySet();
 
     public OAuthHttp(Http http) {
+        this(http, Sleeper.THREAD);
+    }
+
+    OAuthHttp(Http http, Sleeper sleeper) {
+        this(http, sleeper, Optional.empty());
+    }
+
+    private OAuthHttp(Http http, Sleeper sleeper, Optional<CleanupWait> cleanupWait) {
         this.http = http;
+        this.sleeper = sleeper;
+        this.cleanupWait = cleanupWait;
+    }
+
+    public OAuthHttp forCleanup() {
+        OAuthHttp cleanup = new OAuthHttp(http, sleeper, Optional.of(new CleanupWait(sleeper)));
+        rateLimitReply().ifPresent(cleanup.rateLimitReply::set);
+        return cleanup;
     }
 
     public boolean rateLimited() {
@@ -39,6 +65,10 @@ public final class OAuthHttp {
 
     public Optional<NoAnswer> noAnswer() {
         return rateLimited() ? Optional.of(NoAnswer.RATE_LIMITED) : Optional.ofNullable(missedSinceLastSuccess.get());
+    }
+
+    public Set<String> unreachableHosts() {
+        return Set.copyOf(unreachableHosts);
     }
 
     Optional<HttpResponse> rateLimitReply() {
@@ -84,21 +114,43 @@ public final class OAuthHttp {
     }
 
     public Optional<HttpRequestResponse> send(HttpRequest request) {
-        if (rateLimited()) {
+        if (rateLimited() && !waitedOut()) {
             return Optional.empty();
         }
         try {
-            return answered(exchange(http, request));
+            return answered(cleanupWait.isPresent()
+                    ? CleanupSends.during(() -> OutsideScanQueue.send(http, request))
+                    : OutsideScanQueue.send(http, request));
         } catch (RuntimeException failure) {
             if (BurpStreamingRefusal.refused(failure)) {
                 return missed(NoAnswer.STREAMED_REPLY);
+            }
+            if (UnreachableHost.is(failure)) {
+                unreachableHosts.add(request.httpService().host());
+                return missed(NoAnswer.UNREACHABLE);
             }
             throw failure;
         }
     }
 
+    private boolean waitedOut() {
+        cleanupWait.ifPresent(wait -> wait.waitOut(rateLimitReply.getAndSet(null)));
+        return cleanupWait.isPresent();
+    }
+
+    public static <T> T cleanup(Supplier<T> sends) {
+        return CleanupSends.during(sends);
+    }
+
     public static HttpRequestResponse exchange(Http http, HttpRequest request) {
-        return OutsideScanQueue.send(http, request);
+        try {
+            return OutsideScanQueue.send(http, request);
+        } catch (RuntimeException failure) {
+            if (UnreachableHost.is(failure)) {
+                return null;
+            }
+            throw failure;
+        }
     }
 
     Optional<HttpRequestResponse> answered(HttpRequestResponse exchange) {

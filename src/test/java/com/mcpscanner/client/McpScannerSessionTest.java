@@ -1,5 +1,6 @@
 package com.mcpscanner.client;
 
+import com.mcpscanner.mcp.HttpOrigin;
 import com.mcpscanner.auth.AuthStrategy;
 import com.mcpscanner.auth.BearerTokenAuthStrategy;
 import com.mcpscanner.auth.NoAuthStrategy;
@@ -562,6 +563,7 @@ class McpScannerSessionTest {
         assertThat(posts).allMatch(request -> request.headers().firstValue("Authorization")
                 .orElse("").equals("Bearer test"));
         assertThat(session.resolvedEndpoint()).isEqualTo("http://127.0.0.1:3002/moved/message");
+        assertThat(session.credentialOrigins()).contains(new HttpOrigin("http", "127.0.0.1", 3002));
 
         int postsBeforeModeChange = posts.size();
         redirectMode.set(RedirectMode.METHOD_PRESERVING_SAME_ORIGIN);

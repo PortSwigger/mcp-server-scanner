@@ -91,17 +91,6 @@ public final class OperationSeed {
         return withEnvelope(target, copy);
     }
 
-    public HttpRequest withAbsentTarget(HttpRequest target, AbsentValues absent) {
-        ObjectNode copy = envelope.deepCopy();
-        ObjectNode params = (ObjectNode) copy.path("params");
-        if (toolCall()) {
-            params.put("name", absent.name());
-        } else {
-            params.put(Leaf.URI, absent.uri(item.name()));
-        }
-        return withEnvelope(target, copy);
-    }
-
     private ObjectNode params() {
         return (ObjectNode) envelope.path("params");
     }

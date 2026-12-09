@@ -2,7 +2,6 @@ package com.mcpscanner.ui;
 
 import com.mcpscanner.mcp.McpToolDefinition;
 import com.mcpscanner.mcp.ToolAnnotations;
-import com.mcpscanner.ui.widgets.SwingHtmlGuard;
 
 class ToolTableModel extends SelectableInventoryTableModel<McpToolDefinition> {
 
@@ -52,7 +51,7 @@ class ToolTableModel extends SelectableInventoryTableModel<McpToolDefinition> {
         if (value == null) {
             return;
         }
-        sb.append("  |  ").append(name).append('=').append(SwingHtmlGuard.escapeHtml(value.toString()));
+        sb.append("  |  ").append(name).append('=').append(value);
     }
 
     @Override

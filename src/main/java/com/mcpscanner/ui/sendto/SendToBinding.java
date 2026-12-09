@@ -4,6 +4,7 @@ import javax.swing.JComponent;
 import javax.swing.JPopupMenu;
 import javax.swing.KeyStroke;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -24,6 +25,10 @@ public final class SendToBinding<T> {
 
     public JPopupMenu popupFor(T item) {
         return menu.popupFor(requestFor.apply(item));
+    }
+
+    SendAllBatch batchOf(List<T> items, String noun) {
+        return new SendAllBatch(noun, items.stream().map(requestFor).toList());
     }
 
     public Optional<String> unavailableReason() {

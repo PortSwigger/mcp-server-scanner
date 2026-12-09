@@ -25,6 +25,7 @@ final class CrossIdentityComparisonRun implements AccessComparisonRun {
     private final SameCredentialNotice notice;
     private final AccessIssues issues;
     private final SyntheticCalls synthetic;
+    private final FailOpenRollup failOpen;
     private final AtomicReference<Optional<String>> liveSession = new AtomicReference<>(Optional.empty());
 
     CrossIdentityComparisonRun(PrincipalRoster roster, ComparisonContext context, CheckLog log,
@@ -35,6 +36,7 @@ final class CrossIdentityComparisonRun implements AccessComparisonRun {
         this.log = log;
         this.notice = notice;
         this.issues = new AccessIssues(context.ports().replays());
+        this.failOpen = new FailOpenRollup(issues);
     }
 
     @Override
@@ -50,18 +52,34 @@ final class CrossIdentityComparisonRun implements AccessComparisonRun {
         ComparedPrincipals principals = ComparedPrincipals.of(roster, owner);
         principals.copies().forEach(notice::notice);
         DecisionLog decisions = new DecisionLog(log, seed.label());
-        OperationReply ownerReply = OperationReply.of(ownerExchange);
+        OperationReply ownerReply = new OwnerChangingFields(context, decisions).baseline(seed, ownerExchange);
         SyntheticReplies replies = synthetic.call(seed, ownerReply,
                 new Outcomes(context.ports().outcomes(), seed.item()), new PrincipalFanOut(identities));
+        failOpen.record(seed, failOpenTrials(seed, owner, ownerReply, replies, decisions));
         if (principals.compared().isEmpty()) {
             decisions.record("no_peer_profile");
             return List.of();
         }
         return new ItemComparison(seed, owner, principals.compared(), context, decisions, replies, identities)
-                .compare(ownerReply)
-                .stream()
-                .map(finding -> issues.render(seed, finding))
-                .toList();
+                .compare(ownerReply).stream().map(finding -> issues.render(seed, finding)).toList();
+    }
+
+    private List<FailOpenTrial> failOpenTrials(OperationSeed seed, Principal owner, OperationReply ownerReply,
+                                               SyntheticReplies replies, DecisionLog decisions) {
+        List<FailOpenTrial> trials = new FailOpenFindings(seed, owner,
+                context.ports().references().of(owner, seed.item()),
+                GuestViewConfirmation.of(seed, context.ports().replays(), synthetic))
+                .trials(ownerReply, replies, context.ports().expectations().expectationFor(seed.item()));
+        trials.stream().flatMap(trial -> trial.finding().stream()).forEach(finding -> {
+            decisions.about(finding.principal().name()).record("fail_open:" + finding.family());
+            replies.outcomes().recordFinding(finding.principal(), finding.accessFinding(owner));
+        });
+        return trials;
+    }
+
+    @Override
+    public List<AuditIssue> finish() {
+        return failOpen.issues();
     }
 
     @Override

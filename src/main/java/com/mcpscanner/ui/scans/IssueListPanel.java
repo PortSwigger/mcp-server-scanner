@@ -23,7 +23,7 @@ final class IssueListPanel extends JPanel {
     IssueListPanel(Consumer<AuditIssue> onSelect) {
         super(new BorderLayout());
         this.onSelect = onSelect;
-        SwingHtmlGuard.guardStringColumns(table);
+        SwingHtmlGuard.guardTextColumns(table);
         table.getColumnModel().getColumn(IssueTableModel.Column.SEVERITY.ordinal())
                 .setCellRenderer(new SeverityCellRenderer(model));
         table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);

@@ -11,7 +11,7 @@ import java.util.Set;
 
 final class ListedResources {
 
-    private static final String URI = "uri";
+    static final String URI = "uri";
 
     private final MiningCatalog catalog;
 

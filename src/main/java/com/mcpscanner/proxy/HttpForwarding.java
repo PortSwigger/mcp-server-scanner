@@ -44,12 +44,12 @@ final class HttpForwarding implements ForwardingStrategy {
         }
         boolean unmanaged = SentinelHeaders.hasStripAuth(headers) || !audit.isManaged();
         String presentedSession = headerValue(headers, McpHeaders.SESSION_ID);
-        if (presentedSession != null && !scannerSession.isIssuedSessionId(presentedSession)) {
-            return forwardAsPresented(audit.connection(), body,
-                    unmanaged ? headers : withSessionCredentials(headers));
-        }
         if (opensASessionOfItsOwn(audit.connection(), body)) {
             return isolated.forwardInitialize(audit.connection(), body,
+                    unmanaged ? headers : withSessionCredentials(headers));
+        }
+        if (presentedSession != null && !scannerSession.isIssuedSessionId(presentedSession)) {
+            return forwardAsPresented(audit.connection(), body,
                     unmanaged ? headers : withSessionCredentials(headers));
         }
         if (unmanaged && presentedSession != null && SentinelHeaders.hasKeepSession(headers)) {
@@ -147,7 +147,8 @@ final class HttpForwarding implements ForwardingStrategy {
         String contentType = response.headers().entrySet().stream()
                 .filter(entry -> entry.getKey().equalsIgnoreCase("Content-Type"))
                 .map(Map.Entry::getValue).findFirst().orElse("application/json");
-        return new ProxyResponse(response.status(), contentType, response.body(), RelayedHeaders.of(response.headers()));
+        return new ProxyResponse(response.status(), contentType, response.body(),
+                RelayedHeaders.of(response.headerFields()));
     }
 
     private Supplier<McpFlow.HttpResponse> prepareAuthenticated(String body, Map<String, String> incoming) {

@@ -7,6 +7,7 @@ import burp.api.montoya.scanner.audit.insertionpoint.AuditInsertionPoint;
 import burp.api.montoya.scanner.audit.insertionpoint.AuditInsertionPointType;
 import com.mcpscanner.mcp.BurpNativeJsonRpcFields;
 import com.mcpscanner.scan.ArgumentPath;
+import com.mcpscanner.scan.JsonSchemaDefaults;
 import com.mcpscanner.testutil.MontoyaTestFactory;
 import com.mcpscanner.testutil.RawHttpRequestStub;
 import org.junit.jupiter.api.BeforeEach;
@@ -355,6 +356,18 @@ class McpFieldGeneratorTest {
     private AuditInsertionPoint field(String body, String name) {
         return withoutHeaders.fieldsOf(request(body, Map.of())).stream()
                 .filter(point -> point.name().equals(name)).findFirst().orElseThrow();
+    }
+
+    @Test
+    void fillerItemsOfNestedArraysWithHugeMinimumsDoNotMultiplyInsertionPoints() {
+        String schema = """
+                {"type":"object","required":["q","grid"],"properties":{"q":{"type":"string","minLength":400000000},
+                 "grid":{"type":"array","minItems":1000,"items":{"type":"array","minItems":1000,"items":{"type":"array",
+                 "minItems":1000,"items":{"type":"array","minItems":1000,"items":{"type":"string"}}}}}}}""";
+        String toolCall = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"grid\","
+                + "\"arguments\":" + JsonSchemaDefaults.buildDefaultArgumentsJson(schema) + "}}";
+
+        assertThat(withoutHeaders.fieldsOf(request(toolCall, Map.of()))).hasSize(18);
     }
 
     private static HttpRequest request(String body, Map<String, String> headers) {

@@ -127,7 +127,7 @@ public final class ClientCredentialsFlowTest {
         var original = new OAuthCredential(good.binding(), "original-secret", null, NOW, good.binding().scopes());
         store.save(good.binding(), original);
         var denied = new ClientCredentialsFlow(request -> new TokenResponse(400, Map.of("error", "invalid_client", "error_description", "server-secret")), store, clock());
-        expect(OAuthFlowException.Reason.INVALID_TOKEN_RESPONSE, () -> denied.authenticate(good));
+        expect(OAuthFlowException.Reason.GRANT_REJECTED, () -> denied.authenticate(good));
         check(store.load(good.binding()).orElseThrow().equals(original), "Denied grant preserves previous credential");
         var failedExchange = new ClientCredentialsFlow(request -> { throw new IllegalStateException("http-secret"); }, store, clock());
         expect(OAuthFlowException.Reason.EXCHANGE_FAILED, () -> failedExchange.authenticate(good));

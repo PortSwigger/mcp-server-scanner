@@ -1,6 +1,9 @@
 package com.mcpscanner.checks.catalog.oauthauthorizationconsent;
 
 import burp.api.montoya.http.message.HttpRequestResponse;
+import com.mcpscanner.checks.shared.oauth.CodeGrantClient;
+import com.mcpscanner.checks.shared.oauth.IssuedCode;
+import com.mcpscanner.checks.shared.oauth.UnattendedAuthorizer;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -20,7 +23,7 @@ final class CodeReuseProbe {
         this.access = access;
     }
 
-    Optional<ConsentFinding> probe(ProbeClient client, IssuedCode redeemedCode, Redemption first) {
+    Optional<ConsentFinding> probe(CodeGrantClient client, IssuedCode redeemedCode, Redemption first) {
         return sequentialReuse(redeemedCode, first).or(() -> concurrentReuse(client));
     }
 
@@ -35,7 +38,7 @@ final class CodeReuseProbe {
                 List.of(first, replay), judgement));
     }
 
-    private Optional<ConsentFinding> concurrentReuse(ProbeClient client) {
+    private Optional<ConsentFinding> concurrentReuse(CodeGrantClient client) {
         Optional<IssuedCode> fresh = authorizer.authorize(client).code();
         if (fresh.isEmpty()) {
             return Optional.empty();

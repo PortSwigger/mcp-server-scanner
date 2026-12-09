@@ -6,7 +6,9 @@ import com.mcpscanner.config.RedirectMode;
 import com.mcpscanner.config.ExtensionConfigStore;
 import com.mcpscanner.config.CapKind;
 import com.mcpscanner.config.ResourceCap;
-import com.mcpscanner.mcp.ScannerSentinels;
+import com.mcpscanner.config.SignedInConsentSetting;
+import com.mcpscanner.mcp.SsrfProbeSchemes;
+import com.mcpscanner.ui.widgets.SwingHtmlGuard;
 import com.mcpscanner.ui.widgets.WrapLayout;
 import com.mcpscanner.ui.widgets.WrappingText;
 
@@ -35,37 +37,33 @@ public final class SettingsPanel extends JPanel {
     private static final String SEND_TO_AUTHENTICATION_LABEL =
             "Handle auth and sessions in Burp tools";
     private static final String SEND_TO_AUTHENTICATION_EXPLANATION =
-            "On: requests you send to Repeater, Intruder and other Burp tools still go through the extension. It "
-                    + "adds the current credentials, renewing an expired OAuth token, and the live MCP session, "
-                    + "starting a new one if the server dropped it. It marks these requests with a "
-                    + ScannerSentinels.AUDIT_CAPABILITY_HEADER + " header and removes it before they reach the "
-                    + "server. Off: requests go straight to the server with the credentials and session as they "
-                    + "were when you sent them, so an expired token or session stays expired.";
+            "On: requests from Repeater and other tools get current credentials and a live MCP session; Burp's "
+                    + "Logger lists them as Extensions entries. Off: they go out as sent, so expired tokens stay expired.";
     private static final String SERVER_PINGS_LABEL = "Answer server pings";
     private static final String SERVER_PINGS_EXPLANATION =
-            "On: when a server sends a JSON-RPC ping while a reply is streaming, the extension answers it with the "
-                    + "session's headers so the server goes on to send the reply.";
+            "On: answers server pings while a reply streams, so servers that wait for the answer go on "
+                    + "to reply.";
+    static final String PASSIVE_SCAN_LABEL = "Passively scan responses the extension receives";
+    private static final String PASSIVE_SCAN_EXPLANATION =
+            "Sends every reply the extension receives to Burp's passive scan, so passive checks and "
+                    + "extensions such as secret scanners see MCP output too.";
     private static final String BURP_NETWORKING_EXPLANATION =
-            "On: the extension's HTTP requests to the MCP server go through Burp, so Burp's client TLS certificates, "
-                    + "upstream proxy and TLS settings apply. Turn it off if a server streams its replies (Burp "
-                    + "doesn't pass streamed replies to extensions) or waits for a ping answer before replying. "
-                    + "Off: requests go directly from the extension and ignore those Burp settings. SSE connections "
-                    + "always go directly. Changes apply from the next request.";
+            "On: MCP requests use Burp's TLS, client certificate and upstream proxy settings; SSE streams "
+                    + "always go direct. Turn off for servers that stream replies or wait for a ping answer.";
     private static final Set<String> KEYWORDS = Set.of("MCP", "Redirect", "Proxy", "POST body", "Repeater",
             "Send to", "Authentication", "Limits", "Discovery", "SSE", "Traversal", "Ping", "TLS", "Network",
             "Streaming", "Defaults", "New projects");
     private static final Set<String> SCANNING_KEYWORDS = Set.of("Workers", "Concurrency", "Extension scan",
-            "Collect IDs");
+            "Collect IDs", "OAuth consent", "Sign-in", "Passive", "SSRF", "HTTPS", "HTTP");
+    private static final String SSRF_SCHEMES_EXPLANATION =
+            "Schemes used by the SSRF address filter bypass check. HTTP and HTTPS each get their own filter probes.";
     private static final String RESOURCE_LIMITS_EXPLANATION =
-            "Safety limits against hostile servers. Raise one if the Logger reports it truncated a scan or "
-                    + "discovery. Leave blank to use your saved default, or the built-in one.";
-    private static final String COLLECT_IDS_LIMIT_EXPLANATION = " Collect IDs requests per user is 0 by "
-            + "default: Collect IDs sends whatever its passes need; set a number to stop each user sooner.";
+            "Limits that protect against hostile servers. Raise one if the Logger says it truncated a "
+                    + "scan or discovery; leave blank for the default.";
+    private static final String COLLECT_IDS_LIMIT_EXPLANATION = " Collect IDs requests per user: 0 means no limit.";
     private static final String EXTENSION_SCAN_WORKERS_EXPLANATION =
-            "How many checks extension scans run at once; each sends its requests one after another. Raise it to "
-                    + "scan faster, lower it to go easier on the server. Running scans share these workers: a change "
-                    + "takes effect when the next scan starts, and then applies to every scan still running. Nothing "
-                    + "in progress is interrupted. Leave blank to use your saved default, or the built-in one.";
+            "How many checks extension scans run at once: higher is faster, lower is gentler on the "
+                    + "server. A change applies to all running scans when the next scan starts.";
     static final String RESET_SCAN_WARNINGS = ScanWarningsSettings.RESET;
     private static final String BURP_SETTINGS_HINT =
             "Also in Burp: Settings > Extensions > " + ExtensionMetadata.NAME;
@@ -73,14 +71,16 @@ public final class SettingsPanel extends JPanel {
     private final ExtensionConfigStore configStore;
     private final SettingsScope scope;
     private final JComboBox<RedirectMode> redirectModeSelector = new JComboBox<>(RedirectMode.values());
+    private final JComboBox<SsrfProbeSchemes> ssrfSchemesSelector = new JComboBox<>(SsrfProbeSchemes.values());
     private final WrappingText redirectExplanation = explanation(RedirectMode.METHOD_PRESERVING_SAME_ORIGIN.description());
     private final Map<ResourceCap, ResourceCapField> capFields = new EnumMap<>(ResourceCap.class);
-    private final JCheckBox sendToAuthenticationCheckbox = new JCheckBox(SEND_TO_AUTHENTICATION_LABEL);
-    private final JCheckBox serverPingsCheckbox = new JCheckBox(SERVER_PINGS_LABEL);
-    private final JCheckBox burpNetworkingCheckbox = new JCheckBox(BurpNetworkingSetting.NAME);
+    private final JCheckBox sendToAuthenticationCheckbox = SwingHtmlGuard.literal(new JCheckBox(), SEND_TO_AUTHENTICATION_LABEL);
+    private final JCheckBox serverPingsCheckbox = SwingHtmlGuard.literal(new JCheckBox(), SERVER_PINGS_LABEL);
+    private final JCheckBox burpNetworkingCheckbox = SwingHtmlGuard.literal(new JCheckBox(), BurpNetworkingSetting.NAME);
+    private final JCheckBox passiveScanCheckbox = SwingHtmlGuard.literal(new JCheckBox(), PASSIVE_SCAN_LABEL);
     private final Optional<ScanWarningsSettings> scanWarnings;
     private final UserDefaultsSettings userDefaults;
-    private final JButton burpSettingsButton = new JButton("Open Burp Settings");
+    private final JButton burpSettingsButton = SwingHtmlGuard.button("Open Burp Settings");
     private final JPanel burpSettingsRow = burpSettingsRow();
     private boolean updatingFromConfig;
     private boolean savingToConfig;
@@ -90,12 +90,17 @@ public final class SettingsPanel extends JPanel {
     }
 
     public SettingsPanel(ExtensionConfigStore configStore, SettingsScope scope) {
+        this(configStore, scope, Optional.empty());
+    }
+
+    public SettingsPanel(ExtensionConfigStore configStore, SettingsScope scope,
+                         Optional<SignedInConsentSetting> signedInConsent) {
         super(new BorderLayout());
         this.configStore = configStore;
         this.scope = scope;
         this.scanWarnings = scope.includesScanning() ? Optional.of(new ScanWarningsSettings(configStore))
                 : Optional.empty();
-        this.userDefaults = new UserDefaultsSettings(configStore, scope);
+        this.userDefaults = new UserDefaultsSettings(configStore);
         Arrays.stream(ResourceCap.values()).filter(scope::shows)
                 .forEach(cap -> capFields.put(cap, new ResourceCapField(cap, configStore, this::whileSaving)));
 
@@ -109,6 +114,7 @@ public final class SettingsPanel extends JPanel {
         addCapRows(settings, CapKind.SAFETY_LIMIT);
         settings.add(Box.createVerticalStrut(16));
         addScanThroughput(settings);
+        addSsrfSchemes(settings);
         settings.add(checkboxRow(sendToAuthenticationCheckbox));
         settings.add(explanation(SEND_TO_AUTHENTICATION_EXPLANATION));
         settings.add(Box.createVerticalStrut(16));
@@ -118,6 +124,8 @@ public final class SettingsPanel extends JPanel {
         settings.add(checkboxRow(burpNetworkingCheckbox));
         settings.add(explanation(BURP_NETWORKING_EXPLANATION));
         settings.add(Box.createVerticalStrut(16));
+        addPassiveScan(settings);
+        signedInConsent.ifPresent(setting -> addSignedInConsent(settings, setting));
         scanWarnings.ifPresent(warnings -> addScanWarnings(settings, warnings));
         addUserDefaults(settings);
         settings.add(burpSettingsRow);
@@ -130,9 +138,16 @@ public final class SettingsPanel extends JPanel {
                 whileSaving(() -> configStore.setRedirectMode((RedirectMode) redirectModeSelector.getSelectedItem()));
             }
         });
+        ssrfSchemesSelector.addActionListener(event -> {
+            if (!updatingFromConfig) {
+                whileSaving(() -> configStore.setSsrfProbeSchemes(
+                        (SsrfProbeSchemes) ssrfSchemesSelector.getSelectedItem()));
+            }
+        });
         sendToAuthenticationCheckbox.addActionListener(event -> saveSendToAuthentication());
         serverPingsCheckbox.addActionListener(event -> saveServerPings());
         burpNetworkingCheckbox.addActionListener(event -> saveBurpNetworking());
+        passiveScanCheckbox.addActionListener(event -> savePassiveScan());
         configStore.addSettingsChangeListener(() -> {
             if (!savingToConfig) {
                 if (SwingUtilities.isEventDispatchThread()) {
@@ -174,7 +189,7 @@ public final class SettingsPanel extends JPanel {
         return row;
     }
 
-    private static WrappingText explanation(String text) {
+    static WrappingText explanation(String text) {
         WrappingText explanation = new WrappingText(text).muted();
         explanation.setAlignmentX(LEFT_ALIGNMENT);
         return explanation;
@@ -209,6 +224,22 @@ public final class SettingsPanel extends JPanel {
         }
     }
 
+    private void addSsrfSchemes(JPanel settings) {
+        if (scope.includesScanning()) {
+            settings.add(labelAbove("SSRF probe schemes", ssrfSchemesSelector));
+            settings.add(explanation(SSRF_SCHEMES_EXPLANATION));
+            settings.add(Box.createVerticalStrut(16));
+        }
+    }
+
+    private void addPassiveScan(JPanel settings) {
+        if (scope.includesScanning()) {
+            settings.add(checkboxRow(passiveScanCheckbox));
+            settings.add(explanation(PASSIVE_SCAN_EXPLANATION));
+            settings.add(Box.createVerticalStrut(16));
+        }
+    }
+
     private void addCapRows(JPanel settings, CapKind kind) {
         ResourceCap.ofKind(kind).stream().filter(capFields::containsKey)
                 .forEach(cap -> addCapRow(settings, capFields.get(cap)));
@@ -223,12 +254,17 @@ public final class SettingsPanel extends JPanel {
 
     private static JPanel labelAbove(String label, JComponent input) {
         JPanel row = new JPanel(new BorderLayout(0, 4));
-        row.add(new JLabel(label), BorderLayout.NORTH);
+        row.add(SwingHtmlGuard.label(label), BorderLayout.NORTH);
         JPanel inputRow = new JPanel(new FlowLayout(FlowLayout.LEADING, 0, 0));
         inputRow.add(input);
         row.add(inputRow, BorderLayout.CENTER);
         row.setAlignmentX(LEFT_ALIGNMENT);
         return row;
+    }
+
+    private static void addSignedInConsent(JPanel settings, SignedInConsentSetting setting) {
+        settings.add(new SignedInConsentOption(setting));
+        settings.add(Box.createVerticalStrut(16));
     }
 
     private static void addScanWarnings(JPanel settings, ScanWarningsSettings warnings) {
@@ -255,7 +291,7 @@ public final class SettingsPanel extends JPanel {
         redirectExplanation.setText(((RedirectMode) redirectModeSelector.getSelectedItem()).description());
     }
 
-    private static JPanel checkboxRow(JCheckBox checkbox) {
+    static JPanel checkboxRow(JCheckBox checkbox) {
         JPanel row = optionRow();
         row.add(checkbox);
         return row;
@@ -276,6 +312,11 @@ public final class SettingsPanel extends JPanel {
         whileSaving(() -> configStore.setUseBurpNetworking(burpNetworkingCheckbox.isSelected()));
     }
 
+    private void savePassiveScan() {
+        if (updatingFromConfig) return;
+        whileSaving(() -> configStore.setPassivelyScanReceived(passiveScanCheckbox.isSelected()));
+    }
+
     private void whileSaving(Runnable save) {
         savingToConfig = true;
         try {
@@ -293,10 +334,15 @@ public final class SettingsPanel extends JPanel {
                 redirectModeSelector.setSelectedItem(mode);
             }
             explainSelectedRedirectMode();
+            SsrfProbeSchemes schemes = configStore.ssrfProbeSchemes();
+            if (ssrfSchemesSelector.getSelectedItem() != schemes) {
+                ssrfSchemesSelector.setSelectedItem(schemes);
+            }
             capFields.values().forEach(ResourceCapField::refresh);
             sendToAuthenticationCheckbox.setSelected(configStore.handleSendToAuthentication());
             serverPingsCheckbox.setSelected(configStore.answerServerPings());
             burpNetworkingCheckbox.setSelected(configStore.useBurpNetworking());
+            passiveScanCheckbox.setSelected(configStore.passivelyScanReceived());
         } finally {
             updatingFromConfig = false;
         }
@@ -304,6 +350,10 @@ public final class SettingsPanel extends JPanel {
 
     JComboBox<RedirectMode> redirectModeSelectorForTest() {
         return redirectModeSelector;
+    }
+
+    JComboBox<SsrfProbeSchemes> ssrfSchemesSelectorForTest() {
+        return ssrfSchemesSelector;
     }
 
     String redirectExplanationForTest() {
@@ -348,6 +398,10 @@ public final class SettingsPanel extends JPanel {
 
     JLabel scanWarningsStatusForTest() {
         return scanWarnings.orElseThrow().status();
+    }
+
+    JCheckBox passiveScanCheckboxForTest() {
+        return passiveScanCheckbox;
     }
 
     JCheckBox burpNetworkingCheckboxForTest() {

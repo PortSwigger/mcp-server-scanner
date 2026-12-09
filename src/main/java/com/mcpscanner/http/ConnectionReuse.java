@@ -38,6 +38,10 @@ public final class ConnectionReuse {
         return new ConnectionReuse(NEVER);
     }
 
+    public boolean resendable(HttpRequest request) {
+        return resendable.test(request);
+    }
+
     public void forgetOrigins() {
         origins.forget();
         keptAlive.forget();

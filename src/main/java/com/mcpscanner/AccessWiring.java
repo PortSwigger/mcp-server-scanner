@@ -148,9 +148,10 @@ final class AccessWiring {
 
     private IdentityBinding sendToBinding(ConnectionWiring connection, SendToConnectionPolicy policy) {
         McpScannerSession session = connection.scannerSession();
-        return IdentityBinding.routedWhen(policy::handlesAuthentication, new DirectIdentityBinding(
-                StreamingFallback.outsideBurp().around(connection.burpHttp()),
-                () -> Optional.ofNullable(session.sessionId()), foundation.eventLog()::warn));
+        return IdentityBinding.routedWhen(policy::handlesAuthentication, IdentityBinding.choosing(policy::legacySse,
+                IdentityBinding.VIA_PROXY, new DirectIdentityBinding(
+                        StreamingFallback.outsideBurp().around(connection.burpHttp()),
+                        () -> Optional.ofNullable(session.sessionId()), foundation.eventLog()::warn)));
     }
 
     CheckAccessRunner runner(ConnectionWiring connection, ScanningWiring scanning) {

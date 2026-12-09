@@ -36,6 +36,10 @@ final class ProtocolHttpExchange {
         this.serverPings = serverPings;
     }
 
+    void stop() {
+        bodyReader.stop();
+    }
+
     SseReplyReader replyReader(InputStream sseStream) {
         return bodyReader.replyReader(sseStream);
     }
@@ -57,7 +61,8 @@ final class ProtocolHttpExchange {
             throws IOException, InterruptedException {
         String body = bodyReader.read(response, request.body(),
                 serverPings.answerer(request.headers(), reply -> postDiscardingResponse(target, reply)));
-        return new Exchange(new McpFlow.HttpResponse(response.status(), flowHeaders(response), body, true),
+        return new Exchange(new McpFlow.HttpResponse(response.status(), flowHeaders(response), body, true,
+                response.headers()),
                 response.uri());
     }
 

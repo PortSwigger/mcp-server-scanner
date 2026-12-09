@@ -40,7 +40,7 @@ public final class ShownText {
     public static boolean everyLabelIsHtmlDisabled(Container root) {
         return SwingTree.descendants(root).stream()
                 .filter(JLabel.class::isInstance).map(JComponent.class::cast)
-                .allMatch(label -> Boolean.TRUE.equals(label.getClientProperty("html.disable")));
+                .allMatch(HtmlViews::rendersLiterally);
     }
 
     private static String rows(FieldGrid grid) {

@@ -51,7 +51,7 @@ final class SseSessionLifecycleAudit {
             return List.of();
         }
         try (ProbeSessionPool<SseProbe> pool = ProbeSessionPool.closingEverySession(endpoint.get()::open,
-                SseProbe::sessionId, traffic, liveSessionId, log)) {
+                SseProbe::close, SseProbe::sessionId, traffic, liveSessionId, log)) {
             return audit(pool, traffic, base, liveSessionId);
         } finally {
             new LiveSessionPing(new PingRequests(), log).confirm(base, http);

@@ -2,6 +2,7 @@ package com.mcpscanner.checks.shared.session;
 
 import burp.api.montoya.http.message.requests.HttpRequest;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.mcpscanner.mcp.ExtensionVersion;
 import com.mcpscanner.mcp.McpObjectMapper;
 import com.mcpscanner.core.protocol.McpRequests;
 import com.mcpscanner.testutil.ImmutableHttpRequest;
@@ -70,7 +71,7 @@ class McpSessionHandshakeTest {
                 .isEqualTo(McpObjectMapper.INSTANCE.readTree("{\"jsonrpc\":\"2.0\",\"method\":\"initialize\","
                         + "\"id\":\"anonymous-probe-initialize\",\"params\":{"
                         + "\"protocolVersion\":\"2025-06-18\",\"capabilities\":{},"
-                        + "\"clientInfo\":{\"name\":\"mcp-server-scanner\",\"version\":\"2.1.2\"}}}"));
+                        + "\"clientInfo\":{\"name\":\"mcp-server-scanner\",\"version\":\"" + ExtensionVersion.CURRENT + "\"}}}"));
         assertThat(handshake.initialized(probe(Map.of()), "fresh").bodyToString())
                 .isEqualTo("{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}");
     }

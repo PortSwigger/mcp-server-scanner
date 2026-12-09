@@ -4,6 +4,7 @@ import com.mcpscanner.client.JdkProtocolHttpTransport;
 import com.mcpscanner.client.ProtocolHttpTransport;
 import com.mcpscanner.config.ClientIdentityProvider;
 import com.mcpscanner.config.RedirectMode;
+import com.mcpscanner.http.ReceivedExchanges;
 
 import java.net.http.HttpClient;
 import java.time.Duration;
@@ -19,7 +20,8 @@ public record ProxySettings(HttpClient httpClient,
                             Supplier<RedirectMode> redirectMode,
                             LongSupplier postBodyLimit,
                             LongSupplier pendingResponseBudget,
-                            BooleanSupplier answerServerPings) {
+                            BooleanSupplier answerServerPings,
+                            ReceivedExchanges receivedExchanges) {
 
     public static final Duration DEFAULT_RESPONSE_TIMEOUT = Duration.ofSeconds(30);
 
@@ -31,6 +33,7 @@ public record ProxySettings(HttpClient httpClient,
         Objects.requireNonNull(postBodyLimit, "postBodyLimit");
         Objects.requireNonNull(pendingResponseBudget, "pendingResponseBudget");
         Objects.requireNonNull(answerServerPings, "answerServerPings");
+        Objects.requireNonNull(receivedExchanges, "receivedExchanges");
         if (responseTimeout.isZero() || responseTimeout.isNegative()) {
             throw new IllegalArgumentException("Positive response timeout required");
         }
@@ -45,6 +48,6 @@ public record ProxySettings(HttpClient httpClient,
                          BooleanSupplier answerServerPings) {
         this(httpClient, new JdkProtocolHttpTransport(Objects.requireNonNull(httpClient, "httpClient")),
                 responseTimeout, identityProvider, redirectMode, postBodyLimit, pendingResponseBudget,
-                answerServerPings);
+                answerServerPings, ReceivedExchanges.NONE);
     }
 }

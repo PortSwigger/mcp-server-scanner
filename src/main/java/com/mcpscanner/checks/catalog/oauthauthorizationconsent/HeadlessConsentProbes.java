@@ -6,8 +6,10 @@ import com.mcpscanner.checks.api.SignedInConsent;
 import com.mcpscanner.checks.api.SignedInSession;
 import com.mcpscanner.checks.shared.oauth.AuthorizationServer;
 import com.mcpscanner.checks.shared.oauth.ProbeClientRegistrar;
+import com.mcpscanner.checks.shared.oauth.ResourceNaming;
 import com.mcpscanner.checks.shared.oauth.SameOriginRedirects;
 import com.mcpscanner.checks.shared.oauth.TokenRevocation;
+import com.mcpscanner.checks.shared.oauth.UnattendedAuthorizer;
 import com.mcpscanner.logging.McpEventLog;
 
 import java.util.List;
@@ -22,17 +24,15 @@ final class HeadlessConsentProbes {
     private final SignedInConsent consent;
     private final CheckLog log;
     private final McpEventLog eventLog;
-    private final TokenAccess access;
 
     HeadlessConsentProbes(SignedInRun run, AuthorizationServer server, SignedInSession session,
-                          SignedInConsent consent, CheckLog log, McpEventLog eventLog, TokenAccess access) {
+                          SignedInConsent consent, CheckLog log, McpEventLog eventLog) {
         this.run = run;
         this.server = server;
         this.session = session;
         this.consent = consent;
         this.log = log;
         this.eventLog = eventLog;
-        this.access = access;
     }
 
     List<ConsentFinding> findings() {
@@ -64,12 +64,13 @@ final class HeadlessConsentProbes {
 
     private SignedInAudit audit(ProbeClientRegistrar registrar, ProbeTokens tokens) {
         UnattendedAuthorizer authorizer = new UnattendedAuthorizer(SameOriginRedirects.carryingCookies(
-                run.oauthHttp(), UnattendedAuthorizer.MAX_REDIRECTS, session.cookies()), server);
+                run.oauthHttp(), UnattendedAuthorizer.MAX_REDIRECTS, session.cookies()), server,
+                ResourceNaming.THE_SERVERS_RESOURCE);
         ProbeSkips skips = new ProbeSkips(run.skips(), run.mcpEndpoint());
         ScannerClientAtServer scanner = ScannerClientAtServer.of(consent.scannerClient(), server.issuer());
         return new SignedInAudit(
                 new SignedInProbeClients(registrar, scanner.client().map(ScannerClient::redirectUri)),
-                new ShortcutProbe(server, run.oauthHttp(), authorizer, access, tokens, session.source(),
+                new ShortcutProbe(server, run.oauthHttp(), authorizer, tokens, session.source(),
                         probeScope(scanner)),
                 new ScopeUpgradeProbe(server, authorizer, new ScopeGrantJudge(server, run.oauthHttp(), tokens, skips),
                         skips, session.source()),

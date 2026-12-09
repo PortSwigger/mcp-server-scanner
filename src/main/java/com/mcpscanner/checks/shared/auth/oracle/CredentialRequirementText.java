@@ -17,6 +17,7 @@ final class CredentialRequirementText {
     private static final String QUALIFIED_TOKEN =
             "(?:bearer|access|auth|authentication|api|session|oauth|id)[ _-]?(?:token|key)";
     private static final String ANY_CREDENTIAL = "(?:token|" + SPECIFIC_CREDENTIAL + "|access[ _-]?key)";
+    private static final String LINE_SPACE = "[ \\t\\x0B\\f]*+";
     private static final String INVALIDITY = "(?:missing|invalid|expired|revoked|malformed|incorrect|unrecognized|no)";
     private static final List<Pattern> PHRASES = List.of(
             phrase("\\b(?:requires?|needs?)\\s+(?:an?\\s+|the\\s+|your\\s+)?valid\\s+(?:[\\w./-]+\\s+){0,3}?"
@@ -28,7 +29,7 @@ final class CredentialRequirementText {
                     + "\\s+token" + NOT_AN_ARGUMENT),
             phrase("\\b(?:authentication|authori[sz]ation|login|sign[ -]?in)\\s+(?:is\\s+)?required\\b"),
             phrase("\\b(?:not authenticated|unauthenticated)\\b"),
-            phrase("(?:^|:)\\s*unauthori[sz]ed\\s*[.!]?\\s*$"));
+            phrase("(?:^|:)" + LINE_SPACE + "unauthori[sz]ed" + LINE_SPACE + "(?:[.!]" + LINE_SPACE + ")?$"));
 
     private CredentialRequirementText() {}
 

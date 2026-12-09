@@ -1,4 +1,6 @@
 package com.mcpscanner.checks.catalog.oauthauthorizationconsent;
 
-record RegisteredProbe(ProbeClient client, String name) {
+import com.mcpscanner.checks.shared.oauth.CodeGrantClient;
+
+record RegisteredProbe(CodeGrantClient client, String name) {
 }

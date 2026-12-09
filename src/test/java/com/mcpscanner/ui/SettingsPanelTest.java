@@ -11,9 +11,13 @@ import burp.api.montoya.persistence.PersistedObject;
 import com.mcpscanner.config.RedirectMode;
 import com.mcpscanner.config.ExtensionConfigStore;
 import com.mcpscanner.config.ResourceCap;
+import com.mcpscanner.config.SignedInConsentSetting;
+import com.mcpscanner.mcp.SsrfProbeSchemes;
+import com.mcpscanner.testutil.SwingTree;
 import org.junit.jupiter.api.Test;
 
 import javax.swing.SwingUtilities;
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -23,6 +27,19 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class SettingsPanelTest {
+    @Test
+    void ssrfSchemeSelectorPersistsAndIsScanningOnly() {
+        ExtensionConfigStore config = com.mcpscanner.testutil.InMemoryPersistedObject.configStore();
+        SettingsPanel scanning = new SettingsPanel(config, SettingsScope.WITH_SCANNING);
+        SettingsPanel withoutScanning = new SettingsPanel(config, SettingsScope.WITHOUT_SCANNING);
+
+        assertThat(scanning.ssrfSchemesSelectorForTest()).isNotNull();
+        assertThat(scanning.ssrfSchemesSelectorForTest().getSelectedItem()).isEqualTo(SsrfProbeSchemes.BOTH);
+        scanning.ssrfSchemesSelectorForTest().setSelectedItem(SsrfProbeSchemes.HTTPS_ONLY);
+        assertThat(config.ssrfProbeSchemes()).isEqualTo(SsrfProbeSchemes.HTTPS_ONLY);
+        assertThat(SwingTree.descendants(withoutScanning))
+                .doesNotContain(withoutScanning.ssrfSchemesSelectorForTest());
+    }
     @Test
     void sharedSettingsStayInSyncAndPersistAcrossPanels() throws Exception {
         PersistedObject persisted = mock(PersistedObject.class);
@@ -260,6 +277,67 @@ class SettingsPanelTest {
     }
 
     @Test
+    void passiveScanCheckboxDefaultsOnAndPersistsWhenCleared() throws Exception {
+        PersistedObject persisted = mock(PersistedObject.class);
+        AtomicReference<Boolean> saved = new AtomicReference<>();
+        when(persisted.getBoolean("mcp.passive_scan.received")).thenAnswer(invocation -> saved.get());
+        doAnswer(invocation -> {
+            saved.set(invocation.getArgument(1));
+            return null;
+        }).when(persisted).setBoolean(org.mockito.ArgumentMatchers.eq("mcp.passive_scan.received"),
+                org.mockito.ArgumentMatchers.anyBoolean());
+        ExtensionConfigStore config = new ExtensionConfigStore(persisted, new InMemoryPreferences(), mock(Logging.class));
+        SettingsPanel[] panel = new SettingsPanel[1];
+
+        SwingUtilities.invokeAndWait(() -> {
+            panel[0] = new SettingsPanel(config, SettingsScope.WITH_SCANNING);
+            assertThat(panel[0].passiveScanCheckboxForTest().isSelected()).isTrue();
+            assertThat(panel[0].passiveScanCheckboxForTest().getText())
+                    .isEqualTo("Passively scan responses the extension receives");
+            panel[0].passiveScanCheckboxForTest().doClick();
+        });
+
+        assertThat(saved).hasValue(false);
+        assertThat(config.passivelyScanReceived()).isFalse();
+    }
+
+    @Test
+    void passiveScanCheckboxFollowsTheSettingChangedElsewhere() throws Exception {
+        ExtensionConfigStore config = com.mcpscanner.testutil.InMemoryPersistedObject.configStore();
+        SettingsPanel[] panel = new SettingsPanel[1];
+        SwingUtilities.invokeAndWait(() -> panel[0] = new SettingsPanel(config, SettingsScope.WITH_SCANNING));
+
+        SwingUtilities.invokeAndWait(() -> config.setPassivelyScanReceived(false));
+        SwingUtilities.invokeAndWait(() -> { });
+
+        assertThat(panel[0].passiveScanCheckboxForTest().isSelected()).isFalse();
+    }
+
+    @Test
+    void withScanningOffersThePassiveScanOptionUnderItsKeyword() {
+        SettingsPanel panel = new SettingsPanel(com.mcpscanner.testutil.InMemoryPersistedObject.configStore(),
+                SettingsScope.WITH_SCANNING);
+
+        assertThat(passiveScanCheckboxesIn(panel)).hasSize(1);
+        assertThat(panel.asBurpSettingsPanel().keywords()).contains("Passive");
+    }
+
+    @Test
+    void withoutScanningOffersNoPassiveScanOption() {
+        SettingsPanel panel = new SettingsPanel(com.mcpscanner.testutil.InMemoryPersistedObject.configStore(),
+                SettingsScope.WITHOUT_SCANNING);
+
+        assertThat(passiveScanCheckboxesIn(panel)).isEmpty();
+        assertThat(panel.asBurpSettingsPanel().keywords()).doesNotContain("Passive");
+    }
+
+    private static java.util.List<javax.swing.JCheckBox> passiveScanCheckboxesIn(SettingsPanel panel) {
+        return SwingTree.descendants(panel).stream().filter(javax.swing.JCheckBox.class::isInstance)
+                .map(javax.swing.JCheckBox.class::cast)
+                .filter(box -> box.getText().equals(SettingsPanel.PASSIVE_SCAN_LABEL)).toList();
+    }
+
+    @Test
     void burpNetworkingCheckboxDefaultsOnAndPersistsWhenCleared() throws Exception {
         PersistedObject persisted = mock(PersistedObject.class);
         AtomicReference<Boolean> saved = new AtomicReference<>();
@@ -285,19 +363,14 @@ class SettingsPanelTest {
     }
 
     @Test
-    void burpNetworkingExplanationNamesClientCertificatesAndThePingTradeOff() {
+    void burpNetworkingExplanationNamesClientCertificatesAndTheStreamingTradeOff() {
         SettingsPanel panel = new SettingsPanel(new ExtensionConfigStore(mock(PersistedObject.class), new InMemoryPreferences(), mock(Logging.class)));
 
         assertThat(panel.burpNetworkingExplanationForTest())
-                .contains("client TLS certificates")
+                .contains("client certificate")
+                .contains("stream replies")
+                .contains("SSE streams always go direct")
                 .contains("ping");
-    }
-
-    @Test
-    void burpNetworkingExplanationSaysTheChangeAppliesToNewRequests() {
-        SettingsPanel panel = new SettingsPanel(new ExtensionConfigStore(mock(PersistedObject.class), new InMemoryPreferences(), mock(Logging.class)));
-
-        assertThat(panel.burpNetworkingExplanationForTest()).contains("Changes apply from the next request");
     }
 
     @Test
@@ -327,15 +400,16 @@ class SettingsPanelTest {
     }
 
     @Test
-    void sendToAuthenticationExplainsBothSidesAndNamesTheMarkerHeader() {
+    void sendToAuthenticationExplainsBothSides() {
         SettingsPanel panel = new SettingsPanel(new ExtensionConfigStore(mock(PersistedObject.class), new InMemoryPreferences(), mock(Logging.class)));
 
         assertThat(panel.sendToAuthenticationCheckboxForTest().getText())
                 .isEqualTo("Handle auth and sessions in Burp tools");
         assertThat(panel.sendToAuthenticationExplanationForTest())
-                .contains("X-Mcp-Scanner-Audit-Capability")
-                .contains("renewing an expired OAuth token")
-                .contains("Off: requests go straight to the server");
+                .contains("On: requests from Repeater")
+                .contains("current credentials and a live MCP session")
+                .contains("Burp's Logger lists them as Extensions entries")
+                .contains("Off: they go out as sent");
     }
 
     @Test
@@ -396,24 +470,44 @@ class SettingsPanelTest {
     }
 
     @Test
-    void withoutScanningTheDefaultsExplanationNamesNoScanningSetting() {
+    void theDefaultsExplanationSaysWhatStaysInTheProject() {
         SettingsPanel panel = new SettingsPanel(com.mcpscanner.testutil.InMemoryPersistedObject.configStore(),
                 SettingsScope.WITHOUT_SCANNING);
 
         assertThat(panel.userDefaultsExplanationForTest())
-                .contains("redirect", "OAuth redirect port", "client identity")
-                .doesNotContain("scan mode", "checks", "request families", "fuzzing", "Collect IDs", "worker",
-                        "tool choices", "write-tool");
+                .contains("except server, user, credential and OAuth settings and risky opt-ins")
+                .contains("Reset affects only new projects")
+                .doesNotContain("scan mode", "Collect IDs", "worker");
     }
 
     @Test
-    void withScanningTheDefaultsExplanationNamesTheScanningSettings() {
-        SettingsPanel panel = new SettingsPanel(com.mcpscanner.testutil.InMemoryPersistedObject.configStore(),
-                SettingsScope.WITH_SCANNING);
+    void offersTheSignedInConsentOptionWhenGivenTheSetting() {
+        ExtensionConfigStore configStore = com.mcpscanner.testutil.InMemoryPersistedObject.configStore();
+        SettingsPanel panel = new SettingsPanel(configStore, SettingsScope.WITH_SCANNING,
+                Optional.of(new SignedInConsentSetting(configStore)));
 
-        assertThat(panel.userDefaultsExplanationForTest())
-                .contains("scan mode", "checks", "request families", "_meta fuzzing", "Collect IDs passes", "worker",
-                        "tool choices", "write-tool opt-ins");
+        assertThat(SwingTree.descendants(panel)).anyMatch(SignedInConsentOption.class::isInstance);
+    }
+
+    @Test
+    void offersNoSignedInConsentOptionWithoutTheSetting() {
+        SettingsPanel panel = new SettingsPanel(com.mcpscanner.testutil.InMemoryPersistedObject.configStore(),
+                SettingsScope.WITH_SCANNING, Optional.empty());
+
+        assertThat(SwingTree.descendants(panel)).noneMatch(SignedInConsentOption.class::isInstance);
+    }
+
+    @Test
+    void savingAsMyDefaultsLeavesTheSignedInConsentOptInOutOfNewProjects() {
+        InMemoryPreferences preferences = new InMemoryPreferences();
+        ExtensionConfigStore configStore = configStoreFor(preferences);
+        new SignedInConsentSetting(configStore).optIn(true);
+        SettingsPanel panel = new SettingsPanel(configStore, SettingsScope.WITH_SCANNING,
+                Optional.of(new SignedInConsentSetting(configStore)));
+
+        panel.saveUserDefaultsButtonForTest().doClick();
+
+        assertThat(new SignedInConsentSetting(configStoreFor(preferences)).optedIn()).isFalse();
     }
 
     private static ExtensionConfigStore configStoreFor(InMemoryPreferences preferences) {

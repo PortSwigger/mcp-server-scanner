@@ -30,7 +30,7 @@ final class TemplateVariablesTable extends AbstractTableModel {
     static JComponent of(List<PlacedVariable> variables, RowMenu variableMenu) {
         TemplateVariablesTable model = new TemplateVariablesTable(variables);
         JTable table = new JTable(model);
-        SwingHtmlGuard.guardStringColumns(table);
+        SwingHtmlGuard.guardTextColumns(table);
         PopupTrigger.install(table, event -> model.menuAt(table, event, variableMenu));
         table.setFocusable(false);
         table.setRowSelectionAllowed(false);

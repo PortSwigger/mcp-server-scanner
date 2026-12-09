@@ -1,6 +1,7 @@
 package com.mcpscanner.ui.detail;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.mcpscanner.ui.widgets.SwingHtmlGuard;
 
 import javax.swing.BorderFactory;
 import javax.swing.Box;
@@ -19,8 +20,8 @@ public final class RawJsonView extends JPanel {
 
     private final PrettyJson prettyJson = new PrettyJson();
     private final JsonTextPane textPane = new JsonTextPane();
-    private final JCheckBox wrapLines = new JCheckBox("Wrap lines", true);
-    private final JButton copyButton = new JButton("Copy");
+    private final JCheckBox wrapLines = SwingHtmlGuard.literal(new JCheckBox(), "Wrap lines");
+    private final JButton copyButton = SwingHtmlGuard.button("Copy");
     private final Consumer<String> clipboard;
     private final String hint;
 
@@ -32,6 +33,7 @@ public final class RawJsonView extends JPanel {
         super(new BorderLayout(0, GAP));
         this.clipboard = clipboard;
         this.hint = hint;
+        wrapLines.setSelected(true);
         wrapLines.addActionListener(event -> textPane.setWrapping(wrapLines.isSelected()));
         copyButton.addActionListener(event -> this.clipboard.accept(displayedText()));
         add(toolbar(hint), BorderLayout.NORTH);

@@ -123,6 +123,8 @@ class McpScannerExtensionTest {
         verify(scanner).registerActiveScanCheck(argThat(activeManagedWithId("sql-injection")),
                 eq(ScanCheckType.PER_INSERTION_POINT));
         verify(scanner).registerActiveScanCheck(argThat(activeManagedWithId("oauth-refresh-grant")), eq(ScanCheckType.PER_REQUEST));
+        verify(scanner).registerActiveScanCheck(argThat(activeManagedWithId("oauth-token-audience")),
+                eq(ScanCheckType.PER_REQUEST));
         verify(scanner).registerActiveScanCheck(argThat(activeManagedWithId("oauth-authorization-consent")),
                 eq(ScanCheckType.PER_REQUEST));
         verify(scanner).registerActiveScanCheck(argThat(activeManagedWithId("downstream-route-escape")),
@@ -138,7 +140,9 @@ class McpScannerExtensionTest {
                 eq(ScanCheckType.PER_REQUEST));
         verify(scanner).registerActiveScanCheck(argThat(activeManagedWithId("session-binding")),
                 eq(ScanCheckType.PER_REQUEST));
-        verify(scanner, times(0 + 4 + 16)).registerActiveScanCheck(any(ActiveScanCheck.class), any(ScanCheckType.class));
+        verify(scanner).registerActiveScanCheck(argThat(activeManagedWithId("unadvertised-capability")),
+                eq(ScanCheckType.PER_REQUEST));
+        verify(scanner, times(0 + 4 + 18)).registerActiveScanCheck(any(ActiveScanCheck.class), any(ScanCheckType.class));
     }
 
     @Test
@@ -281,6 +285,9 @@ class McpScannerExtensionTest {
         assertThat(SwingTree.descendants((Container) settings.getValue().uiComponent()))
                 .filteredOn(JLabel.class::isInstance).map(label -> ((JLabel) label).getText())
                 .contains("Scan warnings", "Extension scan workers", "Collect IDs requests per user");
+        assertThat(SwingTree.descendants((Container) settings.getValue().uiComponent()))
+                .filteredOn(AbstractButton.class::isInstance).map(box -> ((AbstractButton) box).getText())
+                .contains("Test OAuth consent with my sign-in");
     }
 
     @Test

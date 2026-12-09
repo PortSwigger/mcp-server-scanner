@@ -2,6 +2,7 @@ package com.mcpscanner.ui.serverinfo;
 
 import com.mcpscanner.client.servercard.ServerCardReport;
 import com.mcpscanner.ui.widgets.Placeholders;
+import com.mcpscanner.ui.widgets.SwingHtmlGuard;
 import com.mcpscanner.ui.widgets.WrappingText;
 
 import javax.swing.BorderFactory;
@@ -29,7 +30,7 @@ public final class ServerCardView extends JPanel {
 
     private final Executor background;
     private final Executor edt;
-    private final JButton fetchButton = new JButton("Fetch server card");
+    private final JButton fetchButton = SwingHtmlGuard.button("Fetch server card");
     private final WrappingText status = Placeholders.wrapping(NOT_FETCHED);
     private final JPanel documents = new JPanel(new GridLayout(0, 1, 0, PADDING));
     private ServerCardSource source;

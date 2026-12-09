@@ -15,13 +15,18 @@ import burp.api.montoya.internal.ObjectFactoryLocator;
 import com.mcpscanner.testutil.MontoyaTestFactory;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 
+import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -33,7 +38,8 @@ class Http1LoopbackRelayTest {
     private final HttpRequest http1Request = mock(HttpRequest.class);
     private final HttpRequest relayedRequest = mock(HttpRequest.class);
     private final ByteArray body = mock(ByteArray.class);
-    private final Http1LoopbackRelay relay = new Http1LoopbackRelay(http);
+    private final LoopbackSocket socket = mock(LoopbackSocket.class);
+    private final Http1LoopbackRelay relay = new Http1LoopbackRelay(http, socket);
 
     @BeforeEach
     void setUp() {
@@ -48,7 +54,8 @@ class Http1LoopbackRelayTest {
                 header("content-type", "application/json"),
                 header("content-length", "17"),
                 header("connection", "keep-alive"),
-                header("x-mcp-scanner-audit-capability", "signed"));
+                header("x-mcp-scanner-audit-capability", "signed"),
+                header("X-Mcp-Scanner-Raw-Reply", "forged"));
         when(http2Request.headers()).thenReturn(headers);
         when(ObjectFactoryLocator.FACTORY.httpRequest(same(loopback), anyString())).thenReturn(http1Request);
         when(http1Request.withBody(body)).thenReturn(relayedRequest);
@@ -79,7 +86,7 @@ class Http1LoopbackRelayTest {
             return http1Request;
         });
 
-        relay.relay(http2Request, loopback);
+        relay.relay(http2Request, loopback, source(ToolType.SCANNER));
 
         assertThat(rendered).containsExactly(
                 "POST /mcp?x=1 HTTP/1.1\r\n"
@@ -98,21 +105,60 @@ class Http1LoopbackRelayTest {
         when(exchange.response()).thenReturn(response);
         when(http.sendRequest(relayedRequest, HttpMode.HTTP_1)).thenReturn(exchange);
 
-        assertThat(relay.relay(http2Request, loopback)).contains(response);
+        assertThat(relay.relay(http2Request, loopback, source(ToolType.SCANNER))).contains(response);
     }
 
     @Test
     void returnsEmptyWhenTheLoopbackGivesNoResponse() {
-        assertThat(relay.relay(http2Request, loopback)).isEmpty();
+        assertThat(relay.relay(http2Request, loopback, source(ToolType.SCANNER))).isEmpty();
+    }
+
+    @Test
+    void aBurpToolRequestIsMarkedForTheRawReplyAndReadOverTheLoopbackSocketInsteadOfBurp() {
+        HttpResponse response = mock(HttpResponse.class);
+        when(body.getBytes()).thenReturn("{\"id\":1}".getBytes(StandardCharsets.UTF_8));
+        when(socket.exchange(same(loopback), anyString(), any())).thenReturn(Optional.of(response));
+
+        Optional<HttpResponse> relayed = relay.relay(http2Request, loopback, source(ToolType.REPEATER));
+
+        assertThat(relayed).contains(response);
+        verify(http, never()).sendRequest(any(HttpRequest.class), any(HttpMode.class));
+        ArgumentCaptor<byte[]> written = ArgumentCaptor.forClass(byte[].class);
+        verify(socket).exchange(same(loopback), org.mockito.ArgumentMatchers.eq("POST"), written.capture());
+        assertThat(new String(written.getValue(), StandardCharsets.ISO_8859_1)).isEqualTo(
+                "POST /mcp?x=1 HTTP/1.1\r\n"
+                        + "host: mcp.example.com\r\n"
+                        + "content-type: application/json\r\n"
+                        + "x-mcp-scanner-audit-capability: signed\r\n"
+                        + "X-Mcp-Scanner-Raw-Reply: 1\r\n"
+                        + "Content-Length: 8\r\n"
+                        + "Connection: close\r\n"
+                        + "\r\n"
+                        + "{\"id\":1}");
+    }
+
+    @Test
+    void extensionAndScannerRequestsStillGoThroughBurpWithoutTheRawReplyMark() {
+        relay.relay(http2Request, loopback, source(ToolType.EXTENSIONS));
+        relay.relay(http2Request, loopback, source(ToolType.SCANNER));
+
+        verify(http, org.mockito.Mockito.times(2)).sendRequest(relayedRequest, HttpMode.HTTP_1);
+        verify(socket, never()).exchange(any(), anyString(), any());
     }
 
     private static HttpRequestToBeSent toBeSent(String version, ToolType tool) {
         HttpRequestToBeSent request = mock(HttpRequestToBeSent.class);
-        ToolSource source = mock(ToolSource.class);
-        when(source.isFromTool(ToolType.SCANNER)).thenReturn(tool == ToolType.SCANNER);
+        ToolSource source = source(tool);
         when(request.toolSource()).thenReturn(source);
         when(request.httpVersion()).thenReturn(version);
         return request;
+    }
+
+    private static ToolSource source(ToolType tool) {
+        ToolSource source = mock(ToolSource.class);
+        when(source.isFromTool(org.mockito.ArgumentMatchers.<ToolType>any()))
+                .thenAnswer(call -> java.util.Arrays.asList(call.getArguments()).contains(tool));
+        return source;
     }
 
     private static HttpHeader header(String name, String value) {

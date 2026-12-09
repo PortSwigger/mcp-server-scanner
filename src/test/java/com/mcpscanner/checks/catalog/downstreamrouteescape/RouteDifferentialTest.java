@@ -65,6 +65,7 @@ class RouteDifferentialTest {
         ScriptedSender sender = new ScriptedSender(value -> Replies.toolText("{\"error\":\"not found\"}"));
 
         assertThat(run(PROBE, sender)).isEmpty();
+        assertThat(sender.sent).containsExactly("../", ".././", ".../");
     }
 
     @Test

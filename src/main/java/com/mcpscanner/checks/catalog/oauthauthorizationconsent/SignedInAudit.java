@@ -4,6 +4,7 @@ import com.mcpscanner.checks.api.RegisteredClientName;
 import com.mcpscanner.checks.api.ScannerClient;
 import com.mcpscanner.checks.api.SignedInProbe;
 import com.mcpscanner.checks.api.SkipReason;
+import com.mcpscanner.checks.shared.oauth.UnattendedAuthorization;
 
 import java.util.ArrayList;
 import java.util.List;

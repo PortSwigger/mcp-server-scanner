@@ -3,6 +3,7 @@ package com.mcpscanner.access.comparison;
 import burp.api.montoya.http.message.requests.HttpRequest;
 import com.mcpscanner.checks.api.crossidentity.OperationReply;
 import com.mcpscanner.checks.api.crossidentity.ProtocolVariant;
+import com.mcpscanner.checks.shared.auth.oracle.PreDispatchRefusal;
 
 import java.util.Optional;
 
@@ -12,10 +13,12 @@ final class IdentityReplay {
 
     private final PrincipalProbe probe;
     private final Replay replay;
+    private final boolean resendable;
 
-    IdentityReplay(PrincipalProbe probe, Replay replay) {
+    IdentityReplay(PrincipalProbe probe, Replay replay, boolean resendable) {
         this.probe = probe;
         this.replay = replay;
+        this.resendable = resendable;
     }
 
     IdentityReach reach() {
@@ -39,6 +42,10 @@ final class IdentityReplay {
     private IdentityReach downgraded() {
         IdentityReach reach = IdentityReach.unreached(replay.reply(), ProtocolVariant.asCaptured());
         for (ProtocolVariant variant : ProtocolVariant.downgradesFor(probe.kit().seed())) {
+            if (!resendable && !PreDispatchRefusal.provenBy(reach.finalReply().exchange())) {
+                probe.decide(PROBE + ":write_not_retried:refusal_does_not_prove_it_did_not_run");
+                return reach;
+            }
             Optional<HttpRequest> request = probe.kit().sessions().fresh(variant.apply(probe.asPrincipal()));
             if (request.isEmpty()) {
                 probe.decide(PROBE + ":session_unavailable");
@@ -62,12 +69,16 @@ final class IdentityReplay {
     }
 
     private boolean anonymousOpenAt(ProtocolVariant variant) {
+        if (!resendable && !PreDispatchRefusal.provenBy(probe.anonymous().reply().exchange())) {
+            probe.decide(PROBE + ":anonymous_write_not_retried_at_protocol_" + variant.label());
+            return true;
+        }
         HttpRequest anonymous = variant.apply(probe.kit().anonymousSessionless());
         HttpRequest request = probe.kit().sessions().fresh(anonymous).orElse(anonymous);
-        if (!probe.reply(request).success()) {
+        if (!probe.owner().sameResult(probe.reply(request))) {
             return false;
         }
-        probe.decide(PROBE + ":anonymous_success_at_protocol_" + variant.label());
+        probe.decide(PROBE + ":anonymous_owner_result_at_protocol_" + variant.label());
         return true;
     }
 }

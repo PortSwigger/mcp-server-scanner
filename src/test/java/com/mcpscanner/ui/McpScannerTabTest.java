@@ -697,7 +697,7 @@ class McpScannerTabTest {
     @Test
     void onScanSkipsModalWhenAllSelectedToolsAreReadOnly() throws Exception {
         AtomicBoolean promptInvoked = new AtomicBoolean(false);
-        fixture.scanPrompt = (parent, tools, count, invoker) -> {
+        fixture.scanPrompt = (parent, tools, invoker) -> {
             promptInvoked.set(true);
             return new DestructiveScanConfirmation.Result(false, false);
         };
@@ -716,7 +716,7 @@ class McpScannerTabTest {
             return key.endsWith(".dontAskAgain") ? Boolean.TRUE : null;
         });
         AtomicBoolean promptInvoked = new AtomicBoolean(false);
-        fixture.scanPrompt = (parent, tools, count, invoker) -> {
+        fixture.scanPrompt = (parent, tools, invoker) -> {
             promptInvoked.set(true);
             return new DestructiveScanConfirmation.Result(false, false);
         };
@@ -731,7 +731,7 @@ class McpScannerTabTest {
     @Test
     void cancellingTheDestructiveScanConfirmationLeavesTheScanAuthUnpublished() throws Exception {
         AuthStrategy scanAuth = Map::of;
-        fixture.scanPrompt = (parent, tools, count, invoker) -> new DestructiveScanConfirmation.Result(false, false);
+        fixture.scanPrompt = (parent, tools, invoker) -> new DestructiveScanConfirmation.Result(false, false);
         McpScannerTab tab = fixture.connectedWithAuth(scanAuth, inventory(List.of(destructiveTool("destroy"))));
         fixture.authHolder.clear();
 
@@ -743,7 +743,7 @@ class McpScannerTabTest {
     @Test
     void onScanShowsModalAndProceedsWhenUserConfirms() throws Exception {
         AtomicBoolean promptInvoked = new AtomicBoolean(false);
-        fixture.scanPrompt = (parent, tools, count, invoker) -> {
+        fixture.scanPrompt = (parent, tools, invoker) -> {
             promptInvoked.set(true);
             return new DestructiveScanConfirmation.Result(true, false);
         };
@@ -760,7 +760,7 @@ class McpScannerTabTest {
     void theDestructiveScanConfirmationNamesWhatTheSelectedModeRuns(ScanMode mode) throws Exception {
         AtomicReference<String> askedInvoker = new AtomicReference<>();
         fixture.scanModeSetting.select(mode);
-        fixture.scanPrompt = (parent, tools, count, invoker) -> {
+        fixture.scanPrompt = (parent, tools, invoker) -> {
             askedInvoker.set(invoker);
             return new DestructiveScanConfirmation.Result(false, false);
         };
@@ -773,7 +773,7 @@ class McpScannerTabTest {
 
     @Test
     void onScanPersistsDontAskAgainWhenCheckboxTicked() throws Exception {
-        fixture.scanPrompt = (parent, tools, count, invoker) -> new DestructiveScanConfirmation.Result(true, true);
+        fixture.scanPrompt = (parent, tools, invoker) -> new DestructiveScanConfirmation.Result(true, true);
         McpScannerTab tab = fixture.connected(inventory(List.of(destructiveTool("destroy"))));
 
         tickFirstToolAndScan(tab);
@@ -785,7 +785,7 @@ class McpScannerTabTest {
     @Test
     void onScanCancelsWhenUserDismissesModal() throws Exception {
         AtomicBoolean promptInvoked = new AtomicBoolean(false);
-        fixture.scanPrompt = (parent, tools, count, invoker) -> {
+        fixture.scanPrompt = (parent, tools, invoker) -> {
             promptInvoked.set(true);
             return new DestructiveScanConfirmation.Result(false, false);
         };

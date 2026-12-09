@@ -172,6 +172,16 @@ class IdentityRegistryTest {
     }
 
     @Test
+    void comparedUsersWithoutALiveCredentialAreAwaitingOne() {
+        Identity bob = registry.add(peer("bob"));
+        Identity carol = registry.add(peer("carol"));
+        registry.add(peer("dave").withCompared(false));
+        registry.setCredential(carol.id(), new NoAuthStrategy());
+
+        assertThat(registry.awaitingCredential()).containsExactly(bob);
+    }
+
+    @Test
     void anyCredentialReportsWhetherAnyUserHoldsALiveCredential() {
         Identity bob = registry.add(peer("bob"));
         assertThat(registry.hasAnyCredential()).isFalse();

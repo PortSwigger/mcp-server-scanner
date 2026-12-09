@@ -17,6 +17,7 @@ import java.time.Instant;
 import java.util.Optional;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Supplier;
+import java.util.function.UnaryOperator;
 
 public final class SharedOAuthSession {
     private AuthorizationCodeConfig config;
@@ -69,7 +70,7 @@ public final class SharedOAuthSession {
             try {
                 return tokens(engine.refresh(publishedConfig()));
             } catch (OAuthFlowException failure) {
-                throw new OAuthException(failure.getMessage());
+                throw refreshFailure(failure);
             }
         });
     }
@@ -122,16 +123,21 @@ public final class SharedOAuthSession {
     }
 
     public void adopt(IssuedTokens issued) {
-        exclusively(() -> tokens(replaceCredential(issued)));
+        exclusively(() -> tokens(replaceCredential(current -> new OAuthCredential(config.binding(),
+                issued.accessToken(), issued.refreshToken().orElse(current.refreshToken()),
+                clock.instant().plus(issued.lifetime()), current.grantedScopes()))));
     }
 
-    private OAuthCredential replaceCredential(IssuedTokens issued) {
+    public void adoptRefreshToken(String refreshToken) {
+        exclusively(() -> tokens(replaceCredential(current -> new OAuthCredential(config.binding(),
+                current.accessToken(), refreshToken, current.expiresAt(), current.grantedScopes()))));
+    }
+
+    private OAuthCredential replaceCredential(UnaryOperator<OAuthCredential> replacing) {
         synchronized (publication) {
             OAuthCredential current = credentials.load(config.binding())
                     .orElseThrow(() -> new OAuthException("No OAuth credential available to replace"));
-            OAuthCredential replacement = new OAuthCredential(config.binding(), issued.accessToken(),
-                    issued.refreshToken().orElse(current.refreshToken()), clock.instant().plus(issued.lifetime()),
-                    current.grantedScopes());
+            OAuthCredential replacement = replacing.apply(current);
             credentials.save(config.binding(), replacement);
             return replacement;
         }
@@ -197,6 +203,12 @@ public final class SharedOAuthSession {
         } finally {
             flowLock.unlock();
         }
+    }
+
+    private static OAuthException refreshFailure(OAuthFlowException failure) {
+        return failure.reason() == OAuthFlowException.Reason.GRANT_REJECTED
+                ? new OAuthGrantRejectedException(failure.getMessage())
+                : new OAuthException(failure.getMessage());
     }
 
     private OAuthException callbackFailure(CallbackValidationException failure) {

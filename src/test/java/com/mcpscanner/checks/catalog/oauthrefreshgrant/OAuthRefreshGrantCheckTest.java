@@ -16,6 +16,8 @@ import com.mcpscanner.auth.grant.ClientType;
 import com.mcpscanner.auth.oauth.OAuthException;
 import com.mcpscanner.auth.oauth.OAuthTokens;
 import com.mcpscanner.checks.api.CheckKind;
+import com.mcpscanner.http.CancellableHttp;
+import com.mcpscanner.http.CancelledScanSend;
 import com.mcpscanner.http.ScanQueueBypass;
 import com.mcpscanner.logging.McpEventLog;
 import com.mcpscanner.testutil.MontoyaTestFactory;
@@ -29,6 +31,7 @@ import java.net.URI;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
+import java.util.function.BooleanSupplier;
 
 import static com.mcpscanner.checks.catalog.oauthrefreshgrant.ScriptedOAuthMcpServer.CLIENT_ID;
 import static com.mcpscanner.checks.catalog.oauthrefreshgrant.ScriptedOAuthMcpServer.CLIENT_SECRET;
@@ -36,6 +39,7 @@ import static com.mcpscanner.checks.catalog.oauthrefreshgrant.ScriptedOAuthMcpSe
 import static com.mcpscanner.checks.catalog.oauthrefreshgrant.ScriptedOAuthMcpServer.MCP_URL;
 import static com.mcpscanner.checks.catalog.oauthrefreshgrant.ScriptedOAuthMcpServer.ORIGIN;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -286,6 +290,32 @@ class OAuthRefreshGrantCheckTest {
     }
 
     @Test
+    void narrowsTheLiveSessionBackWhenTheScanIsCancelledAfterTheScopeExpands() {
+        server.expandsScope = true;
+        server.clientSecret = null;
+        OAuthAuthCodeStrategy strategy = strategy(null, ClientType.PUBLIC);
+
+        assertThatThrownBy(() -> auditCancelledOnceScopeExpands(strategy, () -> { }))
+                .isInstanceOf(CancelledScanSend.class);
+
+        assertThat(server.tokenRequests.get(server.tokenRequests.size() - 1)).containsEntry("scope", "mcp:tools");
+        assertThat(server.scopeOfAccessToken(liveAccessToken(strategy))).contains("mcp:tools");
+    }
+
+    @Test
+    void warnsWhenTheNarrowBackAfterACancelledScanIsRefused() {
+        server.expandsScope = true;
+        server.clientSecret = null;
+        OAuthAuthCodeStrategy strategy = strategy(null, ClientType.PUBLIC);
+
+        assertThatThrownBy(() -> auditCancelledOnceScopeExpands(strategy, () -> server.throttlesTokens = true))
+                .isInstanceOf(CancelledScanSend.class);
+
+        verify(eventLog).warn(PREFIX + "could not narrow the live session back to its original scope (HTTP 429); "
+                + "the session keeps the probe's token");
+    }
+
+    @Test
     void doesNotClaimTheOriginalGrantLackedTheScopeWhenTheServerNeverDeclaredTheOriginalScope() {
         server.expandsScope = true;
         server.declaresScopeOnlyOnProbes = true;
@@ -323,12 +353,40 @@ class OAuthRefreshGrantCheckTest {
     }
 
     @Test
-    void doesNotProbeScopeWhenNoUngrantedPrivilegeScopeIsAdvertised() {
+    void reportsAnUnadvertisedScopeGrantedWhenTheSessionAlreadyHoldsEveryAdvertisedScope() {
         server.expandsScope = true;
         server.scopesSupported = List.of("mcp:tools", "openid", "offline_access");
+        server.clientSecret = null;
+        OAuthAuthCodeStrategy strategy = strategy(null, ClientType.PUBLIC);
 
-        assertThat(audit(strategy(CLIENT_SECRET, ClientType.CONFIDENTIAL_REGISTERED))).isEmpty();
-        assertThat(server.tokenRequests).noneMatch(form -> form.containsKey("scope"));
+        List<AuditIssue> issues = audit(strategy);
+
+        assertThat(issues).singleElement().satisfies(issue -> {
+            assertThat(issue.name()).isEqualTo(OAuthRefreshGrantIssues.SCOPE_EXPANSION_ISSUE);
+            assertThat(issue.confidence()).isEqualTo(AuditIssueConfidence.FIRM);
+            assertThat(issue.detail()).contains(ExtraScope.UNADVERTISED.name())
+                    .contains("never advertised");
+        });
+        assertThat(server.scopeOfAccessToken(liveAccessToken(strategy))).contains("mcp:tools");
+    }
+
+    @Test
+    void staysSilentWhenTheServerRefusesAnUnadvertisedScope() {
+        server.scopesSupported = List.of("mcp:tools");
+        server.clientSecret = null;
+
+        assertThat(audit(strategy(null, ClientType.PUBLIC))).isEmpty();
+        assertThat(server.tokenRequests).anyMatch(form ->
+                form.getOrDefault("scope", "").contains(ExtraScope.UNADVERTISED.name()));
+    }
+
+    @Test
+    void staysSilentWhenTheServerIgnoresAnUnadvertisedScope() {
+        server.scopesSupported = List.of("mcp:tools");
+        server.ignoresRequestedScope = true;
+        server.clientSecret = null;
+
+        assertThat(audit(strategy(null, ClientType.PUBLIC))).isEmpty();
     }
 
     @Test
@@ -504,6 +562,20 @@ class OAuthRefreshGrantCheckTest {
 
     private static OAuthRefreshGrantCheck check(AuthStrategy strategy) {
         return new OAuthRefreshGrantCheck(() -> strategy, McpEventLog.noop());
+    }
+
+    private void auditCancelledOnceScopeExpands(AuthStrategy strategy, Runnable onCancel) {
+        BooleanSupplier scopeExpanded = () -> server.tokenRequests.stream()
+                .anyMatch(form -> form.getOrDefault("scope", "").contains("mcp:admin"));
+        BooleanSupplier cancelled = () -> {
+            boolean expanded = scopeExpanded.getAsBoolean();
+            if (expanded) {
+                onCancel.run();
+            }
+            return expanded;
+        };
+        new OAuthRefreshGrantCheck(() -> strategy, eventLog)
+                .audit(mcpBase(), new CancellableHttp(server.http(), cancelled));
     }
 
     private List<AuditIssue> auditLogging(AuthStrategy strategy) {

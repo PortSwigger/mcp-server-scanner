@@ -2,12 +2,9 @@ package com.mcpscanner.config;
 
 public enum RedirectMode {
     METHOD_PRESERVING_SAME_ORIGIN("Same origin, 307/308 only",
-            "Same origin, 307/308 only: follows a 307 or 308 redirect to the same scheme, host and port, "
-                    + "which keeps the method and body; other redirects are not followed."),
-    SAME_ORIGIN("Same origin, any status", "Same origin, any status: follows any redirect to the same scheme, "
-            + "host and port."),
-    ALWAYS("Always (risky)",
-            "Always: follows redirects to any origin, which may send credentials to a different origin.");
+            "Follows only 307 and 308 redirects within the same origin, which keep the method and body."),
+    SAME_ORIGIN("Same origin, any status", "Follows any redirect within the same origin."),
+    ALWAYS("Always (risky)", "Follows redirects to any origin, which can send your credentials to another site.");
 
     private final String label;
     private final String description;

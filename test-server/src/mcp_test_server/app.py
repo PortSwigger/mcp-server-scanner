@@ -15,12 +15,14 @@ from mcp_test_server.oauth.clients import ClientIdIssuer, ClientRegistry, Random
 from mcp_test_server.oauth.consent import ConsentPage
 from mcp_test_server.oauth.credential_gate import CredentialGate
 from mcp_test_server.oauth.grants import GrantStore
+from mcp_test_server.oauth.issued_tokens import IssuedAccessTokens
 from mcp_test_server.oauth.redirect_policy import RedirectPolicy
 from mcp_test_server.oauth.refresh_policy import RefreshPolicy
 from mcp_test_server.oauth.routes import authorization_server_routes
 from mcp_test_server.oauth.server_context import AuthorizationServerContext
 from mcp_test_server.oauth.sign_in import SignedInSessions
 from mcp_test_server.oauth.signer import JwtSigner
+from mcp_test_server.oauth.token_ledger import TokenLedger
 from mcp_test_server.oauth.token_verifier import JwtWeakness, TokenVerifier
 from mcp_test_server.outbound.fetcher import HttpGetter, HttpxGetter, OutboundFetcher
 from mcp_test_server.protocol.dispatcher import Dispatcher
@@ -52,7 +54,8 @@ class ServerAssembly:
         self.identity_weaknesses: WeaknessSet[IdentityWeakness] = WeaknessSet()
         self.jwt_weaknesses: WeaknessSet[JwtWeakness] = WeaknessSet()
         self.signer = JwtSigner(settings.base_url, settings.base_url + STREAMABLE_HTTP_PATH)
-        self.verifier = TokenVerifier(self.signer, self.jwt_weaknesses)
+        self.token_ledger = TokenLedger()
+        self.verifier = TokenVerifier(self.signer, self.jwt_weaknesses, self.token_ledger)
         self.users = UserDirectory(weaknesses=self.identity_weaknesses, recognised_elsewhere=self.verifier.accepts)
         self.surface = ServerSurface(self._environment(), jwt_weaknesses=self.jwt_weaknesses,
                                      identity_weaknesses=self.identity_weaknesses)
@@ -117,12 +120,16 @@ class ServerAssembly:
         return AuthorizationServerContext(
             base_url=self._settings.base_url,
             signer=self.signer,
+            access_tokens=self._settings.token_format.issuer(self.signer, self.token_ledger),
+            issued_tokens=IssuedAccessTokens(self.signer, self.token_ledger),
             clients=ClientRegistry(self._client_ids()),
             grants=GrantStore(self.surface.code_weaknesses),
             redirect_policy=RedirectPolicy(self.surface.redirect_weaknesses),
-            refresh_policy=RefreshPolicy(self.surface.refresh_weaknesses),
+            refresh_policy=RefreshPolicy(self.surface.refresh_weaknesses, self._settings.refresh_resource,
+                                         self._settings.refresh_rotation),
             consent_page=ConsentPage(self.surface.consent_reflections),
             consent_mode=self._settings.consent,
+            client_credentials=self._settings.client_credentials,
             consent_memory=self._settings.consent.memory(),
             sessions=SignedInSessions(),
             registration_observers=self.surface.registration_observers,

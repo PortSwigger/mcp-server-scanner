@@ -19,7 +19,7 @@ final class ScanErrorsSection extends JPanel {
         this.model = new ScanErrorTableModel(text);
         setName(NAME);
         JTable table = new JTable(model);
-        SwingHtmlGuard.guardStringColumns(table);
+        SwingHtmlGuard.guardTextColumns(table);
         add(table.getTableHeader(), BorderLayout.NORTH);
         add(table, BorderLayout.CENTER);
         setVisible(false);

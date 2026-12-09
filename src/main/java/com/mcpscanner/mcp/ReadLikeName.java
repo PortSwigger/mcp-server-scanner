@@ -13,7 +13,12 @@ final class ReadLikeName {
 
     static boolean matches(String name) {
         List<String> tokens = NameTokens.of(name);
-        return !tokens.isEmpty() && readVerbAtAnEnd(tokens) && !WriteLikeName.matches(name);
+        return !tokens.isEmpty() && readVerbAtAnEnd(tokens) && !WriteLikeName.matches(name)
+                && !hasNonAsciiLetter(name);
+    }
+
+    private static boolean hasNonAsciiLetter(String name) {
+        return name.codePoints().anyMatch(character -> character > 0x7F && Character.isLetter(character));
     }
 
     private static boolean readVerbAtAnEnd(List<String> tokens) {

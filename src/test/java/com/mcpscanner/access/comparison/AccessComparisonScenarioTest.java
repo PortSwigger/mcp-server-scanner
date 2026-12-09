@@ -5,6 +5,7 @@ import com.mcpscanner.checks.api.crossidentity.FakeReply;
 import com.mcpscanner.checks.api.crossidentity.FakeServers;
 import burp.api.montoya.http.message.requests.HttpRequest;
 import burp.api.montoya.scanner.ConsolidationAction;
+import burp.api.montoya.scanner.audit.issues.AuditIssue;
 import burp.api.montoya.scanner.audit.issues.AuditIssueConfidence;
 import burp.api.montoya.scanner.audit.issues.AuditIssueSeverity;
 import com.mcpscanner.checks.api.AccessFinding;
@@ -241,12 +242,114 @@ class AccessComparisonScenarioTest {
     }
 
     @Test
-    void anonymousOtherResultWithoutAPeerWitnessStops() {
+    void anonymousOtherResultStillComparesEveryIdentity() {
         var run = withPeerB().run(FakeServers.unauthenticatedSessionEcho(),
                 inSession(toolCall("read_session_record", "{}", "A"), "sess-A"));
 
         assertThat(run.issues()).isEmpty();
-        assertThat(run.decisions()).contains("anonymous_operation_success");
+        assertThat(run.decisions()).doesNotContain("anonymous_operation_success");
+        assertThat(run.ledger().outcomes()).containsEntry("b", AccessOutcome.DIFFERENT_RESULT);
+    }
+
+    @Test
+    void aGuestViewNoLongerHidesALowerIdentityReachingTheOwnersFullRecord() {
+        var run = lowerC().run(FakeServers.guestProfiles(false), toolCall("get_profile", "{\"id\":\"a1\"}", "A"));
+
+        assertThat(run.issues()).extracting(AuditIssue::name)
+                .containsExactly(FindingKind.OPERATION_AVAILABLE.issueName());
+        assertThat(run.ledger().outcomes()).containsEntry("c", AccessOutcome.SAME_RESULT)
+                .containsEntry(RecordingLedger.ANONYMOUS, AccessOutcome.DIFFERENT_RESULT);
+    }
+
+    @Test
+    void aGuestViewNoLongerHidesAPeerReceivingTheOwnersPrivateData() {
+        var run = new ComparisonHarness().ownerMarker("OWNER-SECRET").with(ComparisonHarness.peer("B"))
+                .run(FakeServers.guestProfiles(false), toolCall("get_profile", "{\"id\":\"a1\"}", "A"));
+
+        assertThat(run.issues()).extracting(AuditIssue::name).containsExactly(RESULT_AVAILABLE);
+        assertThat(run.issues().get(0).confidence()).isEqualTo(AuditIssueConfidence.FIRM);
+    }
+
+    @Test
+    void aGuestViewServedToEveryoneButTheOwnerStaysSilent() {
+        var lower = lowerC().run(FakeServers.guestProfiles(true), toolCall("get_profile", "{\"id\":\"a1\"}", "A"));
+        var peer = new ComparisonHarness().ownerMarker("OWNER-SECRET").with(ComparisonHarness.peer("B"))
+                .run(FakeServers.guestProfiles(true), toolCall("get_profile", "{\"id\":\"a1\"}", "A"));
+
+        assertThat(lower.issues()).isEmpty();
+        assertThat(peer.issues()).isEmpty();
+    }
+
+    @Test
+    void aFieldThatChangesOnItsOwnNoLongerHidesALowerIdentityReachingTheOwnersResult() {
+        var run = lowerC().ledger(new RecordingLedger().expecting(AccessExpectation.NOT_LOWER).replayingReads())
+                .run(FakeServers.timestampedRecords(false), toolCall("get_account", "{\"id\":\"a1\"}", "A"));
+
+        assertThat(run.decisions()).contains("changing_fields:learned");
+        assertThat(run.ledger().outcomes()).containsEntry("c", AccessOutcome.SAME_RESULT);
+        assertThat(run.issues()).extracting(AuditIssue::name)
+                .containsExactly(FindingKind.OPERATION_AVAILABLE.issueName());
+    }
+
+    @Test
+    void aResultTooLargeToCompareValueByValueIsComparedExactlyAndSaysSoOnce() {
+        var run = lowerC().ledger(new RecordingLedger().expecting(AccessExpectation.NOT_LOWER).replayingReads())
+                .run(FakeServers.oversizedTimestampedRecords(), toolCall("get_account", "{\"id\":\"a1\"}", "A"));
+
+        assertThat(run.decisions()).filteredOn(decision -> decision.startsWith("tolerant_comparison"))
+                .containsExactly("tolerant_comparison:result_too_large");
+        assertThat(run.decisions()).noneMatch(decision -> decision.startsWith("changing_fields"));
+        assertThat(run.ledger().outcomes()).containsEntry("c", AccessOutcome.DIFFERENT_RESULT);
+        assertThat(run.issues()).isEmpty();
+    }
+
+    @Test
+    void aFieldThatChangesOnItsOwnStillLeavesARefusalRefused() {
+        var run = lowerC().ledger(new RecordingLedger().expecting(AccessExpectation.NOT_LOWER).replayingReads())
+                .run(FakeServers.timestampedRecords(true), toolCall("get_account", "{\"id\":\"a1\"}", "A"));
+
+        assertThat(run.issues()).isEmpty();
+        assertThat(run.ledger().outcomes()).containsEntry("c", AccessOutcome.REFUSED);
+    }
+
+    @Test
+    void aToolThatMayWriteIsComparedExactlyAndTheOwnersCallIsNeverRepeated() {
+        var run = lowerC().ledger(new RecordingLedger().expecting(AccessExpectation.NOT_LOWER).replayingWrites())
+                .run(FakeServers.timestampedRecords(false), toolCall("get_account", "{\"id\":\"a1\"}", "A"));
+
+        assertThat(run.decisions()).noneMatch(decision -> decision.startsWith("changing_fields"));
+        assertThat(run.sent()).noneMatch(request -> "A".equals(FakeMcpTarget.principal(request)));
+        assertThat(run.ledger().outcomes()).containsEntry("c", AccessOutcome.DIFFERENT_RESULT);
+        assertThat(run.issues()).isEmpty();
+    }
+
+    @Test
+    void nearlyTheOwnersResultIsAPossibleLeakNotAnIssue() {
+        var run = withPeerB().run(FakeServers.viewerStampedRecords(), toolCall("get_record", "{\"id\":\"a1\"}", "A"));
+
+        assertThat(run.issues()).isEmpty();
+        assertThat(run.decisions()).contains("result_values_matching:92%");
+        assertThat(run.ledger().outcomes()).containsEntry("b", AccessOutcome.SIMILAR_RESULT);
+        assertThat(run.ledger().findingsOf("b")).extracting(AccessFinding::kind)
+                .containsExactly(AccessFinding.Kind.POSSIBLE_OBJECT_LEVEL);
+    }
+
+    @Test
+    void nearlyTheOwnersResultCarryingTheOwnersPrivateMarkerIsReported() {
+        var run = new ComparisonHarness().ownerMarker("A-value-3").with(ComparisonHarness.peer("B"))
+                .run(FakeServers.viewerStampedRecords(), toolCall("get_record", "{\"id\":\"a1\"}", "A"));
+
+        assertThat(run.issues()).extracting(AuditIssue::name).containsExactly(RESULT_AVAILABLE);
+        assertThat(run.issues().get(0).confidence()).isEqualTo(AuditIssueConfidence.FIRM);
+    }
+
+    @Test
+    void nearlyTheOwnersResultForAForbiddenIdentityIsAPossibleLeak() {
+        var run = lowerC().run(FakeServers.viewerStampedRecords(), toolCall("get_record", "{\"id\":\"a1\"}", "A"));
+
+        assertThat(run.issues()).isEmpty();
+        assertThat(run.ledger().findingsOf("c")).extracting(AccessFinding::kind)
+                .containsExactly(AccessFinding.Kind.POSSIBLE_OBJECT_LEVEL);
     }
 
     @Test
@@ -267,13 +370,13 @@ class AccessComparisonScenarioTest {
     }
 
     @Test
-    void downgradedAnonymousSuccessStops() {
+    void downgradedAnonymousOwnerResultStops() {
         HttpRequest seed = toolCall("admin_report", "{}", "A").withAddedHeader("MCP-Protocol-Version", "2025-11-25");
 
         var run = lowerC().run(FakeServers.legacyHandlerOpen(), seed);
 
         assertThat(run.issues()).isEmpty();
-        assertThat(run.decisions()).contains("peer_replay:anonymous_success_at_protocol_2024-11-05");
+        assertThat(run.decisions()).contains("peer_replay:anonymous_owner_result_at_protocol_2024-11-05");
     }
 
     @Test

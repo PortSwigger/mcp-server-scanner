@@ -54,6 +54,20 @@ public final class JsonDocument {
         return List.copyOf(texts);
     }
 
+    public List<String> textOrTexts(String field) {
+        return text(field).map(List::of).orElseGet(() -> texts(field));
+    }
+
+    public Optional<Long> wholeNumber(String field) {
+        JsonNode value = root.get(field);
+        return value != null && value.canConvertToLong() ? Optional.of(value.asLong()) : Optional.empty();
+    }
+
+    public boolean isTrue(String field) {
+        JsonNode value = root.get(field);
+        return value != null && value.isBoolean() && value.asBoolean();
+    }
+
     public List<JsonNode> objects(String field) {
         JsonNode value = root.get(field);
         List<JsonNode> objects = new ArrayList<>();

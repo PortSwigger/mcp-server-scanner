@@ -7,6 +7,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
 public final class TokenRevocation {
 
@@ -25,25 +26,29 @@ public final class TokenRevocation {
         this.eventLog = eventLog;
     }
 
-    public void revoke(String clientId, List<IssuedToken> tokens) {
-        revoke(ClientCredentials.publicClient(clientId), tokens);
+    public List<IssuedToken> revoke(String clientId, List<IssuedToken> tokens) {
+        return revoke(ClientCredentials.publicClient(clientId), tokens);
     }
 
-    public void revoke(ClientCredentials client, List<IssuedToken> tokens) {
+    public List<IssuedToken> revoke(ClientCredentials client, List<IssuedToken> tokens) {
         if (tokens.isEmpty()) {
-            return;
+            return List.of();
         }
         if (revocationEndpoint.isEmpty()) {
-            logLeft(client.clientId(), tokens.size(), "the authorization server advertises no revocation endpoint");
-            return;
+            logLeft(client.clientId(), tokens, "the authorization server advertises no revocation endpoint");
+            return tokens;
         }
-        long unrevoked = tokens.stream().filter(token -> !revoked(revocationEndpoint.get(), client, token)).count();
-        if (unrevoked > 0) {
-            logLeft(client.clientId(), unrevoked, "revocation at " + revocationEndpoint.get() + " was refused or unanswered");
+        OAuthHttp cleanup = http.forCleanup();
+        List<IssuedToken> unrevoked = tokens.stream()
+                .filter(token -> !revoked(cleanup, revocationEndpoint.get(), client, token)).toList();
+        if (!unrevoked.isEmpty()) {
+            logLeft(client.clientId(), unrevoked,
+                    "revocation at " + revocationEndpoint.get() + " was refused, rate-limited or unanswered");
         }
+        return unrevoked;
     }
 
-    private boolean revoked(URI endpoint, ClientCredentials client, IssuedToken token) {
+    private static boolean revoked(OAuthHttp http, URI endpoint, ClientCredentials client, IssuedToken token) {
         Map<String, String> form = new LinkedHashMap<>();
         form.put("token", token.value());
         form.put("token_type_hint", token.typeHint());
@@ -53,8 +58,9 @@ public final class TokenRevocation {
                 .isPresent();
     }
 
-    private void logLeft(String clientId, long count, String cause) {
-        eventLog.error(count + " OAuth token(s) left on " + HttpUris.origin(tokenEndpoint) + " for client_id "
-                + clientId + " (" + cause + "); revoke them or delete the client manually");
+    private void logLeft(String clientId, List<IssuedToken> left, String cause) {
+        String types = left.stream().map(IssuedToken::typeHint).collect(Collectors.joining(", "));
+        eventLog.error(left.size() + " OAuth token(s) (" + types + ") left live on " + HttpUris.origin(tokenEndpoint)
+                + " for client_id " + clientId + " (" + cause + "); revoke them or delete the client manually");
     }
 }

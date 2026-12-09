@@ -2,6 +2,7 @@ package com.mcpscanner.proxy;
 
 import com.mcpscanner.mcp.LegacySseRoutes;
 import com.mcpscanner.client.RedirectLoggingInterceptor;
+import com.mcpscanner.http.ReceivedExchanges;
 import com.mcpscanner.logging.McpEventLog;
 import com.mcpscanner.mcp.ServerPings;
 import com.mcpscanner.core.protocol.ClientProfile;
@@ -23,7 +24,8 @@ record SseSessionContext(HttpClient httpClient,
                          ServerPings serverPings,
                          UpstreamCaptures captures,
                          LegacySseRoutes legacySseRoutes,
-                         MalformedRequestWaits malformedRequestWaits) {
+                         MalformedRequestWaits malformedRequestWaits,
+                         ReceivedExchanges receivedExchanges) {
 
     static final Duration DEFAULT_RESPONSE_TIMEOUT = Duration.ofSeconds(30);
     static final Duration DEFAULT_HANDSHAKE_TIMEOUT = Duration.ofSeconds(5);
@@ -41,5 +43,6 @@ record SseSessionContext(HttpClient httpClient,
         Objects.requireNonNull(captures, "captures");
         Objects.requireNonNull(legacySseRoutes, "legacySseRoutes");
         Objects.requireNonNull(malformedRequestWaits, "malformedRequestWaits");
+        Objects.requireNonNull(receivedExchanges, "receivedExchanges");
     }
 }

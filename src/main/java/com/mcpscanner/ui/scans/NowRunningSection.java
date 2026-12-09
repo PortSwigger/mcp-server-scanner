@@ -2,9 +2,9 @@ package com.mcpscanner.ui.scans;
 
 import com.mcpscanner.engine.RunningInvocation;
 import com.mcpscanner.ui.detail.DetailLabels;
+import com.mcpscanner.ui.widgets.SwingHtmlGuard;
 
 import javax.swing.BoxLayout;
-import javax.swing.JLabel;
 import javax.swing.JPanel;
 import java.awt.BorderLayout;
 import java.util.List;
@@ -23,7 +23,7 @@ final class NowRunningSection extends JPanel {
         this.text = text;
         setName(NAME);
         lines.setLayout(new BoxLayout(lines, BoxLayout.Y_AXIS));
-        add(DetailLabels.bold(new JLabel("Now running")), BorderLayout.NORTH);
+        add(DetailLabels.bold(SwingHtmlGuard.label("Now running")), BorderLayout.NORTH);
         add(lines, BorderLayout.CENTER);
         setVisible(false);
     }

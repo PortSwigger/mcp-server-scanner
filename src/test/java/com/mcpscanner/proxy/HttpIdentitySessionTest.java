@@ -427,6 +427,73 @@ class HttpIdentitySessionTest {
     }
 
     @org.junit.jupiter.api.Test
+    void initializeRefusedInsideAStreamIsRelayedAsTheServerSentItRatherThanAProxyError() throws Exception {
+        try (SessionServer server = new SessionServer("2025-06-18")) {
+            HttpClient http = HttpClient.newHttpClient();
+            McpScannerSession managed = new McpScannerSession(http, new McpEventLog(null));
+            managed.connect(new McpServerConfig(server.endpoint(), TransportType.STREAMABLE_HTTP,
+                    new BearerTokenAuthStrategy("A")));
+            server.initializeAnswer = STREAMED_REFUSAL;
+            SseProxyServer proxy = TestSseProxies.builder(managed).httpClient(http).build();
+            try {
+                var response = proxy.serve(request(ScannerSentinels.stripAuthOnly()));
+                assertThat(response.getStatus().getRequestStatus()).isEqualTo(200);
+                assertThat(new String(response.getData().readAllBytes(), StandardCharsets.UTF_8))
+                        .contains("Unauthorized: authentication required");
+                assertThat(server.operations).isEmpty();
+            } finally {
+                proxy.stop();
+                managed.disconnect();
+            }
+        }
+    }
+
+    @org.junit.jupiter.api.Test
+    void initializeAnsweredWithAnUnusableResultIsStillAProxyError() throws Exception {
+        try (SessionServer server = new SessionServer("2025-06-18")) {
+            HttpClient http = HttpClient.newHttpClient();
+            McpScannerSession managed = new McpScannerSession(http, new McpEventLog(null));
+            managed.connect(new McpServerConfig(server.endpoint(), TransportType.STREAMABLE_HTTP,
+                    new BearerTokenAuthStrategy("A")));
+            server.initializeAnswer = "event: message\ndata: {\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{}}\n\n";
+            SseProxyServer proxy = TestSseProxies.builder(managed).httpClient(http).build();
+            try {
+                var response = proxy.serve(request(ScannerSentinels.stripAuthOnly()));
+                assertThat(response.getStatus().getRequestStatus()).isEqualTo(502);
+                assertThat(new String(response.getData().readAllBytes(), StandardCharsets.UTF_8))
+                        .contains("Proxy error");
+            } finally {
+                proxy.stop();
+                managed.disconnect();
+            }
+        }
+    }
+
+    @org.junit.jupiter.api.Test
+    void operationRefusedInsideAStreamOnAnIsolatedSessionIsRelayedAsTheServerSentIt() throws Exception {
+        try (SessionServer server = new SessionServer("2025-06-18")) {
+            HttpClient http = HttpClient.newHttpClient();
+            McpScannerSession managed = new McpScannerSession(http, new McpEventLog(null));
+            managed.connect(new McpServerConfig(server.endpoint(), TransportType.STREAMABLE_HTTP,
+                    new BearerTokenAuthStrategy("A")));
+            server.operationAnswer = STREAMED_REFUSAL;
+            SseProxyServer proxy = TestSseProxies.builder(managed).httpClient(http).build();
+            try {
+                var response = proxy.serve(request(ScannerSentinels.stripAuthOnly()));
+                assertThat(response.getStatus().getRequestStatus()).isEqualTo(200);
+                assertThat(new String(response.getData().readAllBytes(), StandardCharsets.UTF_8))
+                        .contains("Unauthorized: authentication required");
+            } finally {
+                proxy.stop();
+                managed.disconnect();
+            }
+        }
+    }
+
+    private static final String STREAMED_REFUSAL = "event: message\ndata: {\"jsonrpc\":\"2.0\",\"id\":1,"
+            + "\"error\":{\"code\":-32001,\"message\":\"Unauthorized: authentication required\"}}\n\n";
+
+    @org.junit.jupiter.api.Test
     void failedInitializedNotificationStillDeletesTheAllocatedIsolatedSession() throws Exception {
         try (SessionServer server = new SessionServer("2025-11-25")) {
             HttpClient http = HttpClient.newHttpClient();
@@ -669,6 +736,8 @@ class HttpIdentitySessionTest {
         private String fixedSessionId;
         private String deniedMethod;
         private int deniedStatus;
+        private String initializeAnswer;
+        private String operationAnswer;
 
         private SessionServer(String version) throws IOException {
             this.version = version;
@@ -728,6 +797,9 @@ class HttpIdentitySessionTest {
                 }
                 String session = exchange.getRequestHeaders().getFirst("Mcp-Session-Id");
                 String selected = exchange.getRequestHeaders().getFirst("MCP-Protocol-Version");
+                if (identity.equals("anonymous") && method.equals("initialize") && initializeAnswer != null) {
+                    stream(exchange, initializeAnswer); return;
+                }
                 if (method.equals("initialize")) {
                     if (session != null) { reply(exchange, 409, "session leaked into initialize"); return; }
                     if (sessions.size() >= maximumSessions) { reply(exchange, 429, "session cap"); return; }
@@ -754,6 +826,9 @@ class HttpIdentitySessionTest {
                     sessions.remove(session);
                     reply(exchange, 404, "expired session"); return;
                 }
+                if (identity.equals("anonymous") && operationAnswer != null) {
+                    stream(exchange, operationAnswer.replace("\"id\":1,", "\"id\":" + request.path("id") + ",")); return;
+                }
                 operations.add(identity);
                 reply(exchange, 200, "{\"jsonrpc\":\"2.0\",\"id\":" + request.path("id") + ",\"result\":{\"tools\":[]}}");
             }
@@ -769,6 +844,13 @@ class HttpIdentitySessionTest {
         private boolean admits(String identity, String session) {
             String owner = sessions.get(session);
             return identity.equals(owner) || (sessionIsCredential && owner != null && identity.equals("anonymous"));
+        }
+
+        private static void stream(HttpExchange exchange, String events) throws IOException {
+            byte[] bytes = events.getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().add("Content-Type", "text/event-stream");
+            exchange.sendResponseHeaders(200, bytes.length);
+            exchange.getResponseBody().write(bytes);
         }
 
         private void reply(HttpExchange exchange, int status, String body) throws IOException {

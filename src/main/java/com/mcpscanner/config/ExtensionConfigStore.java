@@ -7,6 +7,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.mcpscanner.mcp.McpObjectMapper;
 import com.mcpscanner.core.oauth.RegistrationMode;
+import com.mcpscanner.mcp.SsrfProbeSchemes;
 
 import java.util.List;
 import java.util.Map;
@@ -119,6 +120,24 @@ public final class ExtensionConfigStore {
         notifySettingsChanged();
     }
 
+    public SsrfProbeSchemes ssrfProbeSchemes() {
+        String saved = store.getString(SettingKey.SSRF_PROBE_SCHEMES.key());
+        if (saved == null) {
+            return SsrfProbeSchemes.BOTH;
+        }
+        try {
+            return SsrfProbeSchemes.valueOf(saved);
+        } catch (IllegalArgumentException invalid) {
+            logging.logToError("Unknown saved SSRF probe schemes; using HTTP and HTTPS");
+            return SsrfProbeSchemes.BOTH;
+        }
+    }
+
+    public void setSsrfProbeSchemes(SsrfProbeSchemes schemes) {
+        store.setString(SettingKey.SSRF_PROBE_SCHEMES.key(), Objects.requireNonNull(schemes).name());
+        notifySettingsChanged();
+    }
+
     public long resourceCap(ResourceCap cap) {
         Long saved = store.getLong(cap.key());
         return saved != null && cap.accepts(saved) ? saved : cap.defaultValue();
@@ -154,6 +173,15 @@ public final class ExtensionConfigStore {
 
     public void setAnswerServerPings(boolean answer) {
         store.setBoolean(SettingKey.ANSWER_SERVER_PINGS.key(), answer);
+        notifySettingsChanged();
+    }
+
+    public boolean passivelyScanReceived() {
+        return !Boolean.FALSE.equals(store.getBoolean(SettingKey.PASSIVE_SCAN_RECEIVED.key()));
+    }
+
+    public void setPassivelyScanReceived(boolean scan) {
+        store.setBoolean(SettingKey.PASSIVE_SCAN_RECEIVED.key(), scan);
         notifySettingsChanged();
     }
 
@@ -399,14 +427,6 @@ public final class ExtensionConfigStore {
         store.setString(SettingKey.MINING_PASSES.key(), passes);
     }
 
-    public String miningWriteTools() {
-        return store.getString(SettingKey.MINING_WRITE_TOOLS.key());
-    }
-
-    public void setMiningWriteTools(String writeTools) {
-        store.setString(SettingKey.MINING_WRITE_TOOLS.key(), writeTools);
-    }
-
     public boolean minedIdsInWriteTools() {
         return Boolean.TRUE.equals(store.getBoolean(SettingKey.MINED_IN_WRITE_TOOLS.key()));
     }
@@ -460,6 +480,14 @@ public final class ExtensionConfigStore {
 
     public void setSignedInConsentOptedIn(boolean optedIn) {
         store.setBoolean(SettingKey.OAUTH_CONSENT_SIGNED_IN.key(), optedIn);
+    }
+
+    public String signedInConsentApprovedHosts() {
+        return store.getString(SettingKey.OAUTH_CONSENT_APPROVED_HOSTS.key());
+    }
+
+    public void setSignedInConsentApprovedHosts(String hosts) {
+        store.setString(SettingKey.OAUTH_CONSENT_APPROVED_HOSTS.key(), hosts);
     }
 
     private static HashedKey dcrRegUriKey(String issuer) {

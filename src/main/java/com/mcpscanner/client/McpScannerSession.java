@@ -5,6 +5,7 @@ import burp.api.montoya.http.HttpService;
 import com.mcpscanner.auth.AuthStrategy;
 import com.mcpscanner.config.ClientIdentityProvider;
 import com.mcpscanner.config.RedirectMode;
+import com.mcpscanner.http.ReceivedExchanges;
 import com.mcpscanner.logging.McpEventLog;
 import com.mcpscanner.mcp.BoundedBodyReader;
 import com.mcpscanner.mcp.HttpOrigin;
@@ -29,18 +30,22 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.time.Duration;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.Objects;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.BooleanSupplier;
 import java.util.function.IntSupplier;
 import java.util.function.LongFunction;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 public class McpScannerSession implements ConnectedEndpoint, McpOperationFraming.Framer {
 
@@ -71,6 +76,7 @@ public class McpScannerSession implements ConnectedEndpoint, McpOperationFraming
     private final HttpBringUp httpBringUp;
     private final SseBringUp sseBringUp;
     private final Object sseCallLock = new Object();
+    private final List<ProtocolHttpExchange> exchanges = new CopyOnWriteArrayList<>();
     private volatile IntSupplier sseProxyPort = () -> -1;
     private volatile BooleanSupplier serverPingsEnabled = () -> true;
     private volatile BooleanSupplier useBurpNetworking = () -> true;
@@ -123,12 +129,26 @@ public class McpScannerSession implements ConnectedEndpoint, McpOperationFraming
 
     public McpScannerSession(HttpClient httpClient, ProtocolHttpTransport httpTransport, McpEventLog eventLog,
                              BooleanSupplier sseProxyAvailable, ClientIdentityProvider identityProvider) {
-        this(httpClient, httpTransport, eventLog, sseProxyAvailable, DEFAULT_REQUEST_TIMEOUT, identityProvider);
+        this(httpClient, httpTransport, eventLog, sseProxyAvailable, identityProvider, ReceivedExchanges.NONE);
+    }
+
+    public McpScannerSession(HttpClient httpClient, ProtocolHttpTransport httpTransport, McpEventLog eventLog,
+                             BooleanSupplier sseProxyAvailable, ClientIdentityProvider identityProvider,
+                             ReceivedExchanges receivedExchanges) {
+        this(httpClient, httpTransport, eventLog, sseProxyAvailable, DEFAULT_REQUEST_TIMEOUT, identityProvider,
+                receivedExchanges);
     }
 
     McpScannerSession(HttpClient httpClient, ProtocolHttpTransport httpTransport, McpEventLog eventLog,
                       BooleanSupplier sseProxyAvailable, Duration bodyReadTimeout,
                       ClientIdentityProvider identityProvider) {
+        this(httpClient, httpTransport, eventLog, sseProxyAvailable, bodyReadTimeout, identityProvider,
+                ReceivedExchanges.NONE);
+    }
+
+    private McpScannerSession(HttpClient httpClient, ProtocolHttpTransport httpTransport, McpEventLog eventLog,
+                              BooleanSupplier sseProxyAvailable, Duration bodyReadTimeout,
+                              ClientIdentityProvider identityProvider, ReceivedExchanges receivedExchanges) {
         this.identityProvider = identityProvider;
         this.eventLog = eventLog;
         this.redirectPolicy = new RedirectPolicy(eventLog);
@@ -146,13 +166,20 @@ public class McpScannerSession implements ConnectedEndpoint, McpOperationFraming
                 StaleConnectionResendingTransport.always(httpTransport), bodyReadTimeout, serverPings), attempts);
         SseEndpointDiscoverer discoverer = new SseEndpointDiscoverer(httpClient, eventLog,
                 new RedirectLoggingInterceptor(redirectPolicy));
-        this.sseBringUp = new SseBringUp(flow, discoverer, sseMessageExchange, redirectPolicy, attempts, serverPings);
+        this.sseBringUp = new SseBringUp(flow, discoverer, sseMessageExchange, redirectPolicy, attempts, serverPings,
+                receivedExchanges);
     }
 
     private ProtocolHttpExchange redirectFollowingExchange(ProtocolHttpTransport transport, Duration timeout,
                                                           ServerPings serverPings) {
-        return new ProtocolHttpExchange(new RedirectFollowingTransport(transport, redirectPolicy), timeout,
-                serverPings);
+        ProtocolHttpExchange exchange = new ProtocolHttpExchange(
+                new RedirectFollowingTransport(transport, redirectPolicy), timeout, serverPings);
+        exchanges.add(exchange);
+        return exchange;
+    }
+
+    public void stopBodyReaders() {
+        exchanges.forEach(ProtocolHttpExchange::stop);
     }
 
     public void observeLegacySseRoutesWith(LegacySseRoutes routes) {
@@ -340,6 +367,13 @@ public class McpScannerSession implements ConnectedEndpoint, McpOperationFraming
             return Optional.empty();
         }
         return Optional.of(HttpService.httpService(LOOPBACK, port, false));
+    }
+
+    public Set<HttpOrigin> credentialOrigins() {
+        Stream<HttpOrigin> upstream = Stream.of(resolvedEndpoint(), sseUrl()).map(HttpOrigin::parse)
+                .flatMap(Optional::stream);
+        return Stream.concat(upstream, probeBaselineService().map(HttpOrigin::of).stream())
+                .collect(Collectors.toUnmodifiableSet());
     }
 
     public Optional<SseProbeStreams> probeSseStreams() {

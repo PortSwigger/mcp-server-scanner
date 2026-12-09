@@ -21,8 +21,9 @@ import java.util.Optional;
  * Burp {@link HttpHandler} that rewrites matching outbound MCP requests to target the local
  * {@link SseProxyServer} instead of the real upstream. The redirection exists because Burp's
  * scanner cannot consume streaming SSE responses, so SSE traffic has to be terminated and
- * reshaped into a bounded HTTP reply by the local proxy first. On HTTP transports only requests
- * carrying a scanner sentinel header are rewritten; anything else goes to the real server as-is.
+ * reshaped into a bounded HTTP reply by the local proxy first. Only requests carrying a scanner
+ * sentinel header are rewritten; anything else, such as Burp Proxy traffic from a real MCP client,
+ * goes to the real server as-is.
  *
  * <p>Match on host + port + path component of the configured MCP endpoint. Only the path is
  * compared; query string and method are ignored so backup-file probes (e.g. {@code ?qwe9fx.css},
@@ -111,7 +112,7 @@ public class McpHttpHandler implements HttpHandler {
         HttpService proxyService = proxyService();
         HttpRequest keyed = keyed(request);
         if (relay.needsRelay(request)) {
-            Optional<HttpResponse> relayed = relay.relay(keyed, proxyService);
+            Optional<HttpResponse> relayed = relay.relay(keyed, proxyService, request.toolSource());
             if (relayed.isPresent()) {
                 return RequestToBeSentAction.spoof(relayed.get(), request.annotations());
             }

@@ -1,6 +1,7 @@
 package com.mcpscanner.checks.catalog.sessionbinding;
 
 import burp.api.montoya.http.Http;
+import burp.api.montoya.http.HttpService;
 import burp.api.montoya.http.message.HttpRequestResponse;
 import burp.api.montoya.scanner.ConsolidationAction;
 import burp.api.montoya.scanner.audit.issues.AuditIssue;
@@ -8,6 +9,7 @@ import com.mcpscanner.auth.AuthStrategy;
 import com.mcpscanner.checks.api.CheckDescriptor;
 import com.mcpscanner.checks.api.CheckLog;
 import com.mcpscanner.checks.api.ConnectionScoped;
+import com.mcpscanner.checks.api.NeedsHeldCredentials;
 import com.mcpscanner.checks.api.Principal;
 import com.mcpscanner.checks.api.PrincipalRoster;
 import com.mcpscanner.checks.api.ReplayPermission;
@@ -33,7 +35,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.function.Supplier;
 
-public final class SessionBindingCheck implements RequestCheck, ConnectionScoped {
+public final class SessionBindingCheck implements RequestCheck, ConnectionScoped, NeedsHeldCredentials {
 
     private static final SkipReason STATELESS = SkipReason.notApplicable("the server issues no Mcp-Session-Id");
     private static final SkipReason OWNER_INITIALIZE_FAILED =
@@ -62,6 +64,11 @@ public final class SessionBindingCheck implements RequestCheck, ConnectionScoped
     @Override
     public boolean requiresReply() {
         return true;
+    }
+
+    @Override
+    public boolean holdsCredentialsFor(HttpService target) {
+        return primaryAuth.get().heldFor(target);
     }
 
     @Override

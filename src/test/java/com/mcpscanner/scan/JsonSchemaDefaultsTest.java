@@ -7,12 +7,16 @@ import com.mcpscanner.mcp.McpPromptDefinition;
 import com.mcpscanner.mcp.PromptArgument;
 import com.mcpscanner.testutil.MontoyaTestFactory;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 class JsonSchemaDefaultsTest {
 
@@ -47,6 +51,15 @@ class JsonSchemaDefaultsTest {
                 List.of(new PromptArgument("topic", "", true), new PromptArgument("tone", "", false)));
 
         assertThat(PromptDefaults.arguments(prompt).toString()).isEqualTo("{\"topic\":\"test\",\"tone\":\"test\"}");
+    }
+
+    @Test
+    void aUrlNamedPromptArgumentGetsAnAbsoluteUrl() {
+        McpPromptDefinition prompt = new McpPromptDefinition("fetch", "",
+                List.of(new PromptArgument("url", "", true), new PromptArgument("reason", "", false)));
+
+        assertThat(PromptDefaults.arguments(prompt).toString())
+                .isEqualTo("{\"url\":\"https://example.com/\",\"reason\":\"test\"}");
     }
 
     @Test
@@ -605,6 +618,24 @@ class JsonSchemaDefaultsTest {
     }
 
     @Test
+    void stringNamedWithAUrlOrLinkWordAnywhereIsAnAbsoluteUrl() throws Exception {
+        String schema = """
+                {"properties":{"link":{"type":"string"},"href":{"type":"string"},"url_to_fetch":{"type":"string"},
+                "pageLink":{"type":"string"},"urls":{"type":"array","items":{"type":"string"}},
+                "symlink":{"type":"string"},"hyperlocal":{"type":"string"}}}""";
+
+        JsonNode arguments = MAPPER.readTree(JsonSchemaDefaults.buildDefaultArgumentsJson(schema));
+
+        assertThat(arguments.get("link").asText()).isEqualTo("https://example.com/");
+        assertThat(arguments.get("href").asText()).isEqualTo("https://example.com/");
+        assertThat(arguments.get("url_to_fetch").asText()).isEqualTo("https://example.com/");
+        assertThat(arguments.get("pageLink").asText()).isEqualTo("https://example.com/");
+        assertThat(arguments.get("urls").get(0).asText()).isEqualTo("https://example.com/");
+        assertThat(arguments.get("symlink").asText()).isEqualTo("test");
+        assertThat(arguments.get("hyperlocal").asText()).isEqualTo("test");
+    }
+
+    @Test
     void optionalNumbersWithoutALowerBoundAreKeptWhateverTheirName() throws Exception {
         String schema = """
                 {"properties":{"url":{"type":"string"},"timeout_seconds":{"type":"integer"},
@@ -721,6 +752,20 @@ class JsonSchemaDefaultsTest {
     }
 
     @Test
+    void reportsOnlyTheFirstThirtyTwoWithheldFields() {
+        String schema = patternBoundOptionalFields(40);
+
+        assertThat(JsonSchemaDefaults.withheldArguments(schema).keySet())
+                .containsExactlyElementsOf(IntStream.range(0, 32).mapToObj(i -> ArgumentPath.of("p" + i)).toList());
+    }
+
+    private static String patternBoundOptionalFields(int count) {
+        return IntStream.range(0, count)
+                .mapToObj(i -> "\"p" + i + "\":{\"type\":\"string\",\"pattern\":\"^x$\"}")
+                .collect(Collectors.joining(",", "{\"type\":\"object\",\"properties\":{", "}}"));
+    }
+
+    @Test
     void requiredAndDefaultedFieldsAreNeverReportedAsWithheld() {
         String schema = """
                 {"properties":{"id":{"type":"string","pattern":"^a$"},"t":{"type":"integer","default":3}},
@@ -773,5 +818,93 @@ class JsonSchemaDefaultsTest {
                 "properties":{"ref":{"type":"string","pattern":"^[a-z]+$"}}}}}""";
 
         assertThat(JsonSchemaDefaults.withheldArguments(schema)).isEmpty();
+    }
+
+    @Test
+    void aHugeMinimumLengthIsClampedAndSaid() {
+        String schema = "{\"type\":\"object\",\"required\":[\"q\"],\"properties\":"
+                + "{\"q\":{\"type\":\"string\",\"minLength\":400000000}}}";
+
+        assertTimeoutPreemptively(Duration.ofSeconds(2), () -> {
+            assertThat(JsonSchemaDefaults.defaultArguments(schema).path("q").asText()).hasSize(1_024);
+            assertThat(JsonSchemaDefaults.clampNotes(schema)).containsExactly(
+                    "q: minLength 400000000 clamped to 1024");
+        });
+    }
+
+    @Test
+    void nestedArraysOfManyItemsShareOneItemBudgetAndSaySo() {
+        String array = "{\"type\":\"integer\"}";
+        for (int level = 0; level < 5; level++) {
+            array = "{\"type\":\"array\",\"minItems\":1000,\"items\":" + array + "}";
+        }
+        String schema = "{\"type\":\"object\",\"properties\":{\"grid\":" + array + "}}";
+
+        assertTimeoutPreemptively(Duration.ofSeconds(2), () -> {
+            assertThat(JsonSchemaDefaults.buildDefaultArgumentsJson(schema).length()).isLessThanOrEqualTo(16 * 1024);
+            assertThat(JsonSchemaDefaults.withheldArguments(schema)).isEmpty();
+            JsonNode grid = JsonSchemaDefaults.defaultArguments(schema).path("grid");
+            assertThat(grid).hasSize(16);
+            assertThat(grid.path(15).path(0).path(0).path(0).path(0).asInt()).isEqualTo(1);
+            assertThat(grid.path(15).path(0)).hasSize(1);
+            assertThat(JsonSchemaDefaults.clampNotes(schema)).containsExactly("grid: minItems 1000 clamped to 16",
+                    "grid: minItems 1000 clamped to 1");
+        });
+    }
+
+    @Test
+    void paddedStringsOverTheArgumentSizeFallBackToUnpaddedOnesAndSaySo() {
+        String schema = objectOf(20, "{\"type\":\"string\",\"minLength\":1024}");
+
+        assertThat(JsonSchemaDefaults.defaultArguments(schema).path("p0").asText()).isEqualTo("test");
+        assertThat(JsonSchemaDefaults.clampNotes(schema)).containsExactly(OVERSIZED_NOTE);
+    }
+
+    @Test
+    void fillerItemsOverTheValueCountFallBackToOneItemPerArrayAndSaySo() {
+        String schema = "{\"type\":\"object\",\"properties\":{\"rows\":{\"type\":\"array\",\"minItems\":16,"
+                + "\"items\":" + objectOf(20, "{\"type\":\"integer\"}") + "}}}";
+
+        assertThat(JsonSchemaDefaults.defaultArguments(schema).path("rows")).hasSize(1);
+        assertThat(JsonSchemaDefaults.clampNotes(schema)).containsExactly(OVERSIZED_NOTE);
+    }
+
+    @Test
+    void propertiesOverTheValueCountEvenWithOneItemPerArraySendNoArgumentsAndSaySo() {
+        String schema = objectOf(200, "{\"type\":\"integer\"}");
+
+        assertThat(JsonSchemaDefaults.buildDefaultArgumentsJson(schema)).isEqualTo("{}");
+        assertThat(JsonSchemaDefaults.clampNotes(schema)).containsExactly("the generated arguments would exceed"
+                + " 16384 characters or 128 values even with one item per array; no arguments are sent");
+    }
+
+    @Test
+    void theHostileGridToolStaysASmallRequest() {
+        String schema = """
+                {"type":"object","required":["q","grid"],"properties":{"q":{"type":"string","minLength":400000000},
+                 "grid":{"type":"array","minItems":1000,"items":{"type":"array","minItems":1000,"items":{"type":"array",
+                 "minItems":1000,"items":{"type":"array","minItems":1000,"items":{"type":"string"}}}}}}}""";
+
+        assertThat(JsonSchemaDefaults.buildDefaultArgumentsJson(schema).length()).isLessThan(2 * 1024);
+    }
+
+    private static final String OVERSIZED_NOTE = "the generated arguments would exceed 16384 characters or 128 values;"
+            + " each array holds one item and no string is padded";
+
+    private static String objectOf(int properties, String propertySchema) {
+        StringBuilder members = new StringBuilder();
+        for (int property = 0; property < properties; property++) {
+            members.append(property == 0 ? "" : ",").append("\"p").append(property).append("\":").append(propertySchema);
+        }
+        return "{\"type\":\"object\",\"properties\":{" + members + "}}";
+    }
+
+    @Test
+    void anOrdinarySchemaNeedsNoClamp() {
+        String schema = "{\"type\":\"object\",\"properties\":{\"tags\":{\"type\":\"array\",\"minItems\":2,"
+                + "\"items\":{\"type\":\"integer\"}},\"code\":{\"type\":\"string\",\"minLength\":6}}}";
+
+        assertThat(JsonSchemaDefaults.buildDefaultArgumentsJson(schema)).isEqualTo("{\"code\":\"testte\",\"tags\":[1,1]}");
+        assertThat(JsonSchemaDefaults.clampNotes(schema)).isEmpty();
     }
 }

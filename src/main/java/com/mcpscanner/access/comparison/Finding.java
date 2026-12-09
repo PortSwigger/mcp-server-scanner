@@ -7,12 +7,25 @@ import com.mcpscanner.checks.api.Principal;
 
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 
 record Finding(FindingKind kind, String family, AuditIssueConfidence confidence, String observation,
-               Principal principal, List<HttpRequestResponse> evidence) {
+               Principal principal, List<HttpRequestResponse> evidence, Set<Confirmation> confirmations) {
 
     Finding {
         evidence = evidence.stream().filter(Objects::nonNull).toList();
+        confirmations = Set.copyOf(confirmations);
+    }
+
+    Finding(FindingKind kind, String family, AuditIssueConfidence confidence, String observation,
+            Principal principal, List<HttpRequestResponse> evidence) {
+        this(kind, family, confidence, observation, principal, evidence, Set.of());
+    }
+
+    static Finding confirmedBy(Set<Confirmation> confirmations, FindingKind kind, String family, String observation,
+                               Principal principal, List<HttpRequestResponse> evidence) {
+        return new Finding(kind, family, confirmations.isEmpty() ? AuditIssueConfidence.TENTATIVE
+                : AuditIssueConfidence.FIRM, observation, principal, evidence, confirmations);
     }
 
     boolean filed() {
@@ -20,7 +33,11 @@ record Finding(FindingKind kind, String family, AuditIssueConfidence confidence,
     }
 
     AccessFinding accessFinding(Principal owner) {
-        return new AccessFinding(accessKind(), FindingSummary.of(this, owner));
+        return accessFinding(owner, false);
+    }
+
+    AccessFinding accessFinding(Principal owner, boolean writeItem) {
+        return new AccessFinding(accessKind(), FindingSummary.of(this, owner, writeItem));
     }
 
     boolean firm() {
@@ -32,8 +49,9 @@ record Finding(FindingKind kind, String family, AuditIssueConfidence confidence,
             return AccessFinding.Kind.POSSIBLE_OBJECT_LEVEL;
         }
         return switch (kind) {
-            case OPERATION_AVAILABLE -> AccessFinding.Kind.OPERATION_LEVEL;
-            case RESULT_AVAILABLE -> AccessFinding.Kind.OBJECT_LEVEL;
+            case OPERATION_AVAILABLE, FAKE_TOKEN_ACCEPTED, FAKE_TOKEN_REACHES_OWNED_DATA ->
+                    AccessFinding.Kind.OPERATION_LEVEL;
+            case RESULT_AVAILABLE, NO_CREDENTIAL_REACHES_OWNED_DATA -> AccessFinding.Kind.OBJECT_LEVEL;
         };
     }
 }

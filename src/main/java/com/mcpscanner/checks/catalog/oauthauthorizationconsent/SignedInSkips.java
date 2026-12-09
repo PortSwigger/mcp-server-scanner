@@ -1,13 +1,13 @@
 package com.mcpscanner.checks.catalog.oauthauthorizationconsent;
 
 import com.mcpscanner.checks.api.SkipReason;
+import com.mcpscanner.checks.shared.oauth.SignedInSessionUse;
 
 import java.net.URI;
 
 final class SignedInSkips {
 
-    static final SkipReason OPT_IN_OFF =
-            SkipReason.notApplicable("the opt-in setting 'Test OAuth consent with my sign-in' is off");
+    static final SkipReason OPT_IN_OFF = SkipReason.notApplicable(SignedInSessionUse.optInOff());
     static final SkipReason SCANNER_CLIENT_UNKNOWN = SkipReason.prerequisiteMissing(
             "the scanner's own OAuth client is unknown: connect with OAuth");
     static final SkipReason NO_CLIENT_ISSUED =
@@ -27,18 +27,11 @@ final class SignedInSkips {
                 + ", not by " + probedIssuer + ", the authorization server under test");
     }
 
-    static SkipReason plainHttpAuthorization(URI authorizationEndpoint) {
-        return SkipReason.notApplicable("Burp's cookie jar cannot tell Secure cookies apart, so its cookies are not "
-                + "sent to the plain-http authorization endpoint " + authorizationEndpoint);
-    }
-
-    static SkipReason splitOrigins(String why) {
-        return SkipReason.notApplicable(why + ", so the signed-in session is not used: a code, verifier or token "
-                + "obtained with it could reach a party other than the one that signed the user in");
+    static SkipReason unapprovedServer(String authorizationHost, String mcpHost) {
+        return SkipReason.notApplicable(SignedInSessionUse.unapproved(authorizationHost, mcpHost));
     }
 
     static SkipReason noSession(String authorizationHost) {
-        return SkipReason.prerequisiteMissing("no signed-in session for " + authorizationHost
-                + ": sign in through Burp's browser or with OAuth at Connect");
+        return SkipReason.prerequisiteMissing(SignedInSessionUse.noSession(authorizationHost));
     }
 }

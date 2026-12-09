@@ -192,7 +192,7 @@ class GrantBackedClientCredentialsTest {
                 request -> { throw new IllegalStateException("transport-secret"); })) {
             var strategy = GrantBackedAuthStrategy.clientCredentials(resource, config(), exchange, Clock.fixed(now, ZoneOffset.UTC));
             assertThatThrownBy(strategy::headers).isInstanceOfSatisfying(OAuthFlowException.class, failure -> {
-                assertThat(failure.reason()).isIn(OAuthFlowException.Reason.INVALID_TOKEN_RESPONSE, OAuthFlowException.Reason.EXCHANGE_FAILED);
+                assertThat(failure.reason()).isIn(OAuthFlowException.Reason.GRANT_REJECTED, OAuthFlowException.Reason.EXCHANGE_FAILED);
                 assertThat(failure).hasNoCause();
                 assertThat(failure.toString()).doesNotContain("client-secret", "server-secret", "transport-secret");
             });

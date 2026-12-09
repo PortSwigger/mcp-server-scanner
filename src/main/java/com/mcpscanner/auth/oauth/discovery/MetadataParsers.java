@@ -75,11 +75,16 @@ public final class MetadataParsers {
                     && actual.getScheme().equalsIgnoreCase(expectedResource.getScheme())
                     && actual.getHost().equalsIgnoreCase(expectedResource.getHost())
                     && actual.getPort() == expectedResource.getPort()
-                    && Objects.equals(actual.getRawPath(), expectedResource.getRawPath())
+                    && rootedPath(actual).equals(rootedPath(expectedResource))
                     && Objects.equals(actual.getRawQuery(), expectedResource.getRawQuery());
         } catch (IllegalArgumentException invalidResource) {
             return false;
         }
+    }
+
+    private static String rootedPath(URI uri) {
+        String path = uri.getRawPath();
+        return path == null || path.isEmpty() ? "/" : path;
     }
 
     private static boolean isResourceUri(URI uri) {

@@ -11,6 +11,7 @@ public final class OAuthTokenRefreshPolicyTest {
         refreshesAtThirtySecondBoundaryAndWhenExpiryIsUnknown();
         threeConsecutiveFailuresStopRefreshUntilNewPolicyInstance();
         successResetsFailureCountAndForcedRefreshBypassesExpiry();
+        aRejectedGrantIsTerminalAtOnce();
         System.out.println("OAuthTokenRefreshPolicyTest passed");
     }
 
@@ -47,6 +48,14 @@ public final class OAuthTokenRefreshPolicyTest {
         check(policy.recordFailure() == 1, "Success resets failure count");
         check(policy.shouldAttempt(true, CLOCK.instant().plusSeconds(60)), "Forced refresh bypasses expiry");
         check(!policy.shouldAttempt(false, CLOCK.instant().plusSeconds(60)), "Fresh token avoids refresh");
+    }
+
+    private static void aRejectedGrantIsTerminalAtOnce() {
+        var policy = new OAuthTokenRefreshPolicy(CLOCK);
+        policy.recordRejection();
+        check(policy.terminallyFailed(), "A rejected grant is terminal without further attempts");
+        policy.recordSuccess();
+        check(policy.terminallyFailed(), "Late success cannot clear a rejection");
     }
 
     private static void check(boolean condition, String message) {

@@ -14,6 +14,8 @@ public interface AccessComparisonRun extends AutoCloseable {
 
     List<AuditIssue> compare(HttpRequestResponse ownerExchange, Executor identities);
 
+    List<AuditIssue> finish();
+
     @Override
     void close();
 }

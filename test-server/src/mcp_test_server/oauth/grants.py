@@ -23,6 +23,7 @@ class AuthorizationGrant:
     scope: str
     code_challenge: str | None
     subject: str
+    resource: str | None = None
 
 
 @dataclass(frozen=True)
@@ -30,6 +31,7 @@ class RefreshGrant:
     client_id: str
     scope: str
     subject: str
+    resource: str | None = None
 
 
 class GrantStore:
@@ -62,6 +64,15 @@ class GrantStore:
     def refresh_grant(self, token: str) -> RefreshGrant | None:
         with self._lock:
             return self._refresh_tokens.get(token)
+
+    def rotate_refresh_token(self, token: str) -> str | None:
+        with self._lock:
+            grant = self._refresh_tokens.pop(token, None)
+        return None if grant is None else self.issue_refresh_token(grant)
+
+    def revoke_refresh_token(self, token: str) -> None:
+        with self._lock:
+            self._refresh_tokens.pop(token, None)
 
     def _find(self, code: str) -> AuthorizationGrant | None:
         with self._lock:

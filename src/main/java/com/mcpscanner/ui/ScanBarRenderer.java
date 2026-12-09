@@ -7,6 +7,7 @@ import com.mcpscanner.ui.state.UiConnectionState;
 import com.mcpscanner.ui.widgets.Blockers;
 import com.mcpscanner.ui.widgets.PrimaryActionButton;
 
+import com.mcpscanner.ui.widgets.Tooltips;
 import java.util.Optional;
 import java.util.function.Supplier;
 
@@ -67,7 +68,7 @@ final class ScanBarRenderer implements ScanBarView {
     public void refreshChecksSummary() {
         long enabled = checkRegistry.enabledActiveCheckCount();
         scanBar.checksSummary().setText(enabled + " MCP checks on");
-        scanBar.checksSummary().setToolTipText(
+        Tooltips.set(scanBar.checksSummary(), 
                 "Scans run " + ScanModeText.of(scanMode.get()).checksRun(enabled) + ". Click to review them.");
     }
 

@@ -14,19 +14,29 @@ import com.mcpscanner.checks.api.SkipReason;
 import com.mcpscanner.checks.api.WholeCheckTrial;
 import com.mcpscanner.checks.shared.oauth.AuthorizationServer;
 import com.mcpscanner.checks.shared.oauth.AuthorizationServerDiscovery;
+import com.mcpscanner.checks.shared.oauth.ClientMetadata;
+import com.mcpscanner.checks.shared.oauth.CodeGrantClient;
 import com.mcpscanner.checks.shared.oauth.HttpUris;
 import com.mcpscanner.checks.shared.oauth.OAuthHttp;
+import com.mcpscanner.checks.shared.oauth.ProbeCallback;
 import com.mcpscanner.checks.shared.oauth.ProbeClientRegistrar;
+import com.mcpscanner.checks.shared.oauth.ResourceNaming;
+import com.mcpscanner.checks.shared.oauth.SameOriginRedirects;
 import com.mcpscanner.checks.shared.oauth.TokenRevocation;
+import com.mcpscanner.checks.shared.oauth.UnattendedAuthorizer;
 import com.mcpscanner.logging.McpEventLog;
 import com.mcpscanner.mcp.McpRequestDetector;
 import com.mcpscanner.mcp.McpRequestKind;
 
+import java.net.URI;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.function.Supplier;
 
 public final class OAuthAuthorizationConsentCheck implements HostCheck {
+
+    private static final String PROBE_CLIENT_NAME = "Burp MCP authorization consent probe";
 
     private final CheckLog log;
     private final McpEventLog eventLog;
@@ -45,7 +55,7 @@ public final class OAuthAuthorizationConsentCheck implements HostCheck {
         this.eventLog = eventLog;
         this.authStrategy = authStrategy;
         this.trials = List.of(new WholeCheckTrial(this),
-                new SignedInConsentTrial(this, log, eventLog, authStrategy, signedInConsent, issues));
+                new SignedInConsentTrial(this, log, eventLog, signedInConsent, issues));
     }
 
     @Override
@@ -94,7 +104,7 @@ public final class OAuthAuthorizationConsentCheck implements HostCheck {
         ProbeClientRegistrar registrar =
                 new ProbeClientRegistrar(scope.oauthHttp(), server.get().registrationEndpoint().orElseThrow());
         try {
-            Optional<ProbeClient> client = ProbeClient.register(registrar);
+            Optional<CodeGrantClient> client = registerProbeClient(registrar);
             if (client.isEmpty()) {
                 scope.skips().notRun(scope.mcpEndpoint(),
                         SkipReason.prerequisiteMissing("dynamic client registration did not issue a client_id"));
@@ -106,13 +116,22 @@ public final class OAuthAuthorizationConsentCheck implements HostCheck {
         }
     }
 
-    private List<AuditIssue> audit(AuditScope scope, AuthorizationServer server, ProbeClient client) {
+    private static Optional<CodeGrantClient> registerProbeClient(ProbeClientRegistrar registrar) {
+        URI callback = ProbeCallback.loopback("scancheck-consent-" + UUID.randomUUID());
+        return CodeGrantClient.register(registrar,
+                ClientMetadata.codeGrant(PROBE_CLIENT_NAME, List.of(callback.toString())), callback);
+    }
+
+    private List<AuditIssue> audit(AuditScope scope, AuthorizationServer server, CodeGrantClient client) {
         OAuthHttp http = scope.oauthHttp();
         TokenAccess access = new TokenAccess(scope.http(), scope.hostBase().request(), authStrategy);
         TokenLedger ledger = new TokenLedger();
+        UnattendedAuthorizer authorizer = new UnattendedAuthorizer(
+                SameOriginRedirects.carryingCookies(http, UnattendedAuthorizer.MAX_REDIRECTS), server,
+                ResourceNaming.THE_SERVERS_RESOURCE);
         try {
-            return issues.issues(new ConsentAudit(server, http, new UnattendedAuthorizer(http, server), access,
-                    ledger, scope.skips(), scope.mcpEndpoint()).run(client));
+            return issues.issues(new ConsentAudit(server, http, authorizer, access, ledger, scope.skips(),
+                    scope.mcpEndpoint()).run(client));
         } finally {
             server.tokenEndpoint().ifPresent(tokenEndpoint -> new TokenRevocation(http,
                     server.revocationEndpoint(), tokenEndpoint, eventLog).revoke(client.credentials(), ledger.issued()));

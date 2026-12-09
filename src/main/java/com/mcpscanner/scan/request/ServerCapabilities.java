@@ -1,12 +1,21 @@
 package com.mcpscanner.scan.request;
 
+import com.mcpscanner.mcp.capability.AdvertisedCapabilities;
+import com.mcpscanner.mcp.capability.GatedMethod;
+
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 
-public record ServerCapabilities(Map<String, Object> advertised) {
+public record ServerCapabilities(Map<String, Object> advertised, Set<GatedMethod> answeredUnadvertised) {
 
     public ServerCapabilities {
         advertised = advertised == null ? Map.of() : withoutNullValues(advertised);
+        answeredUnadvertised = answeredUnadvertised == null ? Set.of() : Set.copyOf(answeredUnadvertised);
+    }
+
+    public ServerCapabilities(Map<String, Object> advertised) {
+        this(advertised, Set.of());
     }
 
     private static Map<String, Object> withoutNullValues(Map<String, Object> capabilities) {
@@ -27,8 +36,8 @@ public record ServerCapabilities(Map<String, Object> advertised) {
         return advertised.containsKey(capability);
     }
 
-    public boolean advertisesResourceSubscription() {
-        return advertised.get("resources") instanceof Map<?, ?> resources
-                && Boolean.TRUE.equals(resources.get("subscribe"));
+    public boolean offers(GatedMethod method) {
+        return answeredUnadvertised.contains(method)
+                || AdvertisedCapabilities.of(advertised, null).advertises(method.capability());
     }
 }

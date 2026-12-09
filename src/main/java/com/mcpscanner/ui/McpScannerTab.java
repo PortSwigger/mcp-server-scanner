@@ -30,7 +30,10 @@ import com.mcpscanner.ui.connect.ConnectionAttemptResult;
 import com.mcpscanner.ui.connect.ConnectionFailureHandler;
 import com.mcpscanner.ui.scans.ScansPanel;
 import com.mcpscanner.ui.scans.ScansServices;
+import com.mcpscanner.ui.sendto.LiveSendToShortcuts;
 import com.mcpscanner.ui.sendto.SendToDestination;
+import com.mcpscanner.ui.sendto.SendAllMenu;
+import com.mcpscanner.ui.sendto.SendAllPrompt;
 import com.mcpscanner.ui.sendto.SendToMenu;
 import com.mcpscanner.ui.sendto.SendToShortcuts;
 import com.mcpscanner.ui.serverinfo.ServerCardSource;
@@ -41,6 +44,7 @@ import com.mcpscanner.ui.state.UiConnectionState;
 import com.mcpscanner.ui.state.UiSideEffect;
 import com.mcpscanner.ui.state.UiStateReducer;
 import com.mcpscanner.ui.widgets.CopyableSecret;
+import com.mcpscanner.ui.widgets.OneShotTasks;
 import com.mcpscanner.ui.widgets.ScrollableForm;
 import com.mcpscanner.ui.widgets.SideDrawer;
 import com.mcpscanner.ui.widgets.TitledPanel;
@@ -58,7 +62,6 @@ import java.awt.event.FocusEvent;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.concurrent.Executor;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.time.Clock;
@@ -72,12 +75,8 @@ public class McpScannerTab extends JPanel {
     static final String LOG_SECTION = "Log";
     static final String SETTINGS_SECTION = "Settings";
     static final String DISCONNECTING = "Disconnecting…";
-    private static final Executor TOKEN_RENEWAL_EXECUTOR = task -> {
-        Thread worker = new Thread(task, "mcp-token-refresh");
-        worker.setDaemon(true);
-        worker.start();
-    };
 
+    private final OneShotTasks backgroundTasks = new OneShotTasks("mcp-ui-task");
     private final McpScannerTabDependencies deps;
     private final McpClientManager clientManager;
     private final ExtensionConfigStore configStore;
@@ -118,7 +117,7 @@ public class McpScannerTab extends JPanel {
     private List<SendToDestination> sendToDestinations = List.of();
     private Optional<AccessPanel> accessPanel = Optional.empty();
     private Optional<ScansPanel> scansPanel = Optional.empty();
-    private SendToShortcuts sendToShortcuts = SendToShortcuts.defaults();
+    private Supplier<SendToShortcuts> sendToShortcuts = SendToShortcuts::defaults;
     private UiConnectionState state = UiConnectionState.disconnected();
     private AuthStrategy connectionAuth;
 
@@ -150,12 +149,12 @@ public class McpScannerTab extends JPanel {
         this.credentialPrompt = identities.credentialPrompt(new PromptActions());
         this.attemptFactory = new ConnectAttemptFactory(connectAuth);
         this.scanSection = deps.scanServices().map(services -> new ScanSection(deps, services, inventory, this,
-                identities.chip(), new ScanHost()));
+                identities.chip(), backgroundTasks, new ScanHost()));
         this.scanFeature = scanSection.<ScanFeature>map(section -> section)
-                .orElseGet(() -> new ScanUnavailable(deps.logging()::logToError));
+                .orElseGet(() -> new ScanUnavailable(backgroundTasks, deps.logging()::logToError));
         this.authenticationOverview = createAuthenticationOverview();
         this.loggerPanel = new LoggerPanel(eventLog);
-        this.settingsPanel = new SettingsPanel(configStore, deps.settingsScope());
+        this.settingsPanel = new SettingsPanel(configStore, deps.settingsScope(), deps.signedInConsent());
         this.drawer = new SideDrawer(inventoryTabs);
         this.renderer = new ConnectionStateRenderer(new ConnectionStateRenderer.Views(header, scanFeature.view(),
                 serverConfigPanel, inventory, inventoryTabs, oauthClient), new RenderHost());
@@ -163,7 +162,7 @@ public class McpScannerTab extends JPanel {
     }
 
     private AuthenticationOverview createAuthenticationOverview() {
-        TokenRenewal renewal = new TokenRenewal(TOKEN_RENEWAL_EXECUTOR,
+        TokenRenewal renewal = new TokenRenewal(backgroundTasks,
                 new TokenRenewalStatusReporter(eventLog, this::overlayStatus));
         Supplier<Clipboard> clipboard = () -> Toolkit.getDefaultToolkit().getSystemClipboard();
         return new AuthenticationOverview(Clock.systemDefaultZone(), new AccessTokenView(renewal, clipboard),
@@ -181,6 +180,7 @@ public class McpScannerTab extends JPanel {
         stopGrantFieldsFollowingPrimary.run();
         accessPanel.ifPresent(AccessPanel::dispose);
         scansPanel.ifPresent(ScansPanel::dispose);
+        backgroundTasks.shutdown();
     }
 
     public void setBurpSettingsOpener(Runnable openBurpSettings) {
@@ -221,9 +221,11 @@ public class McpScannerTab extends JPanel {
         AccessPanel panel = new AccessPanel(access, new AccessApprovals(
                 writeReplayApproval(DestructiveScanGate.forCheckAccess(configStore, prompt)),
                 new MiningWriteConfirmation(prompt::askLines, this)),
-                this::repeater, eventLog::error);
+                this::repeater, eventLog::error, backgroundTasks);
         scans.gateLaunches(panel.mineFirst());
         panel.setIdentityShortcuts(new IdentitySectionShortcuts());
+        identities.compareWith().ifPresent(panel::setComparisonControl);
+        panel.setSignInFailures(identities.signInFailures());
         accessPanel = Optional.of(installTitled(panel));
         return panel;
     }
@@ -251,8 +253,9 @@ public class McpScannerTab extends JPanel {
         return sendToDestinations.stream().filter(destination -> "Repeater".equals(destination.name())).findFirst();
     }
 
-    public void setSendToShortcuts(SendToShortcuts shortcuts) {
-        this.sendToShortcuts = Objects.requireNonNull(shortcuts);
+    public void setSendToShortcutSource(Supplier<String> userOptionsJson) {
+        this.sendToShortcuts = new LiveSendToShortcuts(deps.uiReads(), userOptionsJson,
+                inventory::refreshSendToShortcuts);
     }
 
     private void assemble() {
@@ -273,8 +276,10 @@ public class McpScannerTab extends JPanel {
     }
 
     private void configureInventory() {
-        inventory.bindSendTo(new SendToMenu(() -> sendToDestinations, this::sendToUnavailableReason,
-                deps.logging()::logToError, () -> sendToShortcuts), repeaterRequests());
+        SendToMenu sendTo = new SendToMenu(() -> sendToDestinations, this::sendToUnavailableReason,
+                deps.logging()::logToError, () -> sendToShortcuts.get());
+        inventory.bindSendTo(sendTo, new SendAllMenu(sendTo, new SendAllPrompt(deps.dialogOwner(), this)),
+                repeaterRequests());
         scanFeature.bindInventory();
         inventory.bindCompletion(ValueCompletion.forClient(clientManager, this::isConnected, deps.dialogOwner()));
         inventory.tools().setSelectionPersistence(configStore, this::activeEndpoint);
@@ -511,6 +516,8 @@ public class McpScannerTab extends JPanel {
             releaseConnectionAuth();
         } else if (effect instanceof UiSideEffect.RetireConnection) {
             connectionFailures.retireConnection();
+        } else if (effect instanceof UiSideEffect.SignInAgain) {
+            reconnect();
         } else if (effect instanceof UiSideEffect.LogWarning warning) {
             eventLog.warn(warning.message());
         }

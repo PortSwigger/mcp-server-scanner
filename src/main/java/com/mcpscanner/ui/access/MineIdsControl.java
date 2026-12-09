@@ -10,13 +10,19 @@ import com.mcpscanner.access.mining.WriteCallApproval;
 import com.mcpscanner.checks.api.Principal;
 import com.mcpscanner.identity.Identity;
 import com.mcpscanner.identity.OwnedValueStore;
+import com.mcpscanner.mcp.McpToolDefinition;
 import com.mcpscanner.ui.widgets.Edt;
+import com.mcpscanner.ui.widgets.HyperlinkLabel;
 import com.mcpscanner.ui.widgets.PrimaryActionButton;
+import com.mcpscanner.ui.widgets.SwingHtmlGuard;
 import com.mcpscanner.ui.widgets.ThemeColors;
+import com.mcpscanner.ui.widgets.Tooltips;
 import com.mcpscanner.ui.widgets.WrapLayout;
 
+import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
+import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JSpinner;
@@ -33,9 +39,11 @@ import java.util.stream.Collectors;
 final class MineIdsControl extends JPanel {
 
     static final String MINE = "Collect IDs";
-    static final String MINED_IN_WRITE_TOOLS = "Use collected IDs in write tools";
-    static final String TOOLTIP = "Call the server's tools as every compared user and " + Principal.ANONYMOUS_NAME + " and collect the "
-            + "IDs each one sees. Collecting sends real requests with real IDs to the server.";
+    static final String MINED_IN_WRITE_TOOLS = "Send collected IDs to write tools";
+    static final String CHOOSE_TOOLS = "Choose in Check access";
+    static final String TOOLTIP = "Calls the server's tools as each user and " + Principal.ANONYMOUS_NAME
+            + ", keeping the IDs in the replies for Check access and Scan to send. Sends real requests.";
+    private static final int GAP = 8;
 
     private final AccessMining mining;
     private final OwnedValueStore store;
@@ -48,14 +56,16 @@ final class MineIdsControl extends JPanel {
     private Optional<MiningReport> lastReport = Optional.empty();
     private Set<String> reportedHolders = Set.of();
     private final PrimaryActionButton mine = new PrimaryActionButton(MINE);
-    private final JButton cancel = new JButton("Cancel");
+    private final JButton cancel = SwingHtmlGuard.button("Cancel");
     private final JLabel progress = new JLabel();
     private final JSpinner passes;
-    private final WriteToolOptInControl writeTools;
-    private final JCheckBox minedInWriteTools = new JCheckBox(MINED_IN_WRITE_TOOLS);
+    private final AccessTicks ticks;
+    private final JLabel toolCount = new JLabel();
+    private final HyperlinkLabel chooseTools = new HyperlinkLabel(CHOOSE_TOOLS);
+    private final JCheckBox minedInWriteTools = SwingHtmlGuard.literal(new JCheckBox(), MINED_IN_WRITE_TOOLS);
 
     MineIdsControl(MiningServices services, MiningConsent consent, WriteCallApproval approval,
-                   Runnable reportChanged) {
+                   Runnable reportChanged, ToolChoice tools) {
         super(new BorderLayout());
         this.mining = services.mining();
         this.store = services.ownedValues();
@@ -65,14 +75,16 @@ final class MineIdsControl extends JPanel {
         this.reportChanged = reportChanged;
         this.passes = new JSpinner(new SpinnerNumberModel(mining.preferences().passes(), MiningSettings.MIN_PASSES,
                 MiningSettings.MAX_PASSES, 1));
-        this.writeTools = new WriteToolOptInControl(mining, services.dialogs(), this);
-        mine.setToolTipText(TOOLTIP);
+        this.ticks = tools.ticks();
+        chooseTools.onActivate(tools.showTicks());
+        Tooltips.set(chooseTools, "Collect IDs calls only the tools ticked in Check access");
+        ticks.addListener(this::showToolCount);
+        Tooltips.set(mine, TOOLTIP);
         mine.addActionListener(event -> confirmThenMine());
         cancel.addActionListener(event -> mining.cancel());
         passes.addChangeListener(event -> mining.preferences().setPasses((Integer) passes.getValue()));
         minedInWriteTools.setSelected(mining.preferences().minedIdsInWriteTools());
-        minedInWriteTools.setToolTipText("Off: Scan and Check access fill write tools with values you entered only. "
-                + "On: collected IDs fill them too, and the write-tool confirmation lists every value and always asks.");
+        Tooltips.set(minedInWriteTools, "Also fill write tools with collected IDs. You confirm every value before any write.");
         minedInWriteTools.addActionListener(event ->
                 mining.preferences().setMinedIdsInWriteTools(minedInWriteTools.isSelected()));
         progress.setForeground(ThemeColors.muted());
@@ -86,7 +98,7 @@ final class MineIdsControl extends JPanel {
     }
 
     void mine(Runnable afterwards) {
-        if (mining.start(new Progress(), approval).isPresent()) {
+        if (mining.start(new Progress(), approval, ticks, consent.takeConsentedWriteTools()).isPresent()) {
             queued.clear();
             queued.add(afterwards);
             clearReport();
@@ -117,10 +129,16 @@ final class MineIdsControl extends JPanel {
         boolean running = mining.running();
         Optional<String> blocker = mining.blocker().map(MineIdsControl::blockerText);
         mine.setEnabled(blocker.isEmpty());
-        mine.setToolTipText(blocker.orElse(TOOLTIP));
+        Tooltips.set(mine, blocker.orElse(TOOLTIP));
         cancel.setEnabled(running);
         passes.setEnabled(!running);
-        writeTools.choice().setEnabled(!running);
+        showToolCount();
+    }
+
+    private void showToolCount() {
+        List<McpToolDefinition> tools = mining.tools();
+        long called = tools.stream().filter(ticks::callsTool).count();
+        toolCount.setText("Calls " + called + " of " + tools.size() + (tools.size() == 1 ? " tool" : " tools"));
     }
 
     PrimaryActionButton mineButton() {
@@ -143,22 +161,38 @@ final class MineIdsControl extends JPanel {
         return minedInWriteTools;
     }
 
-    WriteToolOptInControl writeTools() {
-        return writeTools;
+    JLabel toolCount() {
+        return toolCount;
+    }
+
+    HyperlinkLabel chooseToolsLink() {
+        return chooseTools;
     }
 
     private JPanel controls() {
-        JPanel row = new JPanel(new WrapLayout(FlowLayout.LEADING, 8, 4));
+        JPanel row = new JPanel(new WrapLayout(FlowLayout.LEADING, GAP, GAP / 2));
+        row.setBorder(BorderFactory.createEmptyBorder(GAP / 2, 0, 0, 0));
         row.add(mine);
         row.add(cancel);
         row.add(progress);
-        row.add(new JLabel("Passes:"));
-        row.add(passes);
-        row.add(new JLabel("Write tools:"));
-        row.add(writeTools.choice());
-        row.add(writeTools.chooseButton());
+        row.add(labelled("Passes", passes));
+        row.add(together(toolCount, chooseTools));
         row.add(minedInWriteTools);
         return row;
+    }
+
+    private static JPanel labelled(String text, JComponent field) {
+        JLabel label = SwingHtmlGuard.label(text);
+        label.setLabelFor(field);
+        return together(label, field);
+    }
+
+    private static JPanel together(JComponent... parts) {
+        JPanel group = new JPanel(new FlowLayout(FlowLayout.LEADING, GAP / 2, 0));
+        for (JComponent part : parts) {
+            group.add(part);
+        }
+        return group;
     }
 
     private static String blockerText(MiningBlocker blocker) {
@@ -189,7 +223,7 @@ final class MineIdsControl extends JPanel {
     private void finish(MiningReport finished) {
         lastReport = Optional.of(finished);
         reportedHolders = minedHolders();
-        progress.setText(finished.summary());
+        progress.setText(finished.stop().completed() ? "" : finished.summary());
         refresh();
         reportChanged.run();
         List<Runnable> continuations = List.copyOf(queued);

@@ -10,6 +10,7 @@ import com.mcpscanner.scan.request.AdvertisedAuthorizationServer;
 import com.mcpscanner.scan.request.ServerCapabilities;
 import com.mcpscanner.ui.completion.CompletionMenus;
 import com.mcpscanner.ui.detail.DetailSession;
+import com.mcpscanner.ui.sendto.SendAllMenu;
 import com.mcpscanner.ui.sendto.SendToBinding;
 import com.mcpscanner.ui.sendto.SendToMenu;
 import com.mcpscanner.ui.sendto.SendToRequest;
@@ -89,15 +90,18 @@ final class InventoryPanels {
         }
     }
 
-    void bindSendTo(SendToMenu menu, McpRepeaterRequestFactory requests) {
+    void bindSendTo(SendToMenu menu, SendAllMenu sendAll, McpRepeaterRequestFactory requests) {
         tools.setSendTo(new SendToBinding<>(menu,
-                tool -> new SendToRequest("Tool: " + tool.name(), () -> requests.requestFor(new ScanTarget.Tool(tool)))));
+                tool -> new SendToRequest("Tool: " + tool.name(), () -> requests.requestFor(new ScanTarget.Tool(tool)))),
+                sendAll);
         resources.setSendTo(new SendToBinding<>(menu,
-                resource -> new SendToRequest("Resource: " + resource.name(), () -> requests.requestFor(new ScanTarget.Resource(resource)))));
+                resource -> new SendToRequest("Resource: " + resource.name(), () -> requests.requestFor(new ScanTarget.Resource(resource)))),
+                sendAll);
         templates.setSendTo(new SendToBinding<>(menu, template -> new SendToRequest("Template: " + template.name(),
-                () -> requests.requestFor(new ScanTarget.ResourceTemplate(template)))));
+                () -> requests.requestFor(new ScanTarget.ResourceTemplate(template)))), sendAll);
         prompts.setSendTo(new SendToBinding<>(menu,
-                prompt -> new SendToRequest("Prompt: " + prompt.name(), () -> requests.requestFor(new ScanTarget.Prompt(prompt)))));
+                prompt -> new SendToRequest("Prompt: " + prompt.name(), () -> requests.requestFor(new ScanTarget.Prompt(prompt)))),
+                sendAll);
     }
 
     void bindCompletion(CompletionMenus menus) {
@@ -126,7 +130,8 @@ final class InventoryPanels {
         templates.populate(result.resourceTemplatesOutcome());
         prompts.populate(result.promptsOutcome());
         serverInfo.populate(result.serverMetadata());
-        serverCapabilities = new ServerCapabilities(result.serverMetadata().capabilities());
+        serverCapabilities = new ServerCapabilities(result.serverMetadata().capabilities(),
+                result.answeredCapabilities());
         useSession(session.withCapabilities(result.serverMetadata().capabilities()));
     }
 
@@ -157,6 +162,10 @@ final class InventoryPanels {
 
     AdvertisedAuthorizationServer authorizationServer() {
         return authorizationServer;
+    }
+
+    void refreshSendToShortcuts() {
+        all.forEach(AbstractInventoryTablePanel::refreshSendToShortcuts);
     }
 
     void setAvailability(InventoryView.Availability availability) {

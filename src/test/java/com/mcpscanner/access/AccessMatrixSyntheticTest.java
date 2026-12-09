@@ -1,5 +1,7 @@
 package com.mcpscanner.access;
 
+import com.mcpscanner.checks.api.AccessExpectation;
+import com.mcpscanner.checks.api.AccessFinding;
 import com.mcpscanner.checks.api.AccessOutcome;
 import com.mcpscanner.checks.api.Principal;
 import org.junit.jupiter.api.Test;
@@ -75,8 +77,64 @@ class AccessMatrixSyntheticTest {
 
         AccessRow row = matrix.snapshot().rows().get(0);
         assertThat(row.synthetic(Principal.FAKE_TOKEN_ID).outcome()).contains(AccessOutcome.SAME_RESULT);
-        assertThat(row.synthetic(Principal.FAKE_TOKEN_ID).anomaly()).isTrue();
+        assertThat(row.synthetic(Principal.FAKE_TOKEN_ID).anomaly()).isFalse();
+        assertThat(row.unconfirmedSyntheticSameResult(Principal.FAKE_TOKEN_ID)).isTrue();
         assertThat(row.cells()).doesNotContainKey(Principal.FAKE_TOKEN_ID);
+    }
+
+    @Test
+    void aFakeTokenFindingIsShownOnItsCellAndCountedAsAnIssue() {
+        AccessMatrix matrix = new AccessFixtures().lists(ALICE, List.of(tool("search")), List.of()).matrix();
+        AccessFinding finding = new AccessFinding(AccessFinding.Kind.OPERATION_LEVEL, "Fake token accepted");
+
+        matrix.record(toolKey("search"), Principal.FAKE_TOKEN_ID, AccessOutcome.SAME_RESULT);
+        matrix.recordFinding(toolKey("search"), Principal.FAKE_TOKEN_ID, finding);
+
+        AccessRow row = matrix.snapshot().rows().get(0);
+        assertThat(row.synthetic(Principal.FAKE_TOKEN_ID).findings()).containsExactly(finding);
+        assertThat(row.synthetic(Principal.FAKE_TOKEN_ID).reportedExpectationBreach()).isTrue();
+        assertThat(row.reported()).isTrue();
+    }
+
+    @Test
+    void aNoCredentialFindingIsShownOnTheAnonymousCellAndCountedAsAnIssue() {
+        AccessMatrix matrix = new AccessFixtures().lists(ALICE, List.of(tool("search")), List.of()).matrix();
+        AccessFinding finding = new AccessFinding(AccessFinding.Kind.OBJECT_LEVEL, "Owned data without credential");
+
+        matrix.recordAnonymous(toolKey("search"), AccessOutcome.SAME_RESULT);
+        matrix.recordFinding(toolKey("search"), Principal.ANONYMOUS_ID, finding);
+
+        AccessRow row = matrix.snapshot().rows().get(0);
+        assertThat(row.anonymous().findings()).containsExactly(finding);
+        assertThat(row.anonymous().anomaly()).isTrue();
+        assertThat(row.reported()).isTrue();
+    }
+
+    @Test
+    void anExpectationBreakingSyntheticFindingFlagsTheCellEvenWhenTheItemIsSharedByDesign() {
+        AccessFixtures fixtures = new AccessFixtures().lists(ALICE, List.of(tool("search")), List.of());
+        fixtures.expectations().store(toolKey("search"), AccessExpectation.SHARED_BY_DESIGN);
+        AccessMatrix matrix = fixtures.matrix();
+
+        matrix.record(toolKey("search"), Principal.FAKE_TOKEN_ID, AccessOutcome.SAME_RESULT);
+        matrix.recordFinding(toolKey("search"), Principal.FAKE_TOKEN_ID,
+                new AccessFinding(AccessFinding.Kind.OPERATION_LEVEL, "Fake token accepted"));
+
+        assertThat(matrix.snapshot().rows().get(0).synthetic(Principal.FAKE_TOKEN_ID).anomaly()).isTrue();
+    }
+
+    @Test
+    void aNewNoCredentialCallClearsTheAnonymousCellsEarlierFindings() {
+        AccessMatrix matrix = new AccessFixtures().lists(ALICE, List.of(tool("search")), List.of()).matrix();
+        matrix.recordAnonymous(toolKey("search"), AccessOutcome.SAME_RESULT);
+        matrix.recordFinding(toolKey("search"), Principal.ANONYMOUS_ID,
+                new AccessFinding(AccessFinding.Kind.OBJECT_LEVEL, "Owned data without credential"));
+
+        matrix.recordAnonymous(toolKey("search"), AccessOutcome.REFUSED);
+
+        AccessRow row = matrix.snapshot().rows().get(0);
+        assertThat(row.anonymous().findings()).isEmpty();
+        assertThat(row.reported()).isFalse();
     }
 
     private static AccessRow singleRow(AccessFixtures fixtures) {

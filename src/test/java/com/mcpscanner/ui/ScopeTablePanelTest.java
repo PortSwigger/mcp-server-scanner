@@ -1,6 +1,7 @@
 package com.mcpscanner.ui;
 
 import com.mcpscanner.config.ExtensionConfigStore.PersistedScope;
+import com.mcpscanner.testutil.HtmlViews;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -58,5 +59,14 @@ class ScopeTablePanelTest {
 
         assertThat(panel.scopesSnapshot()).extracting(PersistedScope::source).containsOnly("discovered");
         assertThat(panel.table().getRowCount()).isEqualTo(1);
+    }
+
+    @Test
+    void aDiscoveredScopeNamedWithHtmlIsShownLiterally() {
+        ScopeTablePanel panel = new ScopeTablePanel();
+
+        panel.replaceDiscovered(List.of(HtmlViews.imageBeacon("http://127.0.0.1/x")));
+
+        assertThat(HtmlViews.renderedTextCells(panel.table())).allMatch(HtmlViews::rendersLiterally);
     }
 }

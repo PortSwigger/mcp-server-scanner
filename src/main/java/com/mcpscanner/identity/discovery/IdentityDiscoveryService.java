@@ -9,7 +9,6 @@ import com.mcpscanner.checks.api.Principal;
 import com.mcpscanner.client.ConnectResult;
 import com.mcpscanner.client.McpServerConfig;
 import com.mcpscanner.client.PrimaryConnection;
-import com.mcpscanner.identity.FailureReason;
 import com.mcpscanner.identity.Identity;
 import com.mcpscanner.identity.IdentityRegistry;
 import com.mcpscanner.logging.McpEventLog;
@@ -209,10 +208,11 @@ public final class IdentityDiscoveryService implements ComparedDiscovery, PreCom
         long attempt = generation;
         discoveredWith.put(id, credential);
         listings.record(id, DiscoveryOutcome.Discovering.INSTANCE);
-        executor.execute(() -> publish(id, credential, attempt, discoverAs(name, credential, connection)));
+        executor.execute(() -> publish(id, credential, attempt, discoverAs(id, name, credential, connection)));
     }
 
-    private DiscoveryOutcome discoverAs(String name, AuthStrategy credential, PrimaryConnection connection) {
+    private DiscoveryOutcome discoverAs(String id, String name, AuthStrategy credential,
+                                        PrimaryConnection connection) {
         try {
             RecordedCatalog recorded = recordedAs(credential, connection);
             IdentityListing listing = IdentityListing.of(recorded.catalog());
@@ -220,9 +220,14 @@ public final class IdentityDiscoveryService implements ComparedDiscovery, PreCom
                     + listing.resourceUris().size() + " resources");
             return new DiscoveryOutcome.Listed(listing, recorded.toolsList());
         } catch (RuntimeException failure) {
-            String reason = FailureReason.of(failure);
-            eventLog.warn("Identity \"" + name + "\" discovery failed: " + reason);
-            return new DiscoveryOutcome.Failed(reason);
+            DiscoveryFailure failed = DiscoveryFailure.of(failure);
+            String line = "Identity \"" + name + "\" discovery failed: " + failed.reason();
+            if (failed.signInRefused() && Principal.ANONYMOUS_ID.equals(id)) {
+                eventLog.info(line);
+            } else {
+                eventLog.warn(line);
+            }
+            return new DiscoveryOutcome.Failed(failed.reason());
         }
     }
 

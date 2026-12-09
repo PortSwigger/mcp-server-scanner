@@ -62,7 +62,7 @@ final class UriTemplateView {
     }
 
     private static JLabel warningLabel(String warning) {
-        JLabel label = SwingHtmlGuard.disableHtml(new JLabel(warning));
+        JLabel label = SwingHtmlGuard.label(warning);
         label.setForeground(ThemeColors.warning());
         label.setAlignmentX(Component.LEFT_ALIGNMENT);
         return label;

@@ -3,32 +3,39 @@ package com.mcpscanner.ui.completion;
 import com.mcpscanner.ui.widgets.DialogOwner;
 import com.mcpscanner.client.McpClientManager;
 import com.mcpscanner.ui.detail.RowMenu;
+import com.mcpscanner.ui.detail.SystemClipboard;
 
+import com.mcpscanner.ui.widgets.SwingHtmlGuard;
+import com.mcpscanner.ui.widgets.Tooltips;
 import javax.swing.JMenuItem;
 import javax.swing.JPopupMenu;
 import java.awt.Component;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 
 public final class ValueCompletion implements CompletionMenus {
 
     public static final String MENU_LABEL = "Ask server for values";
 
     private final CompletionGateway gateway;
-    private final BackgroundText background;
+    private final BackgroundValues background;
+    private final Consumer<String> clipboard;
     private final CompletionDialogs dialogs;
 
-    ValueCompletion(CompletionGateway gateway, BackgroundText background, CompletionDialogs dialogs) {
+    ValueCompletion(CompletionGateway gateway, BackgroundValues background, CompletionDialogs dialogs,
+                    Consumer<String> clipboard) {
         this.gateway = Objects.requireNonNull(gateway, "gateway");
         this.background = Objects.requireNonNull(background, "background");
         this.dialogs = Objects.requireNonNull(dialogs, "dialogs");
+        this.clipboard = Objects.requireNonNull(clipboard, "clipboard");
     }
 
     public static ValueCompletion forClient(McpClientManager clientManager, BooleanSupplier connectedInUi,
                                             DialogOwner owner) {
         return new ValueCompletion(new ClientCompletionGateway(clientManager, connectedInUi),
-                new SwingWorkerBackgroundText(), new SwingCompletionDialogs(owner));
+                new SwingWorkerBackgroundValues(), new AskValuesDialog(owner), SystemClipboard::copy);
     }
 
     @Override
@@ -55,23 +62,23 @@ public final class ValueCompletion implements CompletionMenus {
     }
 
     private static JMenuItem item(CompletionAvailability availability) {
-        JMenuItem item = new JMenuItem(MENU_LABEL);
+        JMenuItem item = SwingHtmlGuard.literal(new JMenuItem(), MENU_LABEL);
         item.setEnabled(availability.isAvailable());
-        item.setToolTipText(availability.unavailableReason());
+        Tooltips.set(item, availability.unavailableReason());
         return item;
     }
 
     private void ask(Component parent, CompletionTarget target) {
-        dialogs.askCurrentValue(parent, target.argumentName()).ifPresent(currentValue ->
-                background.run(() -> describe(target, currentValue),
-                        text -> dialogs.showResult(parent, target.resultTitle(), text)));
+        dialogs.askForValues(parent, target.argumentName(),
+                (typedSoFar, showOnEdt) -> background.run(() -> values(target, typedSoFar), showOnEdt))
+                .ifPresent(clipboard);
     }
 
-    private String describe(CompletionTarget target, String currentValue) {
+    private ServerValues values(CompletionTarget target, String typedSoFar) {
         try {
-            return CompletionText.render(gateway.complete(target.withCurrentValue(currentValue)));
+            return ServerValues.of(gateway.complete(target.withCurrentValue(typedSoFar)));
         } catch (RuntimeException failure) {
-            return CompletionText.failure(failure);
+            return ServerValues.failure(failure);
         }
     }
 }

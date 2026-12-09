@@ -6,6 +6,8 @@ import com.mcpscanner.auth.oauth.OAuthClientHints;
 import com.mcpscanner.auth.oauth.OAuthException;
 import com.mcpscanner.auth.oauth.OAuthSession;
 import com.mcpscanner.auth.oauth.OAuthTokens;
+import com.mcpscanner.auth.oauth.discovery.DiscoveredMetadata;
+import com.mcpscanner.auth.oauth.discovery.OAuthMetadataDiscoverer;
 import com.mcpscanner.auth.oauth.safety.SuspiciousDestinationGate;
 import com.mcpscanner.logging.McpEventLog;
 import com.mcpscanner.testutil.MontoyaTestFactory;
@@ -14,6 +16,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 
+import java.io.InputStream;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -77,6 +80,31 @@ class OAuthTokenExchangeIT {
         }
     }
 
+    @Test
+    void legacySseEndpoint_connectDiscoversSignsInAndTheTokenOpensTheStream() throws Exception {
+        try (McpCheckItSupport.RunningServer server = McpCheckItSupport.startServer("--default-mode", "safe", "--consent", "auto")) {
+            URI sseEndpoint = URI.create("http://" + McpCheckItSupport.HOST + ":" + server.port() + "/sse");
+            RecordingRealHttp http = new RecordingRealHttp(McpCheckItSupport.realHttpClient());
+
+            DiscoveredMetadata discovered = OAuthMetadataDiscoverer
+                    .defaultInstance(http, null, ALLOW_LOOPBACK, () -> true).discover(sseEndpoint);
+            OAuthClientHints hints = new OAuthClientHints(
+                    discovered.issuer(), List.of(), null, null, true, 0, Duration.ofSeconds(20));
+            OAuthSession session = flowThrough(http).connect(sseEndpoint, hints, discovered.asMetadata());
+
+            assertThat(streamStatus(sseEndpoint, session.tokens().accessToken().getValue())).isEqualTo(200);
+        }
+    }
+
+    private static int streamStatus(URI sseEndpoint, String accessToken) throws Exception {
+        HttpResponse<InputStream> response = HttpClient.newHttpClient().send(
+                HttpRequest.newBuilder(sseEndpoint).GET().timeout(Duration.ofSeconds(10))
+                        .header("Accept", "text/event-stream")
+                        .header("Authorization", "Bearer " + accessToken).build(),
+                HttpResponse.BodyHandlers.ofInputStream());
+        response.body().close();
+        return response.statusCode();
+    }
 
     private OAuthAuthorizationFlow flowThrough(RecordingRealHttp http) {
         return new OAuthAuthorizationFlow(

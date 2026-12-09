@@ -3,9 +3,9 @@ package com.mcpscanner.ui;
 import com.mcpscanner.logging.McpEventLog;
 import com.mcpscanner.scan.McpScanLauncher;
 import com.mcpscanner.scan.ScanMode;
+import com.mcpscanner.ui.widgets.SwingHtmlGuard;
 import com.mcpscanner.ui.widgets.WarningBanner;
 
-import javax.swing.JButton;
 import java.util.Objects;
 import java.util.function.Supplier;
 
@@ -19,7 +19,7 @@ final class PausedTasksNotice {
     private final Supplier<ScanMode> mode;
     private final McpScanLauncher launcher;
     private final McpEventLog eventLog;
-    private final WarningBanner banner = new WarningBanner(MESSAGE, new JButton(RESUME));
+    private final WarningBanner banner = new WarningBanner(MESSAGE, SwingHtmlGuard.button(RESUME));
 
     PausedTasksNotice(Supplier<ScanMode> mode, McpScanLauncher launcher, McpEventLog eventLog) {
         this.mode = Objects.requireNonNull(mode);

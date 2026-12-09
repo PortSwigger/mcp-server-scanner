@@ -4,6 +4,7 @@ import com.mcpscanner.config.ExtensionConfigStore;
 import com.mcpscanner.scan.ScanMode;
 import com.mcpscanner.scan.ScanModeSetting;
 import com.mcpscanner.testutil.InMemoryPersistedObject;
+import com.mcpscanner.testutil.TooltipBudget;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -46,8 +47,7 @@ class ScanModeSelectorTest {
     void buttonTooltipSaysWhatTheCurrentModeRuns() throws Exception {
         setting.select(ScanMode.MCP_ONLY);
         onEdt(() -> assertThat(new ScanModeSelector(setting).button().getToolTipText())
-                .isEqualTo("Scan mode: Scan with extension (recommended): MCP checks only, run by the extension. "
-                        + "Click to change the scan mode."));
+                .isEqualTo("Scan mode: MCP checks only, run by the extension. Click to change."));
     }
 
     @Test
@@ -106,7 +106,7 @@ class ScanModeSelectorTest {
     private static void assertShows(ScanModeSelector selector, ScanMode mode) {
         assertThat(selectedLabel(selector)).isEqualTo(label(mode));
         assertThat(selector.button().getText()).isEqualTo("Mode: " + ScanModeText.of(mode).shortLabel() + DROPDOWN_ARROW);
-        assertThat(selector.button().getToolTipText()).contains(ScanModeText.of(mode).description());
+        assertThat(selector.button().getToolTipText().replace('\n', ' ')).contains(ScanModeText.of(mode).description());
     }
 
     private static String label(ScanMode mode) {
@@ -127,5 +127,11 @@ class ScanModeSelectorTest {
     private static String selectedLabel(ScanModeSelector selector) {
         return items(selector).stream().filter(JRadioButtonMenuItem::isSelected)
                 .map(JRadioButtonMenuItem::getText).findFirst().orElseThrow();
+    }
+
+    @Test
+    void everyScanModeTooltipIsShortEnoughToReadAtAGlance() {
+        assertThat(ScanMode.values()).allSatisfy(mode ->
+                assertThat(TooltipBudget.isGlanceable(ScanModeText.of(mode).tooltip())).isTrue());
     }
 }

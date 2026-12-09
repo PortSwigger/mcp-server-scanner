@@ -61,9 +61,9 @@ final class OAuthRefreshGrantIssues {
                         + (probe.original().declaredByAuthorizationServer()
                         ? "declared by the authorization server on a plain refresh"
                         : "the scope the extension requested; the server did not declare it") + ")",
-                "Requested on refresh: the original scope plus \"" + probe.extraScope() + "\"",
+                "Requested on refresh: the original scope plus \"" + probe.extraScope().name() + "\"",
                 "The server answered HTTP " + probe.refresh().exchange().status() + " and declared a granted scope that includes \""
-                        + probe.extraScope() + "\"; " + usability(probe.refresh().usability()),
+                        + probe.extraScope().name() + "\"; " + usability(probe.refresh().usability()),
                 control(finding.evidence()));
         String detail = new IssueBodyBuilder()
                 .paragraph(probe.original().declaredByAuthorizationServer()
@@ -75,6 +75,7 @@ final class OAuthRefreshGrantIssues {
                         + "so it may have added this scope by default from the start; if it did not, a refresh "
                         + "token can be used to escalate the privileges the resource owner consented to.")
                 .findings(items)
+                .paragraph(extraScopeOrigin(probe.extraScope()))
                 .paragraph("Attached: " + (probe.original().declaredByAuthorizationServer()
                         ? "the plain refresh that declared the original scope, " : "")
                         + "the refresh that requested the extra scope, and " + TOOLS_LIST_ATTACHMENT + ".")
@@ -86,6 +87,14 @@ final class OAuthRefreshGrantIssues {
                 .build();
         return issue(SCOPE_EXPANSION_ISSUE, detail, SCOPE_EXPANSION_REMEDIATION, finding.confidence(),
                 attached(Stream.concat(originalScopeSource(probe, finding.evidence()), exchanges(probe.refresh()))));
+    }
+
+    private static String extraScopeOrigin(ExtraScope extra) {
+        return extra.advertised()
+                ? "The extra scope is one the authorization server advertises in scopes_supported."
+                : "The live grant already held every scope the authorization server advertises, so the extension "
+                + "asked for a scope it made up, which the server never advertised and the resource owner never "
+                + "granted. A server that issues it grants whatever scope a refresh asks for.";
     }
 
     private AuditIssue issue(String name, String detail, String remediation, AuditIssueConfidence confidence,

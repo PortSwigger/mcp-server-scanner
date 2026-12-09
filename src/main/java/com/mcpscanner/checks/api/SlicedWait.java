@@ -1,5 +1,7 @@
 package com.mcpscanner.checks.api;
 
+import com.mcpscanner.mcp.Sleeper;
+
 import java.time.Duration;
 import java.util.function.BooleanSupplier;
 

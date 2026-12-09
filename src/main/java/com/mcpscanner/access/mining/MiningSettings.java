@@ -3,7 +3,7 @@ package com.mcpscanner.access.mining;
 import java.util.Set;
 
 public record MiningSettings(int passes, int valuesPerArgument, int requestCeiling, int listPages,
-                             Set<String> allowedTools) {
+                             MiningSelection selection) {
 
     public static final int MIN_PASSES = 1;
     public static final int MAX_PASSES = 5;
@@ -19,24 +19,27 @@ public record MiningSettings(int passes, int valuesPerArgument, int requestCeili
         if (valuesPerArgument < 1 || listPages < 1 || requestCeiling < NO_REQUEST_CEILING) {
             throw new IllegalArgumentException("limits must be positive");
         }
-        allowedTools = Set.copyOf(allowedTools);
     }
 
     public static MiningSettings defaults() {
         return new MiningSettings(DEFAULT_PASSES, DEFAULT_VALUES_PER_ARGUMENT, NO_REQUEST_CEILING,
-                DEFAULT_LIST_PAGES, Set.of());
+                DEFAULT_LIST_PAGES, MiningSelection.readOnlyPlus(Set.of()));
     }
 
     public MiningSettings withPasses(int value) {
-        return new MiningSettings(value, valuesPerArgument, requestCeiling, listPages, allowedTools);
+        return new MiningSettings(value, valuesPerArgument, requestCeiling, listPages, selection);
     }
 
     public MiningSettings withAllowedTools(Set<String> tools) {
-        return new MiningSettings(passes, valuesPerArgument, requestCeiling, listPages, tools);
+        return withSelection(MiningSelection.readOnlyPlus(tools));
+    }
+
+    public MiningSettings withSelection(MiningSelection chosen) {
+        return new MiningSettings(passes, valuesPerArgument, requestCeiling, listPages, chosen);
     }
 
     public MiningSettings withRequestCeiling(int ceiling) {
-        return new MiningSettings(passes, valuesPerArgument, ceiling, listPages, allowedTools);
+        return new MiningSettings(passes, valuesPerArgument, ceiling, listPages, selection);
     }
 
     boolean hasRequestCeiling() {

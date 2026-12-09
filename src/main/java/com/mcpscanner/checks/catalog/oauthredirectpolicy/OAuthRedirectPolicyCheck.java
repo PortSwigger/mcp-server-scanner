@@ -113,7 +113,7 @@ public final class OAuthRedirectPolicyCheck implements HostCheck {
                                  OAuthHttp http) {
         ProbeClientRegistrar registrar = new ProbeClientRegistrar(http, server.registrationEndpoint().orElseThrow());
         Map<String, String> session = AuthorizationSession.headersFor(server.authorizationEndpoint(), mcpEndpoint,
-                base.request().headerValue("Cookie"), () -> authStrategy.get().headers());
+                base.request().headerValue("Cookie"), () -> authStrategy.get().toward(base.httpService()).headers());
         Authorizer authorizer = new Authorizer(http, new AuthorizationRequestFactory(server), session);
         return new ProbeContext(registrar, new OwnedClients(registrar),
                 new DeliveryProbe(authorizer, server.authorizationEndpoint()));

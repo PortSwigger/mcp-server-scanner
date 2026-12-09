@@ -20,7 +20,7 @@ enum LogLevelFilter {
     }
 
     boolean accepts(Level candidate) {
-        return Optional.ofNullable(level).map(candidate::equals).orElse(candidate != Level.DEBUG);
+        return Optional.ofNullable(level).map(candidate::equals).orElse(true);
     }
 
     @Override

@@ -68,7 +68,7 @@ class SendToMenuTest {
 
     @Test
     void itemsShowTheirBurpHotkeyAndItemsWithoutOneShowNone() {
-        shortcuts = new SendToShortcuts(() -> """
+        shortcuts = SendToShortcuts.read(() -> """
                 {"user_options":{"misc":{"hotkeys":[{"action":"send_to_alpha","hotkey":"Ctrl+R"}]}}}""");
 
         JPopupMenu popup = menu().popupFor(request());

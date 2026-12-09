@@ -3,6 +3,7 @@ package com.mcpscanner.access.comparison;
 import com.mcpscanner.checks.api.crossidentity.FakeMcpTarget;
 import com.mcpscanner.checks.api.crossidentity.FakeReply;
 import com.mcpscanner.checks.api.crossidentity.TestPrincipals;
+import burp.api.montoya.http.message.HttpRequestResponse;
 import burp.api.montoya.http.message.requests.HttpRequest;
 import burp.api.montoya.scanner.audit.issues.AuditIssue;
 import com.mcpscanner.auth.BearerTokenAuthStrategy;
@@ -89,22 +90,29 @@ final class ComparisonHarness {
     }
 
     Run run(Function<HttpRequest, FakeReply> server, HttpRequest seed) {
+        return runAll(server, List.of(seed));
+    }
+
+    Run runAll(Function<HttpRequest, FakeReply> server, List<HttpRequest> seeds) {
         McpEventLog eventLog = new McpEventLog(null);
         FakeMcpTarget target = new FakeMcpTarget(server);
         CrossIdentityComparison comparison = new CrossIdentityComparison(eventLog,
                 () -> new BearerTokenAuthStrategy("A"), () -> PrincipalRoster.of(owner, compared),
                 CrossIdentityPorts.of(ledger, ledger, references), () -> synthetic, syntheticCalls::add);
-        HttpRequest routed = auditOwner == null ? seed
-                : seed.withHeader(ScannerSentinels.IDENTITY_HEADER, auditOwner.id());
-        var base = target.exchange(routed);
-        List<AuditIssue> issues;
+        List<HttpRequestResponse> bases = seeds.stream().map(this::routed).map(target::exchange).toList();
+        List<AuditIssue> issues = new ArrayList<>();
         try (AccessComparisonRun comparisons = comparison.begin(target.http())) {
-            issues = comparisons.compare(base);
+            bases.forEach(base -> issues.addAll(comparisons.compare(base)));
+            issues.addAll(comparisons.finish());
         }
-        List<HttpRequest> sent = target.sent().subList(1, target.sent().size());
+        List<HttpRequest> sent = target.sent().subList(bases.size(), target.sent().size());
         List<Decision> decisions = decisions(eventLog);
         return new Run(issues, sent, decisions.stream().map(Decision::name).toList(), decisions, infoLines(eventLog),
                 ledger);
+    }
+
+    private HttpRequest routed(HttpRequest seed) {
+        return auditOwner == null ? seed : seed.withHeader(ScannerSentinels.IDENTITY_HEADER, auditOwner.id());
     }
 
     private static List<String> infoLines(McpEventLog eventLog) {

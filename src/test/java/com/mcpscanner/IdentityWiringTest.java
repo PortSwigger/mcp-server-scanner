@@ -1,5 +1,6 @@
 package com.mcpscanner;
 
+import com.mcpscanner.auth.oauth.safety.SuspiciousDestinationConfirmer;
 import com.mcpscanner.testutil.InMemoryPreferences;
 import burp.api.montoya.MontoyaApi;
 import burp.api.montoya.http.Http;
@@ -61,7 +62,8 @@ class IdentityWiringTest {
                         invocation.getArgument(1, RequestOptions.class)));
         foundation = ExtensionFoundation.create(api);
         connection = ConnectionWiring.create(api, foundation);
-        identities = IdentityWiring.create(foundation, OAuthWiring.create(api, foundation, connection.burpHttp()));
+        identities = IdentityWiring.create(foundation, OAuthWiring.create(api, foundation, connection.burpHttp(),
+                SuspiciousDestinationConfirmer.alwaysDeny()));
         discovery = IdentityDiscoveryWiring.create(foundation, connection);
         connection.start(shutdown);
         discovery.addShutdownHooks(shutdown);

@@ -5,11 +5,14 @@ import com.mcpscanner.checks.registry.ManagedCheck;
 import com.mcpscanner.checks.registry.ScanCheckRegistry;
 import com.mcpscanner.checks.registry.ScanCheckSettings;
 import com.mcpscanner.ui.widgets.DotIcon;
+import com.mcpscanner.ui.widgets.SelectAllHeader;
 import com.mcpscanner.ui.widgets.HyperlinkLabel;
 import com.mcpscanner.ui.widgets.ScrollableForm;
 import com.mcpscanner.ui.widgets.SeverityColors;
 import com.mcpscanner.ui.widgets.SeverityLabels;
 import com.mcpscanner.ui.widgets.SeverityOrder;
+import com.mcpscanner.ui.widgets.SwingHtmlGuard;
+import com.mcpscanner.ui.widgets.Tooltips;
 import com.mcpscanner.ui.widgets.WrappingText;
 
 import javax.swing.BorderFactory;
@@ -36,8 +39,8 @@ import java.awt.Font;
 import java.awt.event.MouseEvent;
 import java.net.URI;
 import java.net.URISyntaxException;
-import java.util.Comparator;
 import java.util.List;
+import java.util.concurrent.Executor;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
@@ -57,19 +60,16 @@ public final class ScanChecksPanel extends JPanel {
     private final SelectAllHeader selectAllHeader;
     private final JTextArea descriptionArea;
     private final JPanel referencesPanel;
+    private final Executor linkLaunches;
     private final Consumer<Throwable> linkErrorSink;
     private final ScanCheckSettings settings;
     private final BiConsumer<String, Boolean> settingsListener =
             (id, enabled) -> SwingUtilities.invokeLater(() -> refreshRowFor(id));
 
-    public ScanChecksPanel(ScanCheckRegistry registry, ScanCheckSettings settings) {
-        this(registry, settings, throwable -> {
-        });
-    }
-
-    public ScanChecksPanel(ScanCheckRegistry registry, ScanCheckSettings settings,
+    public ScanChecksPanel(ScanCheckRegistry registry, ScanCheckSettings settings, Executor linkLaunches,
                            Consumer<Throwable> linkErrorSink) {
         super(new BorderLayout());
+        this.linkLaunches = linkLaunches;
         this.linkErrorSink = linkErrorSink;
         this.settings = settings;
         this.model = new ScanChecksTableModel(registry.all(), settings);
@@ -99,8 +99,8 @@ public final class ScanChecksPanel extends JPanel {
     }
 
     private JPanel buildInstructionRow() {
-        JLabel label = new JLabel("Unticked checks are skipped.");
-        label.setToolTipText("Burp's built-in active checks always run alongside the MCP checks");
+        JLabel label = SwingHtmlGuard.label("Unticked checks are skipped.");
+        Tooltips.set(label, "Burp's built-in active checks always run alongside the MCP checks");
         JPanel row = new JPanel(new BorderLayout(8, 0));
         row.setBorder(new EmptyBorder(8, 8, 4, 8));
         row.add(label, BorderLayout.CENTER);
@@ -111,7 +111,7 @@ public final class ScanChecksPanel extends JPanel {
         JTable table = new JTable(model) {
             @Override
             public String getToolTipText(MouseEvent event) {
-                return descriptionTooltip(this, model, event);
+                return Tooltips.text(descriptionTooltip(this, model, event));
             }
         };
         table.setShowGrid(false);
@@ -130,8 +130,7 @@ public final class ScanChecksPanel extends JPanel {
         if (check == null) {
             return null;
         }
-        String description = check.descriptor().description();
-        return description.isBlank() ? null : description;
+        return check.descriptor().summary();
     }
 
     private static void sizeColumns(JTable table) {
@@ -234,7 +233,7 @@ public final class ScanChecksPanel extends JPanel {
     }
 
     private static JLabel buildSourcesHeader() {
-        JLabel label = new JLabel("Sources:");
+        JLabel label = SwingHtmlGuard.label("Sources:");
         label.setFont(label.getFont().deriveFont(Font.BOLD));
         label.setAlignmentX(Component.LEFT_ALIGNMENT);
         return label;
@@ -243,11 +242,11 @@ public final class ScanChecksPanel extends JPanel {
     private JComponent buildReferenceLabel(String url) {
         URI uri = parseUriOrNull(url);
         if (uri == null) {
-            JLabel fallback = new JLabel(url);
+            JLabel fallback = SwingHtmlGuard.label(url);
             fallback.setAlignmentX(Component.LEFT_ALIGNMENT);
             return fallback;
         }
-        HyperlinkLabel link = new HyperlinkLabel(url, uri, linkErrorSink);
+        HyperlinkLabel link = new HyperlinkLabel(url, uri, linkLaunches, linkErrorSink);
         link.setAlignmentX(Component.LEFT_ALIGNMENT);
         return link;
     }
@@ -273,6 +272,10 @@ public final class ScanChecksPanel extends JPanel {
     }
 
     private static final class SeverityRenderer extends DefaultTableCellRenderer {
+
+        SeverityRenderer() {
+            SwingHtmlGuard.disableHtml(this);
+        }
 
         @Override
         public Component getTableCellRendererComponent(JTable table, Object value,

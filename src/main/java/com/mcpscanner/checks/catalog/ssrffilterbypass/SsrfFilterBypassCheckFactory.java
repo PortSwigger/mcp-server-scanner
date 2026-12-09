@@ -9,6 +9,6 @@ public final class SsrfFilterBypassCheckFactory implements CheckFactory {
     @Override
     public McpCheck create(CheckServices services) {
         return new SsrfFilterBypassCheck(services.eventLog(), services.collaboratorWatch(), services.lateIssues(),
-                services.burpNativeFields());
+                services.burpNativeFields(), services.ssrfProbeSchemes());
     }
 }

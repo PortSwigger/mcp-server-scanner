@@ -52,7 +52,7 @@ final class ArmAccessRows {
     }
 
     private AccessRow row(AccessItem item, PrincipalRoster roster, AccessExpectations expectations) {
-        AccessCell unchecked = AccessCell.of(ListingState.NOT_DISCOVERED, Optional.empty(), false);
+        AccessCell unchecked = AccessCell.of(ListingState.NOT_DISCOVERED, Optional.empty());
         return new AccessRow(item, owner(item.key(), roster), expectations.expectationFor(item.key()), false,
                 Map.of(), unchecked);
     }

@@ -19,6 +19,7 @@ import java.util.regex.Pattern;
 public final class UriTemplateExpansion {
 
     private static final String RESERVED = ":/?#[]@!$&'()*+,;=";
+    private static final long MATCH_BUDGET = 500_000;
 
     private UriTemplateExpansion() {}
 
@@ -41,8 +42,8 @@ public final class UriTemplateExpansion {
         if (names.isEmpty()) {
             return Optional.empty();
         }
-        Matcher matched = Pattern.compile(pattern(parsed.get())).matcher(uri);
-        if (!matched.matches()) {
+        Matcher matched = Pattern.compile(pattern(parsed.get())).matcher(new BudgetedText(uri, MATCH_BUDGET));
+        if (!matchesWithinBudget(matched)) {
             return Optional.empty();
         }
         Map<String, String> values = new LinkedHashMap<>();
@@ -50,6 +51,14 @@ public final class UriTemplateExpansion {
             values.putIfAbsent(names.get(index), decoded(matched.group(index + 1)));
         }
         return Optional.of(values);
+    }
+
+    private static boolean matchesWithinBudget(Matcher matcher) {
+        try {
+            return matcher.matches();
+        } catch (BudgetedText.Exhausted tooCostly) {
+            return false;
+        }
     }
 
     private static Result expanded(String template, BiFunction<String, TemplateOperator, String> value) {

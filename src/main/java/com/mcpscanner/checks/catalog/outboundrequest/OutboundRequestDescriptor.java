@@ -13,10 +13,10 @@ final class OutboundRequestDescriptor {
     static final CheckDescriptor DESCRIPTOR = new CheckDescriptor(
             "outbound-request",
             "MCP outbound request",
-            "Places a unique Burp Collaborator host, as an absolute URL, as a bare host, in command-line flag shapes "
-                    + "and, in a URL value, after the value's own host (to pass prefix allowlists), in every MCP request "
-                    + "field and header one at a time, and in the URL fields of OAuth client registration and "
-                    + "authorization requests, then reports when the server resolves or requests that host.",
+            "Finds MCP fields, headers and OAuth registration URLs that make the server contact a host of "
+                    + "the attacker's choosing. That can reach internal services or leak data through the server. "
+                    + "Needs Burp Collaborator.",
+            "Tests whether the server can be made to contact a host of the attacker's choosing.",
             CheckKind.INSERTION_POINT,
             AuditIssueSeverity.MEDIUM,
             AuditIssueConfidence.FIRM,

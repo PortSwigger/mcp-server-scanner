@@ -17,9 +17,10 @@ class SendToConnectionPolicyTest {
             "Mcp-Session-Id", "session-1", "MCP-Protocol-Version", "2025-06-18");
 
     private final AtomicBoolean handleAuthentication = new AtomicBoolean();
+    private final AtomicBoolean legacySse = new AtomicBoolean();
     private final AtomicInteger credentialReads = new AtomicInteger();
     private final SendToConnectionPolicy policy = new SendToConnectionPolicy(handleAuthentication::get,
-            () -> ScanConnection.unbound(baseline -> CAPABILITY), () -> {
+            legacySse::get, () -> ScanConnection.unbound(baseline -> CAPABILITY), () -> {
                 credentialReads.incrementAndGet();
                 return CREDENTIALS;
             });
@@ -37,6 +38,23 @@ class SendToConnectionPolicyTest {
         Map<String, String> headers = policy.get().headers(Map.of());
 
         assertThat(headers).isEqualTo(CREDENTIALS).doesNotContainKey(ScannerSentinels.AUDIT_CAPABILITY_HEADER);
+    }
+
+    @Test
+    void unhandledAuthenticationOnLegacySseRoutesTheCurrentCredentialsThroughTheProxy() {
+        legacySse.set(true);
+
+        assertThat(policy.get().headers(Map.of())).containsAllEntriesOf(CREDENTIALS)
+                .containsEntry(ScannerSentinels.VIA_PROXY_HEADER, ScannerSentinels.SENTINEL_VALUE)
+                .hasSize(CREDENTIALS.size() + 1);
+    }
+
+    @Test
+    void handledAuthenticationOnLegacySseAddsOnlyTheCapabilityHeader() {
+        legacySse.set(true);
+        handleAuthentication.set(true);
+
+        assertThat(policy.get().headers(Map.of())).isEqualTo(CAPABILITY);
     }
 
     @Test
@@ -60,12 +78,21 @@ class SendToConnectionPolicyTest {
 
     @Test
     void unhandledAuthenticationStillRejectsAStaleConnection() {
-        SendToConnectionPolicy stale = new SendToConnectionPolicy(() -> false,
+        SendToConnectionPolicy stale = new SendToConnectionPolicy(() -> false, () -> false,
                 () -> new ScanConnection(baseline -> CAPABILITY, () -> {
                     throw new IllegalStateException("connection changed");
                 }), () -> CREDENTIALS);
 
         assertThatThrownBy(() -> stale.get().requireCurrent()).hasMessage("connection changed");
+    }
+
+    @Test
+    void reportsWhetherTheConnectionIsLegacySse() {
+        assertThat(policy.legacySse()).isFalse();
+
+        legacySse.set(true);
+
+        assertThat(policy.legacySse()).isTrue();
     }
 
     @Test

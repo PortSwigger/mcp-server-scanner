@@ -13,10 +13,12 @@ final class SsrfFilterBypassDescriptor {
     static final CheckDescriptor DESCRIPTOR = new CheckDescriptor(
             "ssrf-filter-bypass",
             "MCP SSRF address filter bypass",
-            "In the URL argument of fetch, browse and scrape tools, confirms that a loopback URL is refused, "
-                    + "then sends loopback in alternate address spellings (IPv4-mapped IPv6, hexadecimal, "
-                    + "decimal, octal and shortened IPv4). Reports a spelling whose reply is no longer "
-                    + "the refusal when the same spelling of the Burp Collaborator address is fetched.",
+            "Tests URL-valued tool arguments for a loopback address filter that another spelling of the address, "
+                    + "or a host name that resolves to it, bypasses. Runs HTTP and HTTPS independently. Burp "
+                    + "Collaborator, a returned copy of the target's own page, or a reply that shows a connection "
+                    + "supplies proof.",
+            "Tests whether other spellings of a loopback address, or loopback host names, get past an MCP tool's "
+                    + "address filter.",
             CheckKind.INSERTION_POINT,
             AuditIssueSeverity.HIGH,
             AuditIssueConfidence.FIRM,
@@ -29,8 +31,9 @@ final class SsrfFilterBypassDescriptor {
                     + "callers cannot reach internal services or cloud metadata. Such filters commonly compare the "
                     + "host as written against a list of private ranges, while the HTTP client parses the same "
                     + "host into an address with different rules. An address the filter does not recognise, such "
-                    + "as ::ffff:7f00:1 or 2130706433, still connects to loopback, so the filter only appears to "
-                    + "protect internal destinations.",
+                    + "as ::ffff:7f00:1 or 2130706433, still connects to loopback, and so does a host name such as "
+                    + "ip6-localhost that the filter never resolves, so the filter only appears to protect internal "
+                    + "destinations.",
             List.of(new Cwe(918, "Server-Side Request Forgery (SSRF)")));
 
     private SsrfFilterBypassDescriptor() {

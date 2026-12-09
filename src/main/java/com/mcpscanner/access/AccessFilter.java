@@ -1,18 +1,22 @@
 package com.mcpscanner.access;
 
-import java.util.function.Predicate;
-
-public enum AccessFilter implements Predicate<AccessRow> {
+public enum AccessFilter {
     ALL("All items") {
         @Override
-        public boolean test(AccessRow row) {
+        public boolean shows(AccessResult result) {
             return true;
         }
     },
-    DIFFERENCES_ONLY("Differences only") {
+    PROBLEMS("Problems only") {
         @Override
-        public boolean test(AccessRow row) {
-            return row.differs();
+        public boolean shows(AccessResult result) {
+            return result.problem();
+        }
+    },
+    NOT_CHECKED("Not checked") {
+        @Override
+        public boolean shows(AccessResult result) {
+            return result == AccessResult.NOT_CHECKED;
         }
     };
 
@@ -21,6 +25,8 @@ public enum AccessFilter implements Predicate<AccessRow> {
     AccessFilter(String label) {
         this.label = label;
     }
+
+    public abstract boolean shows(AccessResult result);
 
     @Override
     public String toString() {

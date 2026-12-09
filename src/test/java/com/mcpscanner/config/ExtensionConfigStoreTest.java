@@ -1,6 +1,7 @@
 package com.mcpscanner.config;
 
 import com.mcpscanner.ExtensionMetadata;
+import com.mcpscanner.mcp.SsrfProbeSchemes;
 import com.mcpscanner.testutil.InMemoryPreferences;
 import burp.api.montoya.logging.Logging;
 import burp.api.montoya.persistence.PersistedObject;
@@ -30,6 +31,17 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class ExtensionConfigStoreTest {
+
+    @Test
+    void ssrfSchemesDefaultToBothAndPersistSelection() {
+        assertThat(config.ssrfProbeSchemes()).isEqualTo(SsrfProbeSchemes.BOTH);
+
+        config.setSsrfProbeSchemes(SsrfProbeSchemes.HTTPS_ONLY);
+
+        verify(store).setString("mcp.scan.ssrf_probe_schemes", "HTTPS_ONLY");
+        when(store.getString("mcp.scan.ssrf_probe_schemes")).thenReturn("HTTPS_ONLY");
+        assertThat(config.ssrfProbeSchemes()).isEqualTo(SsrfProbeSchemes.HTTPS_ONLY);
+    }
 
     private static final Locale TURKISH = Locale.forLanguageTag("tr-TR");
 
@@ -219,6 +231,22 @@ class ExtensionConfigStoreTest {
         when(store.getBoolean("mcp.server_pings.answer")).thenReturn(false);
 
         assertThat(config.answerServerPings()).isFalse();
+    }
+
+    @Test
+    void passiveScanOfReceivedExchangesDefaultsOnAndPersistsSelection() {
+        Runnable listener = mock(Runnable.class);
+        config.addSettingsChangeListener(listener);
+        when(store.getBoolean("mcp.passive_scan.received")).thenReturn(null);
+
+        assertThat(config.passivelyScanReceived()).isTrue();
+
+        config.setPassivelyScanReceived(false);
+        verify(store).setBoolean("mcp.passive_scan.received", false);
+        verify(listener).run();
+        when(store.getBoolean("mcp.passive_scan.received")).thenReturn(false);
+
+        assertThat(config.passivelyScanReceived()).isFalse();
     }
 
     @Test

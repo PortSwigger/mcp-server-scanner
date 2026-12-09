@@ -17,11 +17,16 @@ final class SsrfFilterBypassIssues {
     static final String NAME = "MCP server SSRF address filter bypass";
     private static final String REFUSED = "The server refused the loopback URL %s with a reply that did not change "
             + "with the port, which shows an address filter.";
-    private static final String BYPASSED = "These spellings of the same loopback address were not refused, and the "
-            + "same spelling of the Burp Collaborator address was fetched, so the server parses the spelling and "
-            + "its filter does not recognise it:";
+    private static final String BYPASSED = "These spellings of the loopback address, or host names that resolve "
+            + "to it, were not refused. A spelling counts when the same spelling of the Burp Collaborator address "
+            + "was fetched. A host name counts when its reply differs from the refusal, changes with the port it "
+            + "names, and repeats on a second request, which a filter that refuses the name does not produce; "
+            + "its Collaborator control only shows that the server fetches host names:";
     private static final String PAGE_SHOWN = "The reply to the loopback probe contains the target's own page, so the "
             + "server fetched the internal address and returned its content.";
+    private static final String CONNECTED = "The reply to the loopback probe changed with the port it named and "
+            + "repeated on a second request, so the server opened a connection to the loopback address. Confirm the "
+            + "impact by requesting an internal service the server can reach.";
     private static final String ATTACHED = "The refusal, the %s loopback probe and its Collaborator control are "
             + "attached.";
     private static final String TENTATIVE = "The scanner cannot see what the server reached at the loopback address, "
@@ -39,23 +44,46 @@ final class SsrfFilterBypassIssues {
     }
 
     AuditIssue issue(BypassFinding finding) {
-        boolean firm = finding.showsTargetPage();
-        return AuditIssue.auditIssue(NAME, detail(finding, firm), REMEDIATION, finding.base().request().url(),
+        boolean firm = finding.firm();
+        return AuditIssue.auditIssue(NAME, detail(finding), REMEDIATION, finding.base().request().url(),
                 descriptor.headlineSeverity(), firm ? AuditIssueConfidence.FIRM : AuditIssueConfidence.TENTATIVE,
                 IssueMetadataRenderer.background(descriptor.issueBackground(), descriptor.cwes(),
                         descriptor.references()),
                 null, descriptor.headlineSeverity(), exchanges(finding));
     }
 
-    private static String detail(BypassFinding finding, boolean firm) {
+    AuditIssue issue(PageBypassFinding finding) {
+        String detail = new IssueBodyBuilder()
+                .paragraph("Field: " + finding.field().subject())
+                .paragraph(String.format(REFUSED, finding.refusal().evidence().url()))
+                .paragraph(finding.lead().spelling().label() + ": " + finding.lead().loopback().url()
+                        + " was not refused and its reply contains the target's own page.")
+                .paragraph(PAGE_SHOWN)
+                .build();
+        return AuditIssue.auditIssue(NAME, detail, REMEDIATION, finding.base().request().url(),
+                descriptor.headlineSeverity(), AuditIssueConfidence.FIRM,
+                IssueMetadataRenderer.background(descriptor.issueBackground(), descriptor.cwes(),
+                        descriptor.references()), null, descriptor.headlineSeverity(),
+                List.of(finding.refusal().evidence().exchange(), finding.lead().loopback().exchange(),
+                        finding.page()));
+    }
+
+    private static String detail(BypassFinding finding) {
         return new IssueBodyBuilder()
                 .paragraph("Field: " + finding.field().subject())
                 .paragraph(String.format(REFUSED, finding.refusal().evidence().url()))
                 .paragraph(BYPASSED)
                 .findings(finding.proven().stream().map(lead -> describe(lead, finding)).toList())
                 .paragraph(String.format(ATTACHED, finding.attachedLead().lead().spelling().label()))
-                .paragraph(firm ? PAGE_SHOWN : TENTATIVE)
+                .paragraph(conclusion(finding))
                 .build();
+    }
+
+    private static String conclusion(BypassFinding finding) {
+        if (finding.showsTargetPage()) {
+            return PAGE_SHOWN;
+        }
+        return finding.connectsToLoopback() ? CONNECTED : TENTATIVE;
     }
 
     private static String describe(ControlledLead lead, BypassFinding finding) {

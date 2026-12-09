@@ -3,6 +3,7 @@ package com.mcpscanner.scan;
 import burp.api.montoya.http.message.requests.HttpRequest;
 import burp.api.montoya.logging.Logging;
 import com.mcpscanner.identity.discovery.PreComparisonDiscovery;
+import com.mcpscanner.mcp.LaunchedSelections;
 import com.mcpscanner.scan.field.AddedArgumentRegistry;
 import com.mcpscanner.scan.field.TemplateExpansionRegistry;
 import com.mcpscanner.scan.request.GeneratedScan;
@@ -28,6 +29,7 @@ public class McpScanLauncher {
     private final ScanDestinations destinations;
     private final RunningScans runningScans;
     private final PreComparisonDiscovery discovery;
+    private final LaunchedSelections selections;
 
     public McpScanLauncher(Logging logging, ScanMessageRenderer requestRenderer,
                            Supplier<ScanConnection> connectionFactory, TemplateExpansionRegistry templateExpansions,
@@ -57,6 +59,16 @@ public class McpScanLauncher {
                            AddedArgumentRegistry addedArguments, MetaEnvelopeCarriers metaEnvelopeCarriers,
                            ScanDestinations destinations, RunningScans runningScans,
                            PreComparisonDiscovery discovery) {
+        this(logging, requestRenderer, connectionFactory, templateExpansions, addedArguments, metaEnvelopeCarriers,
+                destinations, runningScans, discovery, new LaunchedSelections());
+    }
+
+    public McpScanLauncher(Logging logging, ScanMessageRenderer requestRenderer,
+                           Supplier<ScanConnection> connectionFactory, TemplateExpansionRegistry templateExpansions,
+                           AddedArgumentRegistry addedArguments, MetaEnvelopeCarriers metaEnvelopeCarriers,
+                           ScanDestinations destinations, RunningScans runningScans,
+                           PreComparisonDiscovery discovery, LaunchedSelections selections) {
+        this.selections = Objects.requireNonNull(selections);
         this.addedArguments = Objects.requireNonNull(addedArguments);
         this.metaEnvelopeCarriers = Objects.requireNonNull(metaEnvelopeCarriers);
         this.discovery = Objects.requireNonNull(discovery);
@@ -89,6 +101,7 @@ public class McpScanLauncher {
         boolean started = false;
         try {
             recordHolds(scan.messages(), requests, heldBodies);
+            releases.add(selections.remember(requests.stream().map(HttpRequest::bodyToString).toList()));
             releases.add(metaEnvelopeCarriers.hold(scan.messages(), requests));
             RunningScan running = runningScans.track(destination.start(requests));
             running.whenEnded(() -> releaseAll(releases));

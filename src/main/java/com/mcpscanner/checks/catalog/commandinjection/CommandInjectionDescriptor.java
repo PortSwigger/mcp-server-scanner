@@ -29,10 +29,10 @@ final class CommandInjectionDescriptor {
     static final CheckDescriptor DESCRIPTOR = new CheckDescriptor(
             ID,
             "MCP command injection",
-            "Sends shell arithmetic, interpreter character-code, command-line option and Burp Collaborator "
-                    + "payloads to every MCP field, and reports a field only when the reply contains a uniquely "
-                    + "computed result, or option names or a version number that an option disclosed, that its "
-                    + "baseline and controls lack, or when a shell-reconstructed Collaborator hostname is contacted.",
+            "Finds MCP fields that reach a shell command or code interpreter, letting anyone who can send "
+                    + "the request run commands as the server. It looks for evaluated results and disclosed program "
+                    + "output in replies. Blind detection needs Burp Collaborator.",
+            "Tests whether MCP fields reach a shell or interpreter, letting an attacker run commands on the server.",
             CheckKind.INSERTION_POINT,
             AuditIssueSeverity.HIGH,
             AuditIssueConfidence.FIRM,

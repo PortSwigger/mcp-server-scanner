@@ -6,6 +6,7 @@ from typing import Any
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 
+from mcp_test_server.oauth.clients import CLIENT_CREDENTIALS, requested_grants
 from mcp_test_server.oauth.server_context import AuthorizationServerContext
 
 
@@ -20,8 +21,10 @@ class RegistrationEndpoint:
             return _invalid("invalid_client_metadata", "Body must be JSON")
         if not isinstance(metadata, dict):
             return _invalid("invalid_client_metadata", "Body must be a JSON object")
-        redirect_uris = metadata.get("redirect_uris")
-        if not isinstance(redirect_uris, list) or not redirect_uris:
+        if CLIENT_CREDENTIALS in requested_grants(metadata) and not self._context.client_credentials:
+            return _invalid("invalid_client_metadata", "client_credentials is not offered")
+        redirect_uris = metadata.get("redirect_uris", [] if _service_only(metadata) else None)
+        if not isinstance(redirect_uris, list) or not (redirect_uris or _service_only(metadata)):
             return _invalid("invalid_redirect_uri", "redirect_uris is required")
         for uri in redirect_uris:
             problem = self._context.redirect_policy.registration_error(str(uri))
@@ -38,3 +41,7 @@ class RegistrationEndpoint:
 
 def _invalid(error: str, description: str) -> Response:
     return JSONResponse({"error": error, "error_description": description}, status_code=400)
+
+
+def _service_only(metadata: dict[str, Any]) -> bool:
+    return requested_grants(metadata) == (CLIENT_CREDENTIALS,)

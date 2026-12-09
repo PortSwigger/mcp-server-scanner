@@ -33,6 +33,8 @@ public final class RecordingComparison implements AccessComparison {
     private volatile boolean holding;
     private volatile boolean citeBase;
     private volatile HttpRequest probe;
+    private volatile List<AuditIssue> runEndIssues = List.of();
+    private volatile RuntimeException finishFailure;
 
     public List<HttpRequest> compared() {
         return List.copyOf(compared);
@@ -48,6 +50,14 @@ public final class RecordingComparison implements AccessComparison {
 
     public void release() {
         release.countDown();
+    }
+
+    public void finishWith(AuditIssue... issues) {
+        runEndIssues = List.of(issues);
+    }
+
+    public void failFinishWith(RuntimeException failure) {
+        finishFailure = failure;
     }
 
     public void sendDuringEveryCompare(HttpRequest request) {
@@ -72,6 +82,14 @@ public final class RecordingComparison implements AccessComparison {
                 } finally {
                     inFlight.decrementAndGet();
                 }
+            }
+
+            @Override
+            public List<AuditIssue> finish() {
+                if (finishFailure != null) {
+                    throw finishFailure;
+                }
+                return runEndIssues;
             }
 
             @Override

@@ -32,10 +32,6 @@ public final class AbsentValues {
                 : TextNode.valueOf(sameShape.like(leaf.text()));
     }
 
-    public String name() {
-        return "absent_" + token;
-    }
-
     public String uri(String original) {
         int slash = original.lastIndexOf('/');
         return slash < 0 ? original + "-" + token : original.substring(0, slash + 1) + token;

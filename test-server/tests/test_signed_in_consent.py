@@ -12,7 +12,7 @@ from mcp_test_server.oauth.server_context import DEFAULT_SCOPE, ConsentMode
 from mcp_test_server.oauth.sign_in import FIXTURE_PASSWORD, FIXTURE_USERNAME, SESSION_COOKIE
 from mcp_test_server.settings import ServerSettings, settings_from_environment
 from tests.conftest import ServerFactory
-from tests.support import TestServer, pkce_pair
+from tests.support import BASE_URL, TestServer, pkce_pair
 
 SCANNER_NAME = "MCP Server Scanner"
 SCANNER_SOFTWARE_ID = "mcp-server-scanner"
@@ -176,7 +176,8 @@ def test_signed_in_user_is_the_subject_of_the_issued_token(make_server: ServerFa
     verifier, challenge = pkce_pair()
     response = server.client.get("/authorize", params={
         "response_type": "code", "client_id": scanner, "redirect_uri": SCANNER_REDIRECT, "state": "st",
-        "code_challenge": challenge, "code_challenge_method": "S256", "scope": DEFAULT_SCOPE})
+        "code_challenge": challenge, "code_challenge_method": "S256", "scope": DEFAULT_SCOPE,
+        "resource": f"{BASE_URL}/mcp"})
     code = parse_qs(urlsplit(response.headers["location"]).query)["code"][0]
     issued = server.client.post("/token", data={"grant_type": "authorization_code", "code": code,
                                                 "redirect_uri": SCANNER_REDIRECT, "code_verifier": verifier,

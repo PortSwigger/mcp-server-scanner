@@ -6,6 +6,7 @@ import com.mcpscanner.ui.widgets.SeverityColors;
 import com.mcpscanner.ui.widgets.SeverityLabels;
 import com.mcpscanner.ui.widgets.SwingHtmlGuard;
 
+import com.mcpscanner.ui.widgets.Tooltips;
 import javax.swing.JLabel;
 import javax.swing.JTable;
 import javax.swing.table.DefaultTableCellRenderer;
@@ -29,7 +30,7 @@ final class SeverityCellRenderer extends DefaultTableCellRenderer {
         AuditIssue issue = model.issueAt(table.convertRowIndexToModel(row));
         label.setIcon(new DotIcon(SeverityColors.of(issue.severity())));
         label.setIconTextGap(ICON_GAP);
-        label.setToolTipText(SeverityLabels.of(issue.severity()) + " severity, "
+        Tooltips.set(label, SeverityLabels.of(issue.severity()) + " severity, "
                 + SeverityLabels.of(issue.confidence()) + " confidence");
         return label;
     }

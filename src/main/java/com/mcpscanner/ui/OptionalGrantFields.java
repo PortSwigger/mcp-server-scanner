@@ -5,8 +5,10 @@ import com.mcpscanner.auth.grants.EnterpriseIdentityProviderRegistry;
 import com.mcpscanner.auth.grants.OptionalGrantSettings;
 import com.mcpscanner.ui.widgets.DocumentChanges;
 import com.mcpscanner.ui.widgets.LabeledForm;
+import com.mcpscanner.ui.widgets.SwingHtmlGuard;
 import com.mcpscanner.ui.widgets.ThemeColors;
 
+import com.mcpscanner.ui.widgets.Tooltips;
 import javax.swing.DefaultListCellRenderer;
 import javax.swing.JComboBox;
 import javax.swing.JLabel;
@@ -141,18 +143,18 @@ final class OptionalGrantFields {
 
     private void describeFields() {
         authentication.setRenderer(new AuthenticationMethodRenderer());
-        authentication.setToolTipText("How the scanner proves the client's identity to the token endpoint");
-        signerProvider.setToolTipText("Installed signer plugin that creates the private_key_jwt client assertion");
-        identityProvider.setToolTipText("Installed identity provider plugin that obtains the enterprise ID token");
-        clientSecret.setToolTipText("Not saved");
-        scopes.setToolTipText("Space separated");
+        Tooltips.set(authentication, "How the scanner proves the client's identity to the token endpoint");
+        Tooltips.set(signerProvider, "Plugin that signs the private_key_jwt client assertion");
+        Tooltips.set(identityProvider, "Plugin that obtains the enterprise ID token");
+        Tooltips.set(clientSecret, "Not saved");
+        Tooltips.set(scopes, "Space separated");
     }
 
     private void addPluginWarning(LabeledForm form) {
         if (!rules.identityProviderMissing()) {
             return;
         }
-        JLabel pluginWarning = new JLabel("No enterprise identity provider plugin is installed; this grant cannot connect.");
+        JLabel pluginWarning = SwingHtmlGuard.label("No enterprise identity provider plugin is installed; this grant cannot connect.");
         pluginWarning.setForeground(ThemeColors.error());
         rows.add(form.addFullWidthRow(pluginWarning));
     }
@@ -184,11 +186,16 @@ final class OptionalGrantFields {
     }
 
     private static final class AuthenticationMethodRenderer extends DefaultListCellRenderer {
+
+        AuthenticationMethodRenderer() {
+            SwingHtmlGuard.disableHtml(this);
+        }
+
         @Override
         public Component getListCellRendererComponent(JList<?> list, Object value, int index,
                                                       boolean selected, boolean focused) {
             var cell = (JLabel) super.getListCellRendererComponent(list, friendlyName(value), index, selected, focused);
-            cell.setToolTipText(value == null ? null : value.toString());
+            Tooltips.set(cell, value == null ? null : value.toString());
             return cell;
         }
 

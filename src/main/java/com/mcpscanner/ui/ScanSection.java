@@ -11,11 +11,10 @@ import com.mcpscanner.ui.widgets.Edt;
 import com.mcpscanner.ui.widgets.SideDrawer;
 
 import javax.swing.JComponent;
-import javax.swing.JPanel;
 import javax.swing.SwingUtilities;
-import java.awt.BorderLayout;
 import java.awt.Component;
 import java.util.List;
+import java.util.concurrent.Executor;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
@@ -45,7 +44,7 @@ final class ScanSection implements ScanFeature {
     private final Runnable requestFamilyRefresh = () -> Edt.run(this::replanScanButton);
 
     ScanSection(McpScannerTabDependencies deps, ScanServices services, InventoryPanels inventory,
-                Component parent, JComponent compareChip, Host host) {
+                Component parent, JComponent compareChip, Executor linkLaunches, Host host) {
         this.services = services;
         this.inventory = inventory;
         this.host = host;
@@ -57,10 +56,10 @@ final class ScanSection implements ScanFeature {
                 services.scanLauncher()::cancelRunningScans, deps.uiReads());
         this.scanModeSelector = new ScanModeSelector(services.scanModeSetting());
         this.scanBar = new ScanBar(scanActivity, compareChip,
-                SupportLinks.create(deps.logging()::logToError), scanModeSelector.button(),
+                SupportLinks.create(linkLaunches, deps.logging()::logToError), scanModeSelector.button(),
                 new PausedTasksNotice(services.scanModeSetting()::current, services.scanLauncher(), deps.eventLog()));
         this.scanChecksPanel = new ScanChecksPanel(services.checkRegistry(), services.checkSettings(),
-                deps.logging()::logToError);
+                linkLaunches, deps.logging()::logToError);
         this.view = new ScanBarRenderer(scanBar, scanActivity, inventory, scans, services.checkRegistry(),
                 services.scanModeSetting()::current, host);
         wire();
@@ -94,15 +93,8 @@ final class ScanSection implements ScanFeature {
 
     @Override
     public void addChecksSection(SideDrawer drawer) {
-        drawer.addSection(McpScannerTab.CHECKS_SECTION, 'K', checksWithSignedInConsent());
+        drawer.addSection(McpScannerTab.CHECKS_SECTION, 'K', scanChecksPanel);
         scanBar.checksSummary().addActionListener(e -> drawer.expand(McpScannerTab.CHECKS_SECTION));
-    }
-
-    private JComponent checksWithSignedInConsent() {
-        JPanel checks = new JPanel(new BorderLayout());
-        checks.add(scanChecksPanel, BorderLayout.CENTER);
-        checks.add(new SignedInConsentOption(services.signedInConsent()), BorderLayout.SOUTH);
-        return checks;
     }
 
     @Override

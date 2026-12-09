@@ -80,6 +80,31 @@ class SignInQueueTest {
     }
 
     @Test
+    void signingInAgainRetiresTheComparedUsersPreviousCredential() {
+        Identity bob = oauthIdentity("bob");
+        RetirableCredential previous = new RetirableCredential();
+        registry.setCredential(bob.id(), previous);
+
+        queue.signIn(bob.id());
+
+        await().until(() -> registry.credential(bob.id()).filter(held -> held != previous).isPresent());
+        assertThat(previous.retired).isTrue();
+    }
+
+    @Test
+    void signingInTheConnectAsUserAgainLeavesTheLiveConnectionsCredentialInUse() {
+        Identity userOne = registry.primaryUser().withAuthKind(IdentityAuthKind.OAUTH);
+        registry.update(userOne);
+        RetirableCredential previous = new RetirableCredential();
+        registry.setCredential(userOne.id(), previous);
+
+        queue.signIn(userOne.id());
+
+        await().until(() -> registry.credential(userOne.id()).filter(held -> held != previous).isPresent());
+        assertThat(previous.retired).isFalse();
+    }
+
+    @Test
     void signsInEveryWaitingIdentityOneAtATimeInOrder() {
         Identity bob = oauthIdentity("bob");
         Identity carol = oauthIdentity("carol");
@@ -285,5 +310,19 @@ class SignInQueueTest {
 
     private Identity oauthIdentity(String name) {
         return registry.add(Identity.create(name, IdentityRole.PEER, IdentityAuthKind.OAUTH));
+    }
+
+    private static final class RetirableCredential implements AuthStrategy {
+        private volatile boolean retired;
+
+        @Override
+        public Map<String, String> headers() {
+            return Map.of();
+        }
+
+        @Override
+        public void retire() {
+            retired = true;
+        }
     }
 }

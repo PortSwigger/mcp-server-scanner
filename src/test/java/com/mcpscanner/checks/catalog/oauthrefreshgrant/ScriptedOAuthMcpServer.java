@@ -41,6 +41,7 @@ final class ScriptedOAuthMcpServer {
     boolean acceptsMissingSecret;
     boolean acceptsWrongSecret;
     boolean expandsScope;
+    boolean ignoresRequestedScope;
     boolean rotatesRefreshTokens;
     boolean declaresScope = true;
     boolean declaresScopeOnlyOnProbes;
@@ -174,7 +175,7 @@ final class ScriptedOAuthMcpServer {
     }
 
     private String grantedScope(String original, String requested) {
-        if (requested == null) {
+        if (requested == null || ignoresRequestedScope) {
             return original;
         }
         Set<String> originalSet = scopes(original);

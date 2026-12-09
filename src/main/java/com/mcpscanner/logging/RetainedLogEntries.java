@@ -2,72 +2,65 @@ package com.mcpscanner.logging;
 
 import com.mcpscanner.logging.McpEventLog.LogEntry;
 
-import java.util.ArrayList;
+import java.util.ArrayDeque;
+import java.util.Deque;
 import java.util.EnumMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.stream.IntStream;
 
 public final class RetainedLogEntries {
-
-    public record Eviction(LogEntry entry, int position) {}
 
     private enum Retention { DISPOSABLE, ROUTINE, KEPT }
 
     private final int capacity;
     private final int keptCapacity;
-    private final List<LogEntry> entries;
-    private final Map<Retention, Integer> counts = new EnumMap<>(Retention.class);
+    private final Map<Long, LogEntry> entriesInOrder = new LinkedHashMap<>();
+    private final Map<Retention, Deque<Long>> sequencesByRetention = new EnumMap<>(Retention.class);
+    private long nextSequence;
 
     public RetainedLogEntries(int capacity) {
         this.capacity = capacity;
         this.keptCapacity = capacity / 2;
-        this.entries = new ArrayList<>(capacity);
-        resetCounts();
+        for (Retention retention : Retention.values()) {
+            sequencesByRetention.put(retention, new ArrayDeque<>());
+        }
     }
 
-    public Optional<Eviction> add(LogEntry entry) {
-        Optional<Eviction> eviction = entries.size() == capacity ? evict(victim()) : Optional.empty();
-        entries.add(entry);
-        counts.merge(retentionOf(entry), 1, Integer::sum);
-        return eviction;
+    public Optional<LogEntry> add(LogEntry entry) {
+        Optional<LogEntry> evicted = entriesInOrder.size() == capacity ? Optional.of(evict()) : Optional.empty();
+        long sequence = nextSequence++;
+        entriesInOrder.put(sequence, entry);
+        sequencesByRetention.get(retentionOf(entry)).addLast(sequence);
+        return evicted;
     }
 
     public List<LogEntry> snapshot() {
-        return List.copyOf(entries);
+        return List.copyOf(entriesInOrder.values());
     }
 
     public void clear() {
-        entries.clear();
-        resetCounts();
+        entriesInOrder.clear();
+        sequencesByRetention.values().forEach(Deque::clear);
     }
 
-    private void resetCounts() {
-        for (Retention retention : Retention.values()) {
-            counts.put(retention, 0);
-        }
+    private LogEntry evict() {
+        return entriesInOrder.remove(sequencesByRetention.get(victim()).removeFirst());
     }
 
     private Retention victim() {
-        if (counts.get(Retention.DISPOSABLE) > 0) {
+        if (count(Retention.DISPOSABLE) > 0) {
             return Retention.DISPOSABLE;
         }
-        if (counts.get(Retention.KEPT) > keptCapacity || counts.get(Retention.ROUTINE) == 0) {
+        if (count(Retention.KEPT) > keptCapacity || count(Retention.ROUTINE) == 0) {
             return Retention.KEPT;
         }
         return Retention.ROUTINE;
     }
 
-    private Optional<Eviction> evict(Retention victim) {
-        return IntStream.range(0, entries.size())
-                .filter(position -> retentionOf(entries.get(position)) == victim)
-                .boxed()
-                .findFirst()
-                .map(position -> {
-                    counts.merge(victim, -1, Integer::sum);
-                    return new Eviction(entries.remove(position.intValue()), position);
-                });
+    private int count(Retention retention) {
+        return sequencesByRetention.get(retention).size();
     }
 
     private static Retention retentionOf(LogEntry entry) {

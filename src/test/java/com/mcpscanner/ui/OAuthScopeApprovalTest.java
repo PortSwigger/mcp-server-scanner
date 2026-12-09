@@ -14,7 +14,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class OAuthScopeApprovalTest {
     @Test
     void presentsExactScopesAndIdentityOnEdtAndReturnsExplicitApproval() {
-        AtomicReference<String> message = new AtomicReference<>();
+        AtomicReference<ScopeRequest> message = new AtomicReference<>();
         AtomicBoolean shownOnEdt = new AtomicBoolean();
         var approval = new OAuthScopeApproval(URI.create("https://issuer.example"),
                 URI.create("https://mcp.example/mcp"), "client", text -> {
@@ -25,7 +25,8 @@ class OAuthScopeApprovalTest {
 
         assertThat(approval.approve(Set.of("write", "read"))).isEqualTo(AuthorizationApproval.APPROVED);
         assertThat(shownOnEdt).isTrue();
-        assertThat(message.get()).contains("https://issuer.example", "https://mcp.example/mcp", "client", "read\nwrite");
+        assertThat(message.get()).isEqualTo(new ScopeRequest(java.util.List.of("read", "write"),
+                URI.create("https://issuer.example"), URI.create("https://mcp.example/mcp"), "client"));
     }
 
     @Test

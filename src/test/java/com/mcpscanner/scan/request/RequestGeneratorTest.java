@@ -1,6 +1,7 @@
 package com.mcpscanner.scan.request;
 
 import com.mcpscanner.mcp.McpToolDefinition;
+import com.mcpscanner.mcp.capability.GatedMethod;
 import com.mcpscanner.scan.ArgumentPath;
 import com.mcpscanner.scan.ScanInventory;
 import org.junit.jupiter.api.Test;
@@ -15,6 +16,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Random;
 import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -25,15 +27,15 @@ class RequestGeneratorTest {
     private final RequestGenerator generator = RequestGenerator.standard();
 
     @Test
-    void scanAllWithEverythingOnCoversEveryFamilyAndMethod() {
+    void scanAllWithEverythingOnCoversEveryFamilyDefinedForTheVersion() {
         GeneratedScan scan = generator.scanAll(SampleSurfaces.full(), family -> true);
 
-        assertThat(families(scan)).containsExactlyInAnyOrder(RequestFamily.values());
+        assertThat(families(scan)).containsExactlyInAnyOrderElementsOf(familiesWithoutDiscovery());
         assertThat(SampleSurfaces.jsonRpc(scan)).extracting(McpMessage::method).containsExactly(
                 "tools/list", "resources/list", "resources/templates/list", "prompts/list",
                 "initialize", "notifications/initialized", "notifications/cancelled", "notifications/progress",
                 "notifications/roots/list_changed", "completion/complete", "completion/complete",
-                "logging/setLevel", "ping", "resources/subscribe", "resources/unsubscribe", "server/discover",
+                "logging/setLevel", "ping", "resources/subscribe", "resources/unsubscribe",
                 "tools/call", "tools/call", "resources/read", "resources/read", "prompts/get");
         assertThat(scan.messages().get(scan.messages().size() - 6)).isInstanceOf(ClientRegistrationMessage.class);
     }
@@ -61,7 +63,8 @@ class RequestGeneratorTest {
                 .contains(RequestFamily.CLIENT_REGISTRATION);
         assertThat(families(generator.scanAll(SampleSurfaces.withoutRegistration(), family -> true)))
                 .doesNotContain(RequestFamily.CLIENT_REGISTRATION)
-                .containsAll(EnumSet.complementOf(EnumSet.of(RequestFamily.CLIENT_REGISTRATION)));
+                .containsAll(EnumSet.complementOf(EnumSet.of(RequestFamily.CLIENT_REGISTRATION,
+                        RequestFamily.SERVER_DISCOVER)));
     }
 
     @ParameterizedTest
@@ -69,8 +72,10 @@ class RequestGeneratorTest {
     void switchingOneFamilyOffRemovesOnlyThatFamily(RequestFamily off) {
         GeneratedScan scan = generator.scanAll(SampleSurfaces.full(), family -> family != off);
 
+        Set<RequestFamily> expected = familiesWithoutDiscovery();
+        expected.remove(off);
         assertThat(families(scan)).doesNotContain(off)
-                .containsAll(EnumSet.complementOf(EnumSet.of(off)));
+                .containsExactlyInAnyOrderElementsOf(expected);
     }
 
     @ParameterizedTest
@@ -78,7 +83,11 @@ class RequestGeneratorTest {
     void switchingOnlyOneFamilyOnSendsOnlyThatFamily(RequestFamily on) {
         GeneratedScan scan = generator.scanAll(SampleSurfaces.full(), family -> family == on);
 
-        assertThat(families(scan)).containsExactly(on);
+        if (on == RequestFamily.SERVER_DISCOVER) {
+            assertThat(families(scan)).isEmpty();
+        } else {
+            assertThat(families(scan)).containsExactly(on);
+        }
     }
 
     @Test
@@ -91,8 +100,10 @@ class RequestGeneratorTest {
                     enabled.add(family);
                 }
             }
+            Set<RequestFamily> expected = EnumSet.copyOf(enabled);
+            expected.remove(RequestFamily.SERVER_DISCOVER);
             assertThat(families(generator.scanAll(SampleSurfaces.full(), enabled::contains)))
-                    .as("enabled %s", enabled).isEqualTo(enabled);
+                    .as("enabled %s", enabled).isEqualTo(expected);
         }
     }
 
@@ -108,7 +119,7 @@ class RequestGeneratorTest {
         assertThat(families(generator.scanAll(bare, family -> true))).containsExactlyInAnyOrder(
                 RequestFamily.INITIALIZE, RequestFamily.NOTIFICATION_INITIALIZED,
                 RequestFamily.NOTIFICATION_CANCELLED, RequestFamily.NOTIFICATION_PROGRESS,
-                RequestFamily.NOTIFICATION_ROOTS_LIST_CHANGED, RequestFamily.PING, RequestFamily.SERVER_DISCOVER);
+                RequestFamily.NOTIFICATION_ROOTS_LIST_CHANGED, RequestFamily.PING);
     }
 
     @Test
@@ -145,12 +156,13 @@ class RequestGeneratorTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25"})
-    void handshakeVersionsKeepEveryFamily(String version) {
+    void handshakeVersionsKeepInitializeButOmitServerDiscover(String version) {
         ServerSurface handshake = new ServerSurface(SampleSurfaces.fullInventory(),
                 SampleSurfaces.full().capabilities(), version, SampleSurfaces.full().authorizationServer());
 
         assertThat(families(generator.scanAll(handshake, family -> true)))
-                .isEqualTo(families(generator.scanAll(SampleSurfaces.full(), family -> true)));
+                .contains(RequestFamily.INITIALIZE, RequestFamily.NOTIFICATION_INITIALIZED)
+                .doesNotContain(RequestFamily.SERVER_DISCOVER);
     }
 
     @Test
@@ -159,6 +171,15 @@ class RequestGeneratorTest {
                 new ServerCapabilities(Map.of("resources", Map.of("subscribe", false))));
 
         assertThat(families(generator.scanAll(noSubscribe, family -> true))).doesNotContain(RequestFamily.SUBSCRIBE);
+    }
+
+    @Test
+    void unadvertisedFamiliesThatAnsweredAtConnectAreScanned() {
+        ServerSurface answered = new ServerSurface(SampleSurfaces.fullInventory(), new ServerCapabilities(Map.of(),
+                Set.of(GatedMethod.COMPLETION, GatedMethod.LOGGING, GatedMethod.RESOURCE_SUBSCRIPTION)));
+
+        assertThat(families(generator.scanAll(answered, family -> true)))
+                .contains(RequestFamily.COMPLETION, RequestFamily.LOGGING, RequestFamily.SUBSCRIBE);
     }
 
     @Test
@@ -212,6 +233,21 @@ class RequestGeneratorTest {
     }
 
     @Test
+    void oneToolWithManyPatternBoundOptionalArgumentsGetsAtMostThirtyTwoProbes() {
+        String properties = IntStream.range(0, 1_000)
+                .mapToObj(i -> "\"p" + i + "\":{\"type\":\"string\",\"pattern\":\"^x$\"}")
+                .collect(Collectors.joining(","));
+        McpToolDefinition tool = new McpToolDefinition("wide", "d",
+                "{\"type\":\"object\",\"properties\":{" + properties + "}}");
+
+        List<McpMessage> calls = SampleSurfaces.jsonRpc(generator.scanThisRequest(RequestFamily.TOOLS_CALL,
+                ScanInventory.toolsOnly(List.of(tool))));
+
+        RequestBudgets.assertWithin("Generated calls for one tool with 1,000 pattern-bound optional arguments",
+                calls.stream().map(McpMessage::subject).toList());
+    }
+
+    @Test
     void aProbeCallNamesTheOneArgumentItAddedAndTheBaseCallNamesNone() {
         McpToolDefinition tool = new McpToolDefinition("list_rows", "d",
                 "{\"type\":\"object\",\"properties\":{\"table\":{\"type\":\"string\"},"
@@ -250,6 +286,10 @@ class RequestGeneratorTest {
     void standardCatalogHasOneBuilderPerFamily() {
         assertThat(RequestFamilyCatalog.standard()).extracting(RequestFamilyBuilder::family)
                 .containsExactly(RequestFamily.values());
+    }
+
+    private static Set<RequestFamily> familiesWithoutDiscovery() {
+        return EnumSet.complementOf(EnumSet.of(RequestFamily.SERVER_DISCOVER));
     }
 
     private static Set<RequestFamily> families(GeneratedScan scan) {

@@ -115,7 +115,7 @@ public final class UnauthenticatedRequestExecutionCheck implements RequestCheck,
         HttpRequestResponse baseline = new BaselineAcquisition(authenticatedBaseline, channel, sender, oracle)
                 .acquire(base);
         AuditSubject subject = new AuditSubject(baseline, message,
-                CredentialPresence.configured(authStrategy.get(), base.request()));
+                CredentialPresence.configured(authStrategy.get().toward(base.httpService()), base.request()));
         ProbeChannel forwardedChannel = new ProbeChannel(http, FORWARDED_CLIENT_BUDGET);
         Optional<Finding> forwardedClient = forwardedClientTier(forwardedChannel).judge(subject);
         Optional<Finding> execution = executionAudit(channel, sender).run(subject);

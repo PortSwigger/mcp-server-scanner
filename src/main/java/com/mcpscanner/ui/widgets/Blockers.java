@@ -10,6 +10,6 @@ public final class Blockers {
 
     public static void apply(JComponent control, Optional<String> blocker, String availableTooltip) {
         control.setEnabled(blocker.isEmpty());
-        control.setToolTipText(blocker.orElse(availableTooltip));
+        Tooltips.set(control, blocker.orElse(availableTooltip));
     }
 }

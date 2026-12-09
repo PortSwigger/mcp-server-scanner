@@ -96,7 +96,7 @@ class ItemSeedsTest {
 
         ownerRequestsPinnedBySeeds().forOwner(new AccessRow(AccessItem.tool(ADMIN_EFFECT), owner,
                 AccessExpectation.ANY_SIGNED_IN, true, Map.of(),
-                AccessCell.of(ListingState.NO_LISTING, Optional.empty(), false)));
+                AccessCell.of(ListingState.NO_LISTING, Optional.empty())));
 
         assertThat(renderedArguments(rendered.get(0))).isEqualTo(arguments);
     }

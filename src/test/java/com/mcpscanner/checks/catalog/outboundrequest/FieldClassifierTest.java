@@ -34,7 +34,7 @@ class FieldClassifierTest {
 
         ProbedField probed = classify(request, "MCP field: params.arguments.url").orElseThrow();
 
-        assertThat(probed.category()).isEqualTo(FieldCategory.REQUEST_FIELD);
+        assertThat(probed.category()).isEqualTo(FieldCategory.URL_VALUE);
         assertThat(probed.location()).isEqualTo("MCP field: params.arguments.url in tools/call render_report");
     }
 
@@ -93,35 +93,35 @@ class FieldClassifierTest {
     }
 
     @Test
-    void treatsTheUrlArgumentOfAFetchToolAsFetchingByDesign() {
+    void classifiesUrlArgumentsByTheirValuesForAnyOperationName() {
         HttpRequest fetch = mcpRequest(OutboundFixtures.FETCH_TOOL_CALL);
         HttpRequest scrape = mcpRequest(OutboundFixtures.SCRAPE_TOOL_CALL);
 
         assertThat(classify(fetch, "MCP field: params.arguments.url")).map(ProbedField::category)
-                .contains(FieldCategory.FETCH_BY_DESIGN);
+                .contains(FieldCategory.URL_VALUE);
         assertThat(classify(scrape, "MCP field: params.arguments.pageUrl")).map(ProbedField::category)
-                .contains(FieldCategory.FETCH_BY_DESIGN);
+                .contains(FieldCategory.URL_VALUE);
     }
 
     @Test
-    void keepsTheUrlOfAVendorScopedFetchToolAsARequestField() {
+    void classifiesTheUrlOfAVendorScopedToolFromItsValue() {
         HttpRequest vendor = mcpRequest(OutboundFixtures.VENDOR_FETCH_TOOL_CALL);
 
         assertThat(classify(vendor, "MCP field: params.arguments.url")).map(ProbedField::category)
-                .contains(FieldCategory.REQUEST_FIELD);
+                .contains(FieldCategory.URL_VALUE);
     }
 
     @Test
-    void keepsAUrlValuedArgumentWithoutAUrlNameAsARequestField() {
+    void classifiesAUrlValuedArgumentWithoutAUrlName() {
         HttpRequest fetch = mcpRequest(OutboundFixtures.FETCH_TOOL_CALL.replace("\"max_length\":5000",
                 "\"callback\":\"https://hooks.example.test/a\""));
 
         assertThat(classify(fetch, "MCP field: params.arguments.callback")).map(ProbedField::category)
-                .contains(FieldCategory.REQUEST_FIELD);
+                .contains(FieldCategory.URL_VALUE);
     }
 
     @Test
-    void keepsOtherFieldsOfAFetchToolAndUrlsOfOtherToolsAsRequestFields() {
+    void keepsNonUrlFieldsDistinctFromUrlArgumentsOfOtherTools() {
         HttpRequest fetch = mcpRequest(OutboundFixtures.FETCH_TOOL_CALL);
         HttpRequest render = mcpRequest(OutboundFixtures.TOOL_CALL);
 
@@ -130,7 +130,7 @@ class FieldClassifierTest {
         assertThat(classify(fetch, "MCP header: Mcp-Session-Id")).map(ProbedField::category)
                 .contains(FieldCategory.REQUEST_FIELD);
         assertThat(classify(render, "MCP field: params.arguments.url")).map(ProbedField::category)
-                .contains(FieldCategory.REQUEST_FIELD);
+                .contains(FieldCategory.URL_VALUE);
     }
 
     @Test
@@ -173,7 +173,7 @@ class FieldClassifierTest {
                 burpArgument(toolCall, "max_length", "5000"));
 
         assertThat(url).map(ProbedField::location).contains("MCP field: params.arguments.url in tools/call fetch");
-        assertThat(url).map(ProbedField::category).contains(FieldCategory.FETCH_BY_DESIGN);
+        assertThat(url).map(ProbedField::category).contains(FieldCategory.URL_VALUE);
         assertThat(url).map(ProbedField::subject).isEqualTo(classify(toolCall, "MCP field: params.arguments.url")
                 .map(ProbedField::subject));
         assertThat(length).map(ProbedField::location)
@@ -236,6 +236,8 @@ class FieldClassifierTest {
         String body = base.bodyToString();
         String written = "\"" + key + "\":" + writtenValue;
         boolean quoted = writtenValue.startsWith("\"");
+        when(point.baseValue()).thenReturn(quoted ? writtenValue.substring(1, writtenValue.length() - 1)
+                : writtenValue);
         when(point.buildHttpRequestWithPayload(org.mockito.ArgumentMatchers.any())).thenAnswer(call -> {
             String payload = call.<ByteArray>getArgument(0).toString();
             String value = quoted ? "\"" + payload + "\"" : payload;

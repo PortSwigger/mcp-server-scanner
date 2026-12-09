@@ -426,6 +426,8 @@ public final class MontoyaTestFactory {
         }
         lenient().when(response.statusCode()).thenReturn(status);
         lenient().when(response.httpVersion()).thenReturn(lines.length > 0 ? lines[0].split(" ", 2)[0] : "");
+        String[] statusLine = lines.length > 0 ? lines[0].split(" ", 3) : new String[0];
+        lenient().when(response.reasonPhrase()).thenReturn(statusLine.length > 2 ? statusLine[2] : "");
         lenient().when(response.toByteArray()).thenAnswer(inv -> ByteArray.byteArray(rawBytes));
         lenient().when(response.bodyOffset()).thenReturn(rawBytes.length - rawBodyBytes.length);
         lenient().when(response.bodyToString()).thenReturn(body);

@@ -12,8 +12,7 @@ public interface DestructiveScanPrompt {
         return new ModalDestructiveScanPrompt(owner);
     }
 
-    DestructiveScanConfirmation.Result ask(Component parent, List<McpToolDefinition> nonReadOnly, int selectedCount,
-                                           String invoker);
+    DestructiveScanConfirmation.Result ask(Component parent, List<McpToolDefinition> nonReadOnly, String invoker);
 
     DestructiveScanConfirmation.Result askLines(Component parent, DestructiveScanConfirmation.Lines lines);
 }

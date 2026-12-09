@@ -13,7 +13,6 @@ public final class ProbeClientRegistrar {
     private static final Set<Integer> EXPLICIT_REJECTIONS = Set.of(400, 422);
 
     private final OAuthHttp http;
-    private final ClientDeleter deleter;
     private final URI registrationEndpoint;
     private static final String INVALID_CLIENT_METADATA = "invalid_client_metadata";
 
@@ -21,7 +20,6 @@ public final class ProbeClientRegistrar {
 
     public ProbeClientRegistrar(OAuthHttp http, URI registrationEndpoint) {
         this.http = http;
-        this.deleter = new ClientDeleter(http);
         this.registrationEndpoint = registrationEndpoint;
     }
 
@@ -55,13 +53,11 @@ public final class ProbeClientRegistrar {
     }
 
     public ClientCleanup deleteRegisteredClients() {
-        int deleted = 0;
-        for (RegisteredClient client : registered) {
-            if (client.management().map(deleter::delete).orElse(false)) {
-                deleted++;
-            }
-        }
-        ClientCleanup cleanup = new ClientCleanup(registered.size(), deleted);
+        ClientDeleter deleter = new ClientDeleter(http.forCleanup());
+        List<String> left = registered.stream()
+                .filter(client -> !client.management().map(deleter::delete).orElse(false))
+                .map(RegisteredClient::clientId).toList();
+        ClientCleanup cleanup = new ClientCleanup(registered.size(), registered.size() - left.size(), left);
         registered.clear();
         return cleanup;
     }

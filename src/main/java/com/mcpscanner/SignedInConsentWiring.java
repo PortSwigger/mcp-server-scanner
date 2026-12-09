@@ -13,6 +13,7 @@ import com.mcpscanner.signedin.BrowserConsentObservations;
 import com.mcpscanner.signedin.BrowserConsentProbes;
 import com.mcpscanner.signedin.BrowserConsentWalk;
 import com.mcpscanner.signedin.BurpSignedInConsent;
+import com.mcpscanner.signedin.ConnectSignInApprovals;
 import com.mcpscanner.signedin.ConnectSignIns;
 import com.mcpscanner.signedin.CookieJarSessions;
 import com.mcpscanner.signedin.ProxyHistoryCookieOrigins;
@@ -21,6 +22,7 @@ import com.mcpscanner.signedin.ProbeWorker;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
+import java.util.stream.Stream;
 
 record SignedInConsentWiring(SignedInConsentSetting setting,
                              BrowserConsentObservations browserObservations,
@@ -36,8 +38,9 @@ record SignedInConsentWiring(SignedInConsentSetting setting,
         BrowserConsentObservations observations = new BrowserConsentObservations();
         ConnectSignIns signIns = new ConnectSignIns();
         ProbeWorker browserProbeWorker = ProbeWorker.daemon(foundation.eventLog());
-        listenToConnectSignIns(foundation, connection, oauth, signIns,
-                browserConsentFallback(api, foundation, oauth, setting, observations, browserProbeWorker));
+        listenToConnectSignIns(foundation, connection, oauth, signIns, List.of(new ConnectSignInApprovals(
+                setting.approvals()), browserConsentFallback(foundation, connection, oauth, setting, observations,
+                browserProbeWorker)));
         connection.resetOnDisconnect(List.of(observations::clear));
         foundation.configStore().addEndpointChangeListener(observations::clear);
         CookieJarSessions cookieJar = new CookieJarSessions(() -> api.http().cookieJar().cookies(),
@@ -53,16 +56,18 @@ record SignedInConsentWiring(SignedInConsentSetting setting,
 
     private static void listenToConnectSignIns(ExtensionFoundation foundation, ConnectionWiring connection,
                                                OAuthWiring oauth, ConnectSignIns signIns,
-                                               BrowserConsentFallback browserFallback) {
-        oauth.authorizationFlow().addSignInListener(new BothSignInListeners(signIns, browserFallback));
+                                               List<SignInListener> followers) {
+        oauth.authorizationFlow().addSignInListener(new AllSignInListeners(
+                Stream.concat(Stream.of(signIns), followers.stream()).toList()));
         connection.clientManager().addConnectAttemptListener(signIns::connectAttemptStarted);
         connection.clientManager().addConnectListener(signIns::connected);
         connection.resetOnDisconnect(List.of(signIns::disconnected));
         foundation.configStore().addEndpointChangeListener(signIns::forget);
     }
 
-    private static BrowserConsentFallback browserConsentFallback(MontoyaApi api, ExtensionFoundation foundation,
-                                                                 OAuthWiring oauth, SignedInConsentSetting setting,
+    private static BrowserConsentFallback browserConsentFallback(ExtensionFoundation foundation,
+                                                                 ConnectionWiring connection, OAuthWiring oauth,
+                                                                 SignedInConsentSetting setting,
                                                                  BrowserConsentObservations observations,
                                                                  ProbeWorker worker) {
         BrowserLauncher browser = BrowserLauncher.validated(BrowserLauncher.desktop(foundation.eventLog()),
@@ -70,23 +75,21 @@ record SignedInConsentWiring(SignedInConsentSetting setting,
         BrowserConsentWalk walk = new BrowserConsentWalk(oauth.callbackListeners(), browser, Clock.systemUTC(),
                 BrowserConsentWalk.CODE_WAIT, observations);
         BrowserConsentProbes probes = new BrowserConsentProbes(
-                endpoint -> new ProbeClientRegistrar(new OAuthHttp(api.http()), endpoint), walk,
+                endpoint -> new ProbeClientRegistrar(new OAuthHttp(connection.burpHttp()), endpoint), walk,
                 foundation.eventLog());
         return new BrowserConsentFallback(setting, worker, probes);
     }
 
-    private record BothSignInListeners(SignInListener first, SignInListener second) implements SignInListener {
+    private record AllSignInListeners(List<SignInListener> listeners) implements SignInListener {
 
         @Override
         public void signedIn(OAuthSignIn signIn) {
-            first.signedIn(signIn);
-            second.signedIn(signIn);
+            listeners.forEach(listener -> listener.signedIn(signIn));
         }
 
         @Override
         public void scopesWidened(OAuthSignIn signIn) {
-            first.scopesWidened(signIn);
-            second.scopesWidened(signIn);
+            listeners.forEach(listener -> listener.scopesWidened(signIn));
         }
     }
 }

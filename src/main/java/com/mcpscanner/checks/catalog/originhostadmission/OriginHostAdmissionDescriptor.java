@@ -13,11 +13,10 @@ final class OriginHostAdmissionDescriptor {
     static final CheckDescriptor DESCRIPTOR = new CheckDescriptor(
             "origin-host-admission",
             "MCP Origin/Host admission",
-            "Replays a captured read-only MCP request under hostile Origin and Host headers and reports when the "
-                    + "server returns the same successful result, which is the precondition for DNS rebinding "
-                    + "and cross-site requests against local MCP servers. On Streamable HTTP it also opens the "
-                    + "GET event stream under hostile Origins beside a same-origin control, and reports when CORS lets a "
-                    + "foreign origin read the replies (approved preflight and reply, or a legacy SSE stream).",
+            "Finds servers that accept requests with hostile Origin or Host headers, the precondition for "
+                    + "DNS rebinding and cross-site attacks on local MCP servers. It also reports CORS policies "
+                    + "that let a foreign site read MCP replies. Only read-only requests are replayed.",
+            "Tests whether the server accepts hostile Origin and Host headers, enabling DNS rebinding and cross-site requests.",
             CheckKind.HOST,
             AuditIssueSeverity.HIGH,
             AuditIssueConfidence.FIRM,

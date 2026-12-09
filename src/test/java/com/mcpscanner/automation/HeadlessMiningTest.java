@@ -40,7 +40,7 @@ class HeadlessMiningTest {
     void neverApprovesAWriteCall() {
         new HeadlessMining(finishingWith(new MiningReport(MiningStop.COMPLETED, List.of(), 0, 0))).mineEveryUser();
 
-        assertThat(approvalGiven.get().approve("alice", List.of())).isFalse();
+        assertThat(approvalGiven.get().approve(com.mcpscanner.access.mining.WriteBatch.of("alice", List.of()))).isFalse();
     }
 
     @Test

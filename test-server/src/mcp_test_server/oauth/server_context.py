@@ -5,10 +5,12 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any, Protocol
 
+from mcp_test_server.oauth.access_tokens import AccessTokenIssuer
 from mcp_test_server.oauth.clients import ClientRegistry
 from mcp_test_server.oauth.consent import ConsentPage
 from mcp_test_server.oauth.consent_memory import ConsentAlwaysGiven, ConsentMemory, KeyedConsentMemory
 from mcp_test_server.oauth.grants import GrantStore
+from mcp_test_server.oauth.issued_tokens import IssuedAccessTokens
 from mcp_test_server.oauth.redirect_policy import RedirectPolicy
 from mcp_test_server.oauth.refresh_policy import RefreshPolicy
 from mcp_test_server.oauth.sign_in import SignedInSessions
@@ -59,12 +61,15 @@ class RegistrationObserver(Protocol):
 class AuthorizationServerContext:
     base_url: str
     signer: JwtSigner
+    access_tokens: AccessTokenIssuer
+    issued_tokens: IssuedAccessTokens
     clients: ClientRegistry
     grants: GrantStore
     redirect_policy: RedirectPolicy
     refresh_policy: RefreshPolicy
     consent_page: ConsentPage
     consent_mode: ConsentMode
+    client_credentials: bool
     consent_memory: ConsentMemory
     sessions: SignedInSessions
     registration_observers: Sequence[RegistrationObserver]

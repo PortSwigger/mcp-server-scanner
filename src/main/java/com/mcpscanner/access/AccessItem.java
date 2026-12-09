@@ -28,7 +28,15 @@ public record AccessItem(AccessItemKey key, ScanTarget target) {
         return tool().map(ToolSafety::harm).orElse(ToolHarm.READ);
     }
 
+    public boolean resendable() {
+        return !writes();
+    }
+
+    public boolean tickedByDefault() {
+        return !writes();
+    }
+
     public boolean writes() {
-        return tool().map(ToolSafety::mayWrite).orElse(false);
+        return tool().filter(tool -> !ToolSafety.readsOnly(tool)).isPresent();
     }
 }

@@ -10,6 +10,8 @@ import com.mcpscanner.checks.shared.session.ProbeSessions;
 import com.mcpscanner.checks.shared.session.SessionHeaders;
 import com.mcpscanner.checks.shared.stream.StreamOpener;
 import com.mcpscanner.core.connection.HttpProbeSession;
+import com.mcpscanner.mcp.ScanSelections;
+import com.mcpscanner.mcp.ScannedToolCall;
 
 import java.util.List;
 import java.util.Optional;
@@ -25,11 +27,13 @@ final class SessionLifecycleAudit {
     private final GuessabilityArm guessability;
     private final SseSessionLifecycleAudit sse;
     private final SessionLifecycleIssues issues;
+    private final ScanSelections selections;
     private final CheckLog log;
 
     SessionLifecycleAudit(ProbeSessions probeSessions, StreamOpener streams, GuessabilityArm guessability,
-                          SseSessionLifecycleAudit sse,
-                          SessionLifecycleIssues issues, CheckLog log) {
+                          SseSessionLifecycleAudit sse, SessionLifecycleIssues issues, ScanSelections selections,
+                          CheckLog log) {
+        this.selections = selections;
         this.probeSessions = probeSessions;
         this.guessability = guessability;
         this.sse = sse;
@@ -76,16 +80,21 @@ final class SessionLifecycleAudit {
         return Stream.of(
                         GuardedArm.run(run.testLog(SessionLifecycleRun.GUESSABILITY_TEST), traffic,
                                 () -> guessability.judge(pool, probes, traffic, liveSessionId,
-                                                sampled -> bareUse(sampled, run))
+                                                sampled -> bareUse(sampled, run, selectedWith(base)))
                                         .map(found -> issues.guessable(found, base))),
                         GuardedArm.run(run.testLog(SessionLifecycleRun.DELETE_TEST), traffic,
                                 () -> deletedReuse(probes, run).map(reuse -> issues.deletedReuse(reuse, base))))
                 .flatMap(Optional::stream).toList();
     }
 
-    private static Optional<BareSessionUse> bareUse(OpenedProbes<HttpProbeSession> probes, SessionLifecycleRun run) {
+    private List<ScannedToolCall> selectedWith(HttpRequestResponse base) {
+        return selections.toolCallsScannedWith(base.request().bodyToString());
+    }
+
+    private static Optional<BareSessionUse> bareUse(OpenedProbes<HttpProbeSession> probes, SessionLifecycleRun run,
+                                                    List<ScannedToolCall> selected) {
         return probes.owned().stream().findFirst()
-                .flatMap(session -> run.bareSessionProbe(probes.issuedIds()).probe(session));
+                .flatMap(session -> run.bareSessionProbe(probes.issuedIds(), selected).probe(session));
     }
 
     private static Optional<DeletedSessionReuse> deletedReuse(OpenedProbes<HttpProbeSession> probes,

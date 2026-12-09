@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.mcpscanner.mcp.McpObjectMapper;
 import com.mcpscanner.mcp.McpToolDefinition;
 import com.mcpscanner.mcp.ToolAnnotations;
+import com.mcpscanner.testutil.HtmlViews;
 import com.mcpscanner.testutil.MontoyaTestFactory;
 import com.mcpscanner.testutil.SwingTree;
 import com.mcpscanner.ui.detail.Chip;
@@ -217,7 +218,7 @@ class ToolDetailPrettyViewTest {
         detail.show(tool("{\"name\":\"t\",\"execution\":{\"taskSupport\":\"<html><b>x\"}}"));
 
         assertThat(headerLabels()).isNotEmpty()
-                .allMatch(label -> Boolean.TRUE.equals(label.getClientProperty("html.disable")));
+                .allMatch(label -> HtmlViews.rendersLiterally(label));
         assertThat(headerTexts()).contains("Tasks: <html><b>x");
     }
 

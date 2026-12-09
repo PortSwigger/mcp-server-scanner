@@ -39,6 +39,10 @@ final class ProtocolBodyReader {
         return new SseReplyReader(sseStream, executor, timeout);
     }
 
+    void stop() {
+        executor.shutdownNow();
+    }
+
     String read(ProtocolHttpResponse response, String requestBody, ServerPingAnswerer serverRequests)
             throws IOException, InterruptedException {
         if (HttpAuthResponses.isAuthChallenge(response.status())) {
@@ -82,8 +86,9 @@ final class ProtocolBodyReader {
     private Future<String> submit(Callable<String> read) throws IOException {
         try {
             return executor.submit(read);
-        } catch (RejectedExecutionException saturated) {
-            throw new IOException("Too many MCP response body reads in progress");
+        } catch (RejectedExecutionException refused) {
+            throw new IOException(executor.isShutdown() ? "MCP response body reader stopped"
+                    : "Too many MCP response body reads in progress");
         }
     }
 

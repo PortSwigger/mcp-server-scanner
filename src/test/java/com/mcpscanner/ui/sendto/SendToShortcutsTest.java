@@ -25,7 +25,7 @@ class SendToShortcutsTest {
 
     @Test
     void theUsersConfiguredHotkeysOverrideTheDefaults() {
-        SendToShortcuts shortcuts = new SendToShortcuts(() -> """
+        SendToShortcuts shortcuts = SendToShortcuts.read(() -> """
                 {"user_options":{"misc":{"hotkeys":[
                   {"action":"send_to_repeater","hotkey":"Ctrl+Shift+Y"},
                   {"action":"send_to_comparer","hotkey":"Ctrl+M"},
@@ -40,8 +40,8 @@ class SendToShortcutsTest {
 
     @Test
     void unreadableBurpSettingsFallBackToTheDefaults() {
-        assertThat(new SendToShortcuts(() -> "not json").keyStrokeFor("Repeater")).contains(key(KeyEvent.VK_R, 0));
-        assertThat(new SendToShortcuts(() -> {
+        assertThat(SendToShortcuts.read(() -> "not json").keyStrokeFor("Repeater")).contains(key(KeyEvent.VK_R, 0));
+        assertThat(SendToShortcuts.read(() -> {
             throw new IllegalStateException("no Burp");
         }).keyStrokeFor("Repeater")).contains(key(KeyEvent.VK_R, 0));
     }

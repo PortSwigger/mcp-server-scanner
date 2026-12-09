@@ -1,6 +1,7 @@
 package com.mcpscanner.ui.sendto;
 
 import com.mcpscanner.ui.widgets.Blockers;
+import com.mcpscanner.ui.widgets.SwingHtmlGuard;
 
 import javax.swing.JMenuItem;
 import javax.swing.JPopupMenu;
@@ -59,16 +60,25 @@ public final class SendToMenu {
         }
     }
 
-    private JMenuItem itemFor(SendToDestination destination, SendToRequest request, Optional<String> reason,
-                              SendToShortcuts keys) {
-        JMenuItem item = new JMenuItem("Send to " + destination.name());
+    List<SendToDestination> destinations() {
+        return destinations.get();
+    }
+
+    static JMenuItem menuItem(String label, Optional<String> reason, Runnable action) {
+        JMenuItem item = SwingHtmlGuard.literal(new JMenuItem(), label);
         Blockers.apply(item, reason, null);
-        keys.keyStrokeFor(destination.name()).ifPresent(item::setAccelerator);
-        item.addActionListener(event -> send(destination, request));
+        item.addActionListener(event -> action.run());
         return item;
     }
 
-    private void send(SendToDestination destination, SendToRequest request) {
+    private JMenuItem itemFor(SendToDestination destination, SendToRequest request, Optional<String> reason,
+                              SendToShortcuts keys) {
+        JMenuItem item = menuItem("Send to " + destination.name(), reason, () -> send(destination, request));
+        keys.keyStrokeFor(destination.name()).ifPresent(item::setAccelerator);
+        return item;
+    }
+
+    void send(SendToDestination destination, SendToRequest request) {
         try {
             destination.send(request.request().get(), request.title());
         } catch (RuntimeException failure) {

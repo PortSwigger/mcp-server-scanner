@@ -8,7 +8,10 @@ import com.mcpscanner.testutil.MontoyaTestFactory;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import java.time.Duration;
+
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -33,9 +36,29 @@ class TargetPageTest {
         assertThat(page().shownIn(sent("application/json\r\nTransfer-Encoding: chunked", chunked))).isTrue();
     }
 
+    @Test
+    void recognisesATitleSurroundedByWhitespace() {
+        assertThat(page().shownIn(sent("text/html", "<title>\n  Internal Admin Console  \n</title>"))).isTrue();
+        assertThat(page().shownIn(sent("text/html", "<title>Internal Admin</title>"))).isFalse();
+    }
+
+    @Test
+    void aReplyOfAnUnclosedTitleAndManySpacesIsReadWellUnderASecond() {
+        String hostile = "<title>" + " ".repeat(100_000);
+
+        assertTimeoutPreemptively(Duration.ofMillis(900),
+                () -> assertThat(page().shownIn(sent("text/html", hostile))).isFalse());
+        assertTimeoutPreemptively(Duration.ofMillis(900),
+                () -> assertThat(page(hostile).shownIn(sent("text/html", hostile))).isFalse());
+    }
+
     private static TargetPage page() {
+        return page(PAGE);
+    }
+
+    private static TargetPage page(String body) {
         HttpRequestResponse page = HttpRequestResponse.httpRequestResponse(base(),
-                HttpResponse.httpResponse("HTTP/1.1 200 OK\r\nContent-Type: text/html\r\n\r\n" + PAGE));
+                HttpResponse.httpResponse("HTTP/1.1 200 OK\r\nContent-Type: text/html\r\n\r\n" + body));
         Http http = mock(Http.class);
         when(http.sendRequest(any(HttpRequest.class))).thenReturn(page);
         return TargetPage.fetch(http, base());

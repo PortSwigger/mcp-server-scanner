@@ -29,6 +29,24 @@ class MatrixAccessLedgerTest {
     private final MatrixAccessLedger ledger = new MatrixAccessLedger(matrix, confirmations);
 
     @Test
+    void anUnannotatedToolNamedLikeAReadIsReplayedWithoutAConfirmationButAToolThatNeedsOptInNeverIsResent() {
+        AccessMatrix unannotated = new AccessFixtures().compare(BOB)
+                .lists(ALICE, List.of(tool("get_note"), tool("update_note")), List.of()).matrix();
+        MatrixAccessLedger unconfirmed = new MatrixAccessLedger(unannotated, confirmations);
+
+        assertThat(unconfirmed.permitsReplay(toolKey("get_note"))).isTrue();
+        assertThat(unconfirmed.replaysReadOnly(toolKey("get_note"))).isTrue();
+        assertThat(unconfirmed.replaysWrite(toolKey("get_note"))).isFalse();
+        assertThat(unconfirmed.permitsReplay(toolKey("update_note"))).isFalse();
+
+        confirmations.confirm(List.of(tool("update_note")));
+
+        assertThat(unconfirmed.replaysWrite(toolKey("update_note"))).isTrue();
+        assertThat(unconfirmed.replaysReadOnly(toolKey("update_note"))).isFalse();
+        assertThat(unconfirmed.replaysReadOnly(resourceKey("notes://unlisted"))).isTrue();
+    }
+
+    @Test
     void resourcesAndReadOnlyToolsAreAlwaysReplayed() {
         assertThat(ledger.permitsReplay(resourceKey("notes://a"))).isTrue();
         assertThat(ledger.permitsReplay(resourceKey("notes://unlisted"))).isTrue();

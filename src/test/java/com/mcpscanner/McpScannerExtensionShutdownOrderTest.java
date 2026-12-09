@@ -52,7 +52,7 @@ class McpScannerExtensionShutdownOrderTest {
     void professionalStopsEveryWorkerItStartedInOrder() {
         assertThat(shutdown.names()).containsExactly(
                 "MCP Scanner tab", "UI reads", "extension scan engine", "Check access", "Collecting IDs",
-                "Browser consent check",
+                "Browser consent check", "Passive scan hand-off",
                 "MCP client", "SSE proxy", "Burp HTTP transport", "Scan end poller",
                 "OAuth callback listeners", "DNS resolver",
                 "Identity discovery", "Identity sign-in", "Identity credentials",

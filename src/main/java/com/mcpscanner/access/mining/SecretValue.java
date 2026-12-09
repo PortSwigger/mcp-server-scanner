@@ -7,7 +7,7 @@ import java.util.regex.Pattern;
 
 final class SecretValue {
 
-    private static final Pattern JWT = Pattern.compile("eyJ[\\w-]+\\.[\\w-]+\\.[\\w-]*");
+    private static final Pattern JWT = Pattern.compile("(?<![\\w-])(?=[\\w-]*?eyJ[\\w-])[\\w-]++\\.[\\w-]++\\.");
     private static final String SCHEME_SEPARATOR = "://";
 
     private SecretValue() {

@@ -40,6 +40,10 @@ public record ConnectAttempt(String endpoint,
                 optionalGrantSettings, oauthSettingsError, id);
     }
 
+    public boolean reusesSavedSession() {
+        return snapshotAuth != null;
+    }
+
     public boolean isOptionalGrant() {
         return optionalGrantSettings != null;
     }

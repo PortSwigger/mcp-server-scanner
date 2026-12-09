@@ -1,7 +1,6 @@
 package com.mcpscanner.access;
 
 import com.mcpscanner.checks.api.AccessExpectation;
-import com.mcpscanner.checks.api.AccessOutcome;
 import com.mcpscanner.checks.api.Principal;
 import com.mcpscanner.checks.api.PrincipalRole;
 
@@ -15,7 +14,7 @@ import java.util.stream.Stream;
 public record AccessRow(AccessItem item, Principal owner, AccessExpectation expectation, boolean inferred,
                         Map<String, AccessCell> cells, Map<String, AccessCell> synthetic) {
 
-    private static final AccessCell UNLISTED = AccessCell.of(ListingState.NO_LISTING, Optional.empty(), false);
+    private static final AccessCell UNLISTED = AccessCell.of(ListingState.NO_LISTING, Optional.empty());
 
     public AccessRow {
         cells = Collections.unmodifiableMap(new LinkedHashMap<>(cells));
@@ -45,38 +44,40 @@ public record AccessRow(AccessItem item, Principal owner, AccessExpectation expe
 
     public boolean unconfirmedSameResult(Principal principal) {
         AccessCell cell = cells.get(principal.id());
-        return inferred && cell != null && !ownedBy(principal) && principal.role() == PrincipalRole.LOWER
-                && !cell.anomaly() && cell.outcome().equals(Optional.of(AccessOutcome.SAME_RESULT));
+        return cell != null && !ownedBy(principal) && cell.unreportedSameResult()
+                && (expectation.forbids(principal.role()) || inferred && principal.role() == PrincipalRole.LOWER);
     }
 
     public boolean unconfirmedSameResult(List<Principal> principals) {
         return principals.stream().anyMatch(this::unconfirmedSameResult);
     }
 
+    public boolean unconfirmedSyntheticSameResult(String principalId) {
+        return expectation != AccessExpectation.SHARED_BY_DESIGN && synthetic(principalId).unreportedSameResult();
+    }
+
+    public boolean unconfirmedSyntheticSameResult() {
+        return synthetic.keySet().stream().anyMatch(this::unconfirmedSyntheticSameResult);
+    }
+
     public long anomalies() {
         return allCells().filter(AccessCell::anomaly).count();
     }
 
-    public long issues() {
-        return cells.values().stream().filter(AccessCell::reported).count();
+    public boolean reported() {
+        return allCells().anyMatch(AccessCell::reported);
     }
 
     public long possibleFindings() {
-        return cells.values().stream().filter(AccessCell::possible).count();
+        return cells.values().stream().filter(this::possibleLeak).count();
+    }
+
+    public boolean possibleLeak(AccessCell cell) {
+        return expectation != AccessExpectation.SHARED_BY_DESIGN && cell.possible();
     }
 
     public boolean checked() {
         return allCells().anyMatch(AccessCell::checked);
-    }
-
-    boolean differs() {
-        return anomalies() > 0 || listingsDiffer() || cells.values().stream().anyMatch(AccessCell::differsFromOwner);
-    }
-
-    private boolean listingsDiffer() {
-        return allCells().map(AccessCell::listing)
-                .filter(listing -> listing != ListingState.NOT_DISCOVERED && listing != ListingState.NO_LISTING)
-                .distinct().count() > 1;
     }
 
     private Stream<AccessCell> allCells() {

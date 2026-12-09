@@ -1,13 +1,11 @@
 package com.mcpscanner.ui;
 
-import com.mcpscanner.access.mining.MiningCall;
+import com.mcpscanner.access.mining.WriteBatch;
 import com.mcpscanner.access.mining.WriteCallApproval;
+import com.mcpscanner.ui.widgets.Edt;
 
-import javax.swing.SwingUtilities;
 import java.awt.Component;
 import java.lang.reflect.InvocationTargetException;
-import java.util.List;
-import java.util.concurrent.atomic.AtomicBoolean;
 
 public final class MiningWriteConfirmation implements WriteCallApproval {
 
@@ -20,21 +18,12 @@ public final class MiningWriteConfirmation implements WriteCallApproval {
     }
 
     @Override
-    public boolean approve(String user, List<MiningCall.ToolCall> calls) {
-        AtomicBoolean approved = new AtomicBoolean();
-        onEdt(() -> approved.set(prompt.ask(parent, MiningWriteLines.of(user, calls)).proceed()));
-        return approved.get();
-    }
-
-    private static void onEdt(Runnable task) {
-        if (SwingUtilities.isEventDispatchThread()) {
-            task.run();
-            return;
-        }
+    public boolean approve(WriteBatch batch) {
         try {
-            SwingUtilities.invokeAndWait(task);
+            return Edt.await(() -> prompt.ask(parent, MiningWriteLines.of(batch)).proceed());
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
+            return false;
         } catch (InvocationTargetException failed) {
             throw new IllegalStateException(failed.getCause());
         }

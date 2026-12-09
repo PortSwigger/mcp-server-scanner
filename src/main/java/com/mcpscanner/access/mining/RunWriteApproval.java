@@ -1,46 +1,38 @@
 package com.mcpscanner.access.mining;
 
-import com.fasterxml.jackson.databind.JsonNode;
-
 import java.util.HashSet;
-import java.util.List;
-import java.util.Map;
 import java.util.Set;
 
 final class RunWriteApproval implements WriteCallApproval {
 
     private final WriteCallApproval approval;
-    private final Set<String> shownIds = new HashSet<>();
-    private boolean asked;
+    private final Set<String> consentedTools;
+    private final Set<String> shownCalls = new HashSet<>();
     private boolean approved = true;
 
-    RunWriteApproval(WriteCallApproval approval) {
+    RunWriteApproval(WriteCallApproval approval, Set<String> consentedTools) {
         this.approval = approval;
+        this.consentedTools = Set.copyOf(consentedTools);
     }
 
     @Override
-    public synchronized boolean approve(String user, List<MiningCall.ToolCall> calls) {
+    public synchronized boolean approve(WriteBatch batch) {
         if (!approved) {
             return false;
         }
-        List<MiningCall.ToolCall> unseen = asked ? calls.stream().filter(this::carriesUnseenIds).toList() : calls;
-        if (!unseen.isEmpty()) {
-            asked = true;
-            approved = approval.approve(user, unseen);
-            calls.forEach(call -> shownIds.addAll(ids(call)));
+        WriteBatch unshown = batch.only((user, call) -> !consentedUpFront(call) && !shownCalls.contains(key(user, call)));
+        if (!unshown.isEmpty()) {
+            approved = approval.approve(unshown);
+            unshown.users().forEach(user -> user.calls().forEach(call -> shownCalls.add(key(user.user(), call))));
         }
         return approved;
     }
 
-    private boolean carriesUnseenIds(MiningCall.ToolCall call) {
-        return !shownIds.containsAll(ids(call));
+    private boolean consentedUpFront(MiningCall.ToolCall call) {
+        return call.arguments().isEmpty() && consentedTools.contains(call.tool().name());
     }
 
-    private static Set<String> ids(MiningCall.ToolCall call) {
-        Set<String> ids = new HashSet<>();
-        for (Map.Entry<String, JsonNode> argument : call.arguments().entrySet()) {
-            ids.add(argument.getKey() + "=" + argument.getValue());
-        }
-        return ids;
+    private static String key(String user, MiningCall.ToolCall call) {
+        return user + "\u0000" + call.tool().name() + "\u0000" + call.params().path("arguments");
     }
 }

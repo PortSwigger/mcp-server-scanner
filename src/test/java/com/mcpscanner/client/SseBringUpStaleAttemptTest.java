@@ -34,7 +34,8 @@ class SseBringUpStaleAttemptTest {
         ConnectionAttemptSink sink = mock(ConnectionAttemptSink.class);
         doThrow(new IllegalStateException("stale")).when(sink).recordSseMessageEndpoint(any(), any());
         SseBringUp bringUp = new SseBringUp(new McpFlow(BoundedBodyReader.MAX_RESPONSE_BYTES, 32), discoverer,
-                mock(ProtocolHttpExchange.class), mock(RedirectPolicy.class), sink, new ServerPings(() -> false));
+                mock(ProtocolHttpExchange.class), mock(RedirectPolicy.class), sink, new ServerPings(() -> false),
+                com.mcpscanner.http.ReceivedExchanges.NONE);
 
         assertThatThrownBy(() -> bringUp.open(TARGET, attempt(), RedirectMode.METHOD_PRESERVING_SAME_ORIGIN,
                 ClientIdentityProvider.defaults().current().profile()))

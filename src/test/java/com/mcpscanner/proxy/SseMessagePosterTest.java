@@ -15,6 +15,7 @@ import java.net.InetSocketAddress;
 import java.net.http.HttpClient;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -40,6 +41,13 @@ class SseMessagePosterTest {
             exchange.sendResponseHeaders(202, -1);
             exchange.close();
         });
+        server.createContext("/cookies", exchange -> {
+            exchange.getRequestBody().readAllBytes();
+            exchange.getResponseHeaders().add("Set-Cookie", "first=1; Path=/");
+            exchange.getResponseHeaders().add("Set-Cookie", "second=2; HttpOnly");
+            exchange.sendResponseHeaders(202, -1);
+            exchange.close();
+        });
         server.start();
     }
 
@@ -57,6 +65,14 @@ class SseMessagePosterTest {
         assertThat(evidence.response().statusCode()).isEqualTo((short) 202);
         assertThat(request).startsWith("POST /moved?session=1 HTTP/1.1\r\n");
         assertThat(evidence.request().bodyToString()).isEqualTo(BODY);
+    }
+
+    @Test
+    void repeatedResponseHeadersKeepEachValueInOrder() throws Exception {
+        MessagePostResult result = poster().post(endpoint("/cookies"), BODY, Map.of());
+
+        assertThat(result.toProxyResponse().headers()).extractingByKey("set-cookie")
+                .isEqualTo(List.of("first=1; Path=/", "second=2; HttpOnly"));
     }
 
     private SseMessagePoster poster() {

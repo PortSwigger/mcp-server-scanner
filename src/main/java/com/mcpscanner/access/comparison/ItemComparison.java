@@ -41,7 +41,9 @@ final class ItemComparison {
         List<Finding> findings = findings(ownerReply);
         List<Finding> filed = findings.stream().filter(Finding::filed).toList();
         log.summarize(outcomes.summary() + "; " + filed.size() + " issue(s)" + possible(findings.size() - filed.size()));
-        findings.forEach(finding -> outcomes.recordFinding(finding.principal(), finding.accessFinding(owner)));
+        boolean writeItem = !context.ports().replays().replaysReadOnly(seed.item());
+        findings.forEach(finding -> outcomes.recordFinding(finding.principal(),
+                finding.accessFinding(owner, writeItem)));
         return filed;
     }
 
@@ -62,10 +64,6 @@ final class ItemComparison {
                     + "'s result, so anyone can reach it");
         }
         Map<Principal, Replay> replays = replays();
-        if (anonymous.success() && replays.values().stream().map(Replay::reply).noneMatch(anonymous::sameResult)) {
-            return notCompared("anonymous_operation_success", "the call also succeeds without credentials, so "
-                    + "the users' results cannot be told apart from " + Principal.ANONYMOUS_NAME + "'s");
-        }
         IdentityFindings perIdentity = new IdentityFindings(seed, owner, ownerReply,
                 new AnonymousReply(anonymous.exchange().request(), anonymous), context, log, outcomes, identities);
         return fanOut.each(compared, principal -> perIdentity.of(principal, replays.get(principal))).values().stream()

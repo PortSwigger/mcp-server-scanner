@@ -13,7 +13,9 @@ import com.mcpscanner.checks.api.HostCheck;
 import com.mcpscanner.checks.api.PrincipalListings;
 import com.mcpscanner.checks.api.PrincipalRoster;
 import com.mcpscanner.client.ProtocolHttpRequest;
+import com.mcpscanner.http.CancellableHttp;
 import com.mcpscanner.logging.McpEventLog;
+import com.mcpscanner.mcp.LaunchedSelections;
 import com.mcpscanner.testutil.FakeMcpServer;
 import com.mcpscanner.testutil.MontoyaTestFactory;
 import com.mcpscanner.testutil.ScriptedBurpHttp;
@@ -35,10 +37,20 @@ class SessionLifecycleCheckTest {
 
     private static final String ENDPOINT = "http://target.test/mcp";
     private static final String PREFIX = "Scan check: session-lifecycle — ";
+    private static final String READ_TOOL = "[{\"name\":\"get_account_details\",\"inputSchema\":{\"type\":\"object\"},"
+            + "\"annotations\":{\"readOnlyHint\":true}}]";
+    private static final String UNANNOTATED_READ_TOOL =
+            "[{\"name\":\"get_account_details\",\"inputSchema\":{\"type\":\"object\"}}]";
+    private static final String LISTED_TOOLS = "[{\"name\":\"get_account_details\",\"inputSchema\":{\"type\":\"object\"}},"
+            + "{\"name\":\"list_notes\",\"inputSchema\":{\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":true}},"
+            + "{\"name\":\"get_note\",\"inputSchema\":{\"type\":\"object\",\"required\":[\"id\"]},"
+            + "\"annotations\":{\"readOnlyHint\":true}},"
+            + "{\"name\":\"update_email\",\"inputSchema\":{\"type\":\"object\",\"required\":[\"email\"]}}]";
     private static final String BASE_SUBJECT = "tools/list at " + ENDPOINT;
 
     private final FakeSessionServer server = new FakeSessionServer();
     private final McpEventLog log = new McpEventLog(null);
+    private final LaunchedSelections selections = new LaunchedSelections();
     private AuthStrategy auth = () -> Map.of("Authorization", FakeSessionServer.TOKEN);
 
     @BeforeEach
@@ -63,6 +75,14 @@ class SessionLifecycleCheckTest {
         assertThat(server.received).noneMatch(request -> request.method().equals("DELETE")
                 && FakeSessionServer.LIVE_SESSION.equals(FakeSessionServer.header(request, "Mcp-Session-Id")));
         assertThat(lastLiveSessionRequest().body()).contains("\"ping\"");
+    }
+
+    @Test
+    void closesTheProbeSessionsAfterTheScanIsCancelled() {
+        check().audit(base(), new CancellableHttp(new ScriptedBurpHttp(server::respond), this::aHandshakeCompleted));
+
+        assertThat(server.issued).isNotEmpty();
+        assertThat(server.deleted).containsExactlyInAnyOrderElementsOf(server.issued);
     }
 
     @Test
@@ -145,6 +165,235 @@ class SessionLifecycleCheckTest {
             assertThat(issue.severity()).isEqualTo(AuditIssueSeverity.HIGH);
             assertThat(issue.detail()).contains("without credentials");
         });
+    }
+
+    @Test
+    void aSessionlessRequestRefusedAsMalformedReachesHighThroughASessionOnlyToolCall() {
+        sessionCredentialServer();
+        server.sessionlessStatus = 400;
+        server.listedTools = READ_TOOL;
+        select(call("get_account_details", "{}"));
+
+        assertThat(audit()).singleElement()
+                .satisfies(issue -> assertThat(issue.severity()).isEqualTo(AuditIssueSeverity.HIGH));
+    }
+
+    @Test
+    void aSessionlessRequestRefusedAsMalformedStaysLowWithoutASelectedToolToCall() {
+        sessionCredentialServer();
+        server.sessionlessStatus = 400;
+        server.listedTools = READ_TOOL;
+
+        assertThat(audit()).singleElement()
+                .satisfies(issue -> assertThat(issue.severity()).isEqualTo(AuditIssueSeverity.LOW));
+        assertThat(server.toolCalls()).isEmpty();
+        assertThat(messages()).anyMatch(message -> message.contains("no tool was selected for this scan"));
+        assertThat(messages()).anyMatch(message -> message.contains("not for missing credentials"));
+    }
+
+    @Test
+    void aServerThatExemptsOnlyPingFromAuthenticationStaysLow() {
+        AtomicInteger counter = new AtomicInteger();
+        server.ids = () -> String.format("session-%06d", counter.incrementAndGet());
+        server.requiresToken = true;
+        server.pingSkipsAuth = true;
+        server.listedTools = READ_TOOL;
+        select(call("get_account_details", "{}"));
+
+        assertThat(audit()).singleElement()
+                .satisfies(issue -> assertThat(issue.severity()).isEqualTo(AuditIssueSeverity.LOW));
+        assertThat(messages()).anyMatch(message -> message.contains("the ping alone skipped authentication"));
+    }
+
+    @Test
+    void aServerThatExemptsOnlyPingAndRefusesSessionlessRequestsAsMalformedStaysLow() {
+        AtomicInteger counter = new AtomicInteger();
+        server.ids = () -> String.format("session-%06d", counter.incrementAndGet());
+        server.requiresToken = true;
+        server.pingSkipsAuth = true;
+        server.sessionlessStatus = 400;
+        server.listedTools = READ_TOOL;
+        select(call("get_account_details", "{}"));
+
+        assertThat(audit()).singleElement()
+                .satisfies(issue -> assertThat(issue.severity()).isEqualTo(AuditIssueSeverity.LOW));
+    }
+
+    @Test
+    void aSelectedReadOnlyToolWithoutArgumentsIsCalledWithTheSessionIdAlone() {
+        sessionCredentialServer();
+        server.listedTools = READ_TOOL;
+        select(call("get_account_details", "{}"));
+
+        assertThat(audit()).singleElement().satisfies(issue -> {
+            assertThat(issue.severity()).isEqualTo(AuditIssueSeverity.HIGH);
+            assertThat(issue.detail()).contains("get_account_details").contains("tools/call")
+                    .contains("selected for this scan");
+            List<HttpRequestResponse> calls = issue.requestResponses().stream()
+                    .filter(exchange -> exchange.request().bodyToString().contains("\"tools/call\"")).toList();
+            assertThat(calls).hasSize(3);
+            assertThat(calls.get(0).request().hasHeader("Authorization")).isTrue();
+            assertThat(calls.get(1).request().hasHeader("Authorization")).isFalse();
+            assertThat(server.issued).contains(sessionIdOf(calls.get(1)));
+            assertThat(calls.get(1).response().statusCode()).isEqualTo((short) 200);
+            assertThat(sessionIdOf(calls.get(2))).startsWith("invalid-");
+            assertThat(calls.get(2).response().statusCode()).isIn((short) 401, (short) 404);
+        });
+    }
+
+    @Test
+    void aListedToolThatWasNotSelectedIsNeverCalled() {
+        sessionCredentialServer();
+        server.listedTools = LISTED_TOOLS;
+        select(call("get_note", "{\"id\":\"n-1\"}"));
+
+        audit();
+
+        assertThat(server.toolCalls()).isNotEmpty()
+                .allSatisfy(request -> assertThat(calledTool(request)).isEqualTo("get_note"));
+    }
+
+    @Test
+    void aSelectedReadOnlyToolWithoutArgumentsIsPreferred() {
+        sessionCredentialServer();
+        server.listedTools = LISTED_TOOLS;
+        select(call("update_email", "{\"email\":\"a@b.test\"}"), call("get_note", "{\"id\":\"n-1\"}"),
+                call("list_notes", "{}"));
+
+        assertThat(audit()).singleElement()
+                .satisfies(issue -> assertThat(issue.severity()).isEqualTo(AuditIssueSeverity.HIGH));
+        assertThat(server.toolCalls()).hasSize(3)
+                .allSatisfy(request -> assertThat(calledTool(request)).isEqualTo("list_notes"));
+    }
+
+    @Test
+    void aSelectedReadOnlyToolIsCalledWithTheArgumentsTheScanSends() {
+        sessionCredentialServer();
+        server.listedTools = LISTED_TOOLS;
+        select(call("update_email", "{\"email\":\"a@b.test\"}"), call("get_note", "{\"id\":\"n-1\"}"));
+
+        assertThat(audit()).singleElement()
+                .satisfies(issue -> assertThat(issue.detail()).contains("get_note").contains("n-1")
+                        .contains("get_note reads only"));
+        assertThat(server.toolCalls()).hasSize(3).allSatisfy(request -> {
+            assertThat(calledTool(request)).isEqualTo("get_note");
+            assertThat(request.body()).contains("\"arguments\":{\"id\":\"n-1\"}");
+        });
+    }
+
+    @Test
+    void aSelectedToolThatMayWriteIsCalledOnlyAsOftenAsTheProofNeedsAndTheIssueSaysHowOften() {
+        sessionCredentialServer();
+        server.listedTools = LISTED_TOOLS;
+        select(call("update_email", "{\"email\":\"a@b.test\"}"));
+
+        assertThat(audit()).singleElement().satisfies(issue -> {
+            assertThat(issue.severity()).isEqualTo(AuditIssueSeverity.HIGH);
+            assertThat(issue.detail()).contains("update_email may write")
+                    .contains("exactly 3 times").contains("a@b.test");
+        });
+        assertThat(server.toolCalls()).hasSize(3)
+                .allSatisfy(request -> assertThat(request.body()).contains("\"arguments\":{\"email\":\"a@b.test\"}"));
+        assertThat(messages()).anyMatch(message -> message.contains("update_email, a selected tool that may write, "
+                + "3 times, each with the arguments {\"email\":\"a@b.test\"}"));
+    }
+
+    @Test
+    void aWriteWhoseResultChangesIsNeverRepeatedToLearnTheChangingFields() {
+        sessionCredentialServer();
+        server.listedTools = LISTED_TOOLS;
+        server.toolCallResultsChange = true;
+        select(call("update_email", "{\"email\":\"a@b.test\"}"));
+
+        assertThat(audit()).singleElement()
+                .satisfies(issue -> assertThat(issue.detail()).doesNotContain("tools/call"));
+        assertThat(server.toolCalls()).hasSize(2);
+        assertThat(messages()).anyMatch(message -> message.contains("2 times"));
+    }
+
+    @Test
+    void aReadWhoseResultChangesMatchesOnceTheChangingFieldsAreLearned() {
+        sessionCredentialServer();
+        server.listedTools = READ_TOOL;
+        server.toolCallResultsChange = true;
+        select(call("get_account_details", "{}"));
+
+        assertThat(audit()).singleElement()
+                .satisfies(issue -> assertThat(issue.detail()).contains("tools/call"));
+        assertThat(server.toolCalls()).hasSize(4);
+    }
+
+    @Test
+    void anUnannotatedToolNamedLikeAReadIsTreatedAsMayWriteAndNeverRepeated() {
+        sessionCredentialServer();
+        server.listedTools = UNANNOTATED_READ_TOOL;
+        server.toolCallResultsChange = true;
+        select(call("get_account_details", "{}"));
+
+        audit();
+
+        assertThat(server.toolCalls()).hasSize(2);
+        assertThat(messages()).anyMatch(message -> message.contains("get_account_details, a selected tool that may "
+                + "write, 2 times"));
+    }
+
+    @Test
+    void aToolLevelErrorReachedTheToolAndCountsAsTheSameResult() {
+        sessionCredentialServer();
+        server.listedTools = READ_TOOL;
+        server.toolCallsAnswerToolErrors = true;
+        select(call("get_account_details", "{}"));
+
+        assertThat(audit()).singleElement()
+                .satisfies(issue -> assertThat(issue.detail()).contains("tools/call"));
+    }
+
+    @Test
+    void aCredentialedCallRefusedForInvalidParamsProvesNothingAndIsNotRepeated() {
+        sessionCredentialServer();
+        server.sessionlessStatus = 400;
+        server.listedTools = READ_TOOL;
+        server.toolCallsInvalid = true;
+        select(call("get_account_details", "{}"));
+
+        assertThat(audit()).singleElement()
+                .satisfies(issue -> assertThat(issue.severity()).isEqualTo(AuditIssueSeverity.LOW));
+        assertThat(server.toolCalls()).hasSize(1);
+        assertThat(messages()).anyMatch(message -> message.contains("did not reach the tool"));
+    }
+
+    @Test
+    void aBareToolCallThatFailsIsNotClaimed() {
+        sessionCredentialServer();
+        server.listedTools = READ_TOOL;
+        server.bareToolCallsFail = true;
+        select(call("get_account_details", "{}"));
+
+        assertThat(audit()).singleElement()
+                .satisfies(issue -> assertThat(issue.detail()).doesNotContain("tools/call"));
+        assertThat(server.toolCalls()).hasSize(2);
+    }
+
+    private void select(String... toolCalls) {
+        List<String> bodies = new java.util.ArrayList<>(List.of(base().request().bodyToString()));
+        bodies.addAll(List.of(toolCalls));
+        selections.remember(bodies);
+    }
+
+    private static String call(String tool, String arguments) {
+        return "{\"jsonrpc\":\"2.0\",\"id\":9,\"method\":\"tools/call\",\"params\":{\"name\":\"" + tool
+                + "\",\"arguments\":" + arguments + "}}";
+    }
+
+    private static String calledTool(ProtocolHttpRequest request) {
+        return com.mcpscanner.mcp.ScannedToolCall.in(request.body()).orElseThrow().name();
+    }
+
+    private void sessionCredentialServer() {
+        AtomicInteger counter = new AtomicInteger();
+        server.ids = () -> String.format("session-%06d", counter.incrementAndGet());
+        server.requiresToken = true;
+        server.sessionIsCredential = true;
     }
 
     @Test
@@ -701,13 +950,19 @@ class SessionLifecycleCheckTest {
         };
     }
 
+    private boolean aHandshakeCompleted() {
+        return server.received.stream()
+                .anyMatch(request -> "notifications/initialized".equals(FakeMcpServer.method(request)));
+    }
+
     private List<AuditIssue> audit() {
         return check().audit(base(), new ScriptedBurpHttp(server::respond));
     }
 
     private HostCheck check() {
         CheckServices services = new CheckServices(log, () -> auth, Optional::empty, Optional::empty,
-                PrincipalRoster::empty, AccessLedger.noop(), PrincipalListings.unknown());
+                PrincipalRoster::empty, AccessLedger.noop(), PrincipalListings.unknown())
+                .withScanSelections(selections);
         return (HostCheck) new SessionLifecycleCheckFactory().create(services, server::stream);
     }
 

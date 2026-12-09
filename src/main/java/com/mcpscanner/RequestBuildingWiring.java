@@ -1,6 +1,7 @@
 package com.mcpscanner;
 
 import com.mcpscanner.auth.CurrentAuthHolder;
+import com.mcpscanner.client.TransportType;
 import com.mcpscanner.scan.SendToConnectionPolicy;
 import com.mcpscanner.scan.request.ClientRegistrationRequestFactory;
 import com.mcpscanner.scan.request.McpHttpRequestFactory;
@@ -17,6 +18,7 @@ record RequestBuildingWiring(CurrentAuthHolder authHolder,
                                         CurrentAuthHolder authHolder) {
         return new RequestBuildingWiring(authHolder, requestRenderer(connection),
                 new SendToConnectionPolicy(foundation.configStore()::handleSendToAuthentication,
+                        () -> connection.scannerSession().transportType() == TransportType.SSE,
                         connection.sseProxy()::captureScanConnection, connection.scannerSession()::scannerHeaders));
     }
 

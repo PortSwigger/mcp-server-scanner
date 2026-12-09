@@ -62,8 +62,7 @@ public final class McpResponses {
         if (reply == null) throw new IllegalArgumentException(stage + " received no reply");
         if (reply.id() != 1) throw new IllegalArgumentException(stage + " received reply ID " + reply.id() + " instead of 1");
         if (reply.result() == null)
-            throw new IllegalArgumentException(stage + " returned a JSON-RPC error: "
-                + (reply.error() == null ? "none" : reply.error().get("message")));
+            throw new HandshakeErrorReplyException(stage, reply.error() == null ? "none" : reply.error().get("message"));
     }
 
     private static final String UNSUPPORTED_VERSION_MESSAGE = "Unsupported protocol version: ";

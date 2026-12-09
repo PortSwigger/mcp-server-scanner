@@ -31,6 +31,7 @@ public enum SettingKey {
     DCR_REGISTRATION("mcp.dcr.", "", PROJECT_ONLY),
     CLIENT_VERSION("mcp.client.version", PROJECT_ONLY),
     OAUTH_CONSENT_SIGNED_IN("mcp.oauth.consent.signed_in", PROJECT_ONLY),
+    OAUTH_CONSENT_APPROVED_HOSTS("mcp.oauth.consent.approved_hosts", PROJECT_ONLY),
     OAUTH_REGISTRATION_MODE("mcp.oauth.registration_mode", PROJECT_ONLY),
     SEEDED_FROM_USER_DEFAULTS("mcp.defaults.seeded", PROJECT_ONLY),
 
@@ -38,8 +39,10 @@ public enum SettingKey {
     REDIRECT_MODE("mcp.redirect.mode", USER_DEFAULT, RedirectMode.ALWAYS.name()),
     SEND_TO_HANDLE_AUTH("mcp.sendto.handle_auth", USER_DEFAULT),
     ANSWER_SERVER_PINGS("mcp.server_pings.answer", USER_DEFAULT),
+    PASSIVE_SCAN_RECEIVED("mcp.passive_scan.received", USER_DEFAULT),
     USE_BURP_NETWORKING("mcp.networking.use_burp", USER_DEFAULT),
     SCAN_MODE("mcp.scan.mode", USER_DEFAULT),
+    SSRF_PROBE_SCHEMES("mcp.scan.ssrf_probe_schemes", USER_DEFAULT),
     HEADER_FIELDS_ENABLED("mcp.fields.headers.enabled", USER_DEFAULT),
     META_ENVELOPE_EVERY_REQUEST("mcp.fields.meta.every_request", USER_DEFAULT),
     CHECK_ENABLED("mcp.check.", ".enabled", USER_DEFAULT),

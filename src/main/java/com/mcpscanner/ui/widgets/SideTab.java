@@ -19,6 +19,7 @@ final class SideTab extends JToggleButton {
     private boolean alerting;
 
     SideTab(String title) {
+        SwingHtmlGuard.disableHtml(this);
         this.title = title;
         this.text = title;
         setRolloverEnabled(true);
@@ -48,7 +49,7 @@ final class SideTab extends JToggleButton {
     void showAlert(String reason) {
         alerting = true;
         text = title + ALERT_MARK;
-        setToolTipText(reason);
+        Tooltips.set(this, reason);
         getAccessibleContext().setAccessibleDescription(reason);
         refresh();
     }
@@ -56,7 +57,7 @@ final class SideTab extends JToggleButton {
     void showPlain() {
         alerting = false;
         text = title;
-        setToolTipText("Show or hide " + title);
+        Tooltips.set(this, "Show or hide " + title);
         getAccessibleContext().setAccessibleDescription(null);
         refresh();
     }

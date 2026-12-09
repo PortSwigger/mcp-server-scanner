@@ -12,6 +12,7 @@ import com.mcpscanner.checks.api.HostAudits;
 import com.mcpscanner.checks.api.HostSettlement;
 import com.mcpscanner.checks.api.HostTrialResult;
 import com.mcpscanner.checks.api.ImplementedKind;
+import com.mcpscanner.http.CancellableHttp;
 import com.mcpscanner.logging.McpEventLog;
 import com.mcpscanner.testutil.FakeMcpServer;
 import com.mcpscanner.testutil.MontoyaTestFactory;
@@ -191,6 +192,17 @@ class CrossClientResponseLeakCheckTest {
         check().audit(LeakServers.echoableToolCall(), server.http);
 
         assertThat(server.sessionsOpened()).isEqualTo(LeakTrial.CLIENTS);
+        assertThat(server.sessionsDeleted()).isEqualTo(server.sessionsOpened());
+    }
+
+    @Test
+    void closesTheProbeSessionAfterTheScanIsCancelled() {
+        LeakServers.Server server = LeakServers.echoing();
+
+        check().audit(LeakServers.echoableToolCall(),
+                new CancellableHttp(server.http, () -> server.requestsSeen() > 0));
+
+        assertThat(server.sessionsOpened()).isPositive();
         assertThat(server.sessionsDeleted()).isEqualTo(server.sessionsOpened());
     }
 

@@ -1,13 +1,15 @@
 package com.mcpscanner.checks.catalog.oauthauthorizationconsent;
 
 import burp.api.montoya.http.message.HttpRequestResponse;
+import com.mcpscanner.checks.shared.oauth.AuthorizationCodeGrant;
 import com.mcpscanner.checks.shared.oauth.AuthorizationParameters;
+import com.mcpscanner.checks.shared.oauth.CodeGrantClient;
+import com.mcpscanner.checks.shared.oauth.IssuedCode;
 import com.mcpscanner.checks.shared.oauth.JsonDocument;
 import com.mcpscanner.checks.shared.oauth.OAuthHttp;
 
 import java.net.URI;
 import java.util.Collections;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -29,10 +31,10 @@ final class CodeRedeemer {
     private final OAuthHttp http;
     private final URI tokenEndpoint;
     private final URI resource;
-    private final ProbeClient client;
+    private final CodeGrantClient client;
     private final TokenLedger ledger;
 
-    CodeRedeemer(OAuthHttp http, URI tokenEndpoint, URI resource, ProbeClient client, TokenLedger ledger) {
+    CodeRedeemer(OAuthHttp http, URI tokenEndpoint, URI resource, CodeGrantClient client, TokenLedger ledger) {
         this.http = http;
         this.tokenEndpoint = tokenEndpoint;
         this.resource = resource;
@@ -79,13 +81,7 @@ final class CodeRedeemer {
     }
 
     private Map<String, String> form(IssuedCode code) {
-        Map<String, String> form = new LinkedHashMap<>();
-        form.put("grant_type", "authorization_code");
-        form.put("code", code.value());
-        form.put("redirect_uri", client.callback().toString());
-        form.put("code_verifier", code.pkce().verifier());
-        form.put("resource", resource.toString());
-        return client.credentials().form(form);
+        return AuthorizationCodeGrant.form(client, code, Optional.of(resource));
     }
 
     private static Thread daemonThread(Runnable task) {

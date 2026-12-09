@@ -9,6 +9,9 @@ import com.mcpscanner.testutil.MontoyaTestFactory;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -97,6 +100,33 @@ class ScanQueueBypassTest {
 
         assertThat(OutsideScanQueue.send(routed, request())).isSameAs(scanReply);
         verify(unqueued, never()).sendRequest(any(HttpRequest.class));
+    }
+
+    @Test
+    void aRawScanSendIsHandedOverBeneathTheBypass() {
+        List<HttpRequestResponse> handedOver = new ArrayList<>();
+        Http routed = ScanQueueBypass.through(unqueued, handedOver::add).around(scan);
+
+        routed.sendRequest(request());
+
+        assertThat(handedOver).containsExactly(scanReply);
+    }
+
+    @Test
+    void aSendMarkedOutsideTheScanQueueIsLeftToTheUnqueuedHttpToHandOver() {
+        List<HttpRequestResponse> handedOver = new ArrayList<>();
+        Http routed = ScanQueueBypass.through(unqueued, handedOver::add).around(scan);
+
+        OutsideScanQueue.send(routed, request());
+
+        assertThat(handedOver).isEmpty();
+    }
+
+    @Test
+    void anHttpAlreadyOffTheScanQueueIsReturnedUnchangedSoItIsNotHandedOverTwice() {
+        Http offQueue = ScanQueueBypass.alreadyOffScanQueue(scan);
+
+        assertThat(ScanQueueBypass.through(unqueued, exchange -> { }).around(offQueue)).isSameAs(offQueue);
     }
 
     private static void markedSend(Runnable send) {

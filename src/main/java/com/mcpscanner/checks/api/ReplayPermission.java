@@ -7,4 +7,8 @@ public interface ReplayPermission {
     default boolean replaysWrite(AccessItemKey item) {
         return item.kind() == AccessItemKey.Kind.TOOL && permitsReplay(item);
     }
+
+    default boolean replaysReadOnly(AccessItemKey item) {
+        return permitsReplay(item) && !replaysWrite(item);
+    }
 }

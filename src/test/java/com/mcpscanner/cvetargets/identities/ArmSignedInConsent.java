@@ -37,9 +37,14 @@ final class ArmSignedInConsent implements SignedInConsent {
     }
 
     @Override
-    public Optional<SignedInSession> cookieSession(URI authorizationEndpoint) {
+    public boolean approvesSignInAt(URI authorizationEndpoint, URI mcpEndpoint) {
+        return origin(authorizationEndpoint).equals(armOrigin);
+    }
+
+    @Override
+    public Optional<SignedInSession> cookieSession(URI authorizationEndpoint, URI mcpEndpoint) {
         ProvisionedSignedInSession provisioned = session;
-        if (provisioned == null || !origin(authorizationEndpoint).equals(armOrigin)) {
+        if (provisioned == null || !approvesSignInAt(authorizationEndpoint, mcpEndpoint)) {
             return Optional.empty();
         }
         return Optional.of(new SignedInSession(provisioned.cookies().entrySet().stream()

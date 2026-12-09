@@ -36,6 +36,7 @@ import com.mcpscanner.http.UpstreamExchanges;
 import com.mcpscanner.automation.SendCanary;
 import com.mcpscanner.automation.SignedInSessionSeed;
 import com.mcpscanner.automation.SinkServer;
+import com.mcpscanner.automation.SiteMapIssues;
 import com.mcpscanner.automation.TestAutomationSwitch;
 import com.mcpscanner.checks.registry.CheckInstrumentation;
 import com.mcpscanner.http.ConnectionReusingHttp;
@@ -96,7 +97,8 @@ public final class TestAutomationWiring implements ExtensionAutomation {
                     new SendCanary(connection.burpHttp(), queueWait -> ConnectionReusingHttp.around(
                             ScanQueuedHttp.sleeping(api.http(), queueWait), connection.connectionReuse())), signedInSession, authProbe(foundation, connection),
                     new AuditPathCanary(api.scanner(), connection.burpHttp(),
-                            check -> asProductionScanCheck(check, foundation, connection)))
+                            check -> asProductionScanCheck(check, foundation, connection)),
+                    new SiteMapIssues(api.siteMap()))
                     .start();
             shutdown.add("Test automation server", server::close);            api.logging().logToOutput("Test automation listening on 127.0.0.1:" + server.port());
         });

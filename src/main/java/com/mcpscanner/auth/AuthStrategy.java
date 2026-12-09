@@ -1,5 +1,6 @@
 package com.mcpscanner.auth;
 
+import burp.api.montoya.http.HttpService;
 import com.mcpscanner.auth.oauth.SignInEvidence;
 
 import java.net.URI;
@@ -10,6 +11,14 @@ import java.util.TreeSet;
 public interface AuthStrategy {
 
     Map<String, String> headers();
+
+    default boolean heldFor(HttpService target) {
+        return true;
+    }
+
+    default AuthStrategy toward(HttpService target) {
+        return heldFor(target) ? this : new NoAuthStrategy();
+    }
 
     default void validateEndpoint(URI endpoint) {
     }
@@ -54,6 +63,9 @@ public interface AuthStrategy {
 
     default java.util.Optional<SignInEvidence> signInEvidence() {
         return java.util.Optional.empty();
+    }
+
+    default void retire() {
     }
 
     default boolean isTerminallyFailed() {

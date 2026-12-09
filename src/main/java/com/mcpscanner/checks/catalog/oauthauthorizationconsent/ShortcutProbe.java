@@ -3,7 +3,11 @@ package com.mcpscanner.checks.catalog.oauthauthorizationconsent;
 import burp.api.montoya.scanner.audit.issues.AuditIssueConfidence;
 import com.mcpscanner.checks.api.SignedInProbe;
 import com.mcpscanner.checks.shared.oauth.AuthorizationServer;
+import com.mcpscanner.checks.shared.oauth.CodeGrantClient;
+import com.mcpscanner.checks.shared.oauth.IssuedCode;
 import com.mcpscanner.checks.shared.oauth.OAuthHttp;
+import com.mcpscanner.checks.shared.oauth.UnattendedAuthorization;
+import com.mcpscanner.checks.shared.oauth.UnattendedAuthorizer;
 
 import java.net.URI;
 import java.util.List;
@@ -14,17 +18,15 @@ final class ShortcutProbe {
     private final AuthorizationServer server;
     private final OAuthHttp http;
     private final UnattendedAuthorizer authorizer;
-    private final TokenAccess access;
     private final ProbeTokens tokens;
     private final String sessionSource;
     private final Optional<String> scope;
 
-    ShortcutProbe(AuthorizationServer server, OAuthHttp http, UnattendedAuthorizer authorizer, TokenAccess access,
-                  ProbeTokens tokens, String sessionSource, Optional<String> scope) {
+    ShortcutProbe(AuthorizationServer server, OAuthHttp http, UnattendedAuthorizer authorizer, ProbeTokens tokens,
+                  String sessionSource, Optional<String> scope) {
         this.server = server;
         this.http = http;
         this.authorizer = authorizer;
-        this.access = access;
         this.tokens = tokens;
         this.sessionSource = sessionSource;
         this.scope = scope;
@@ -53,7 +55,7 @@ final class ShortcutProbe {
         return AuditIssueConfidence.FIRM;
     }
 
-    private AuditIssueConfidence redeemed(URI tokenEndpoint, ProbeClient client, IssuedCode code,
+    private AuditIssueConfidence redeemed(URI tokenEndpoint, CodeGrantClient client, IssuedCode code,
                                           FindingDraft draft) {
         Redemption redemption = new CodeRedeemer(http, tokenEndpoint, server.resource(), client,
                 tokens.ledgerFor(client)).redeem(code);
@@ -62,8 +64,7 @@ final class ShortcutProbe {
             draft.fact(AuthorizationFacts.unredeemed(redemption));
             return AuditIssueConfidence.FIRM;
         }
-        AccessJudgement judgement = access.judge(redemption.accessToken().get());
-        draft.fact(AuthorizationFacts.access(judgement)).evidence(judgement.evidence());
-        return judgement.access() == Access.GRANTS_ACCESS ? AuditIssueConfidence.CERTAIN : AuditIssueConfidence.FIRM;
+        draft.fact(SignedInFacts.REDEEMED_NOT_SENT);
+        return AuditIssueConfidence.CERTAIN;
     }
 }

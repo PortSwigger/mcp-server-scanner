@@ -14,6 +14,7 @@ import java.util.List;
 
 import static com.mcpscanner.checks.shared.oauth.ScriptedHttp.json;
 import static com.mcpscanner.checks.shared.oauth.ScriptedHttp.status;
+import static com.mcpscanner.checks.shared.oauth.ScriptedHttp.withHeader;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class ClientRegistrarTest {
@@ -193,7 +194,7 @@ class ClientRegistrarTest {
 
         ClientCleanup cleanup = registrar.deleteRegisteredClients();
 
-        assertThat(cleanup).isEqualTo(new ClientCleanup(2, 2));
+        assertThat(cleanup).isEqualTo(new ClientCleanup(2, 2, List.of()));
         assertThat(http.sentTo(MANAGED)).hasSize(2).allSatisfy(request -> {
             assertThat(request.method()).isEqualTo("DELETE");
             assertThat(request.headerValue("Authorization")).isEqualTo("Bearer rat-1");
@@ -206,7 +207,7 @@ class ClientRegistrarTest {
                 .on("DELETE", MANAGED, status(401));
         registrar.register(METADATA);
 
-        assertThat(registrar.deleteRegisteredClients()).isEqualTo(new ClientCleanup(1, 0));
+        assertThat(registrar.deleteRegisteredClients()).isEqualTo(new ClientCleanup(1, 0, List.of("c1")));
     }
 
     @Test
@@ -215,25 +216,41 @@ class ClientRegistrarTest {
         registrar.register(METADATA);
         registerAnswering(json(400, "{}"));
 
-        assertThat(registrar.deleteRegisteredClients()).isEqualTo(new ClientCleanup(1, 0));
-        assertThat(registrar.deleteRegisteredClients()).isEqualTo(new ClientCleanup(0, 0));
+        assertThat(registrar.deleteRegisteredClients()).isEqualTo(new ClientCleanup(1, 0, List.of("c1")));
+        assertThat(registrar.deleteRegisteredClients()).isEqualTo(new ClientCleanup(0, 0, List.of()));
         assertThat(http.sent()).extracting(HttpRequest::method).doesNotContain("DELETE");
     }
 
     @Test
-    void cleanupStopsAfterTheServerAnswersTooManyRequests() {
+    void cleanupStillAttemptsEveryDeletionAfterTooManyRequestsAndNamesTheClientsLeft() {
+        java.util.concurrent.atomic.AtomicInteger deletes = new java.util.concurrent.atomic.AtomicInteger();
         http.on("POST", ENDPOINT.toString(), json(201, managed(MANAGED, "rat-1")))
-                .on("DELETE", MANAGED, status(429));
+                .on("DELETE", MANAGED, request -> deletes.getAndIncrement() == 0
+                        ? withHeader(429, "Retry-After", "0") : status(204));
         registrar.register(METADATA);
         registrar.register(METADATA);
 
-        assertThat(registrar.deleteRegisteredClients()).isEqualTo(new ClientCleanup(2, 0));
-        assertThat(http.sentTo(MANAGED)).hasSize(1);
+        assertThat(registrar.deleteRegisteredClients()).isEqualTo(new ClientCleanup(2, 1, List.of("c1")));
+        assertThat(http.sentTo(MANAGED)).hasSize(2);
+    }
+
+    @Test
+    void cleanupStillDeletesAfterRegistrationWasRateLimited() {
+        java.util.concurrent.atomic.AtomicInteger registrations = new java.util.concurrent.atomic.AtomicInteger();
+        http.on("POST", ENDPOINT.toString(), request -> registrations.getAndIncrement() == 0
+                        ? json(201, managed(MANAGED, "rat-1")) : withHeader(429, "Retry-After", "0"))
+                .on("DELETE", MANAGED, status(204));
+        registrar.register(METADATA);
+        registrar.register(METADATA);
+
+        assertThat(registrar.deleteRegisteredClients()).isEqualTo(new ClientCleanup(1, 1, List.of()));
     }
 
     @Test
     void cleanupSummaryNamesTheCounts() {
-        assertThat(new ClientCleanup(3, 2).summary()).contains("2 of 3").contains("RFC 7592");
+        assertThat(new ClientCleanup(3, 2, List.of("c9")).summary()).contains("2 of 3").contains("RFC 7592")
+                .contains("left registered: client_id c9");
+        assertThat(new ClientCleanup(2, 2, List.of()).summary()).doesNotContain("left registered");
     }
 
     @Test

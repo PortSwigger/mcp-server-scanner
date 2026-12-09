@@ -24,6 +24,8 @@ public final class ScannerSentinels {
 
     public static final String DIRECT_DELIVERY_HEADER = "X-Mcp-Scanner-Direct";
 
+    public static final String VIA_PROXY_HEADER = "X-Mcp-Scanner-Via-Proxy";
+
     public static final String IDENTITY_HEADER = "X-Mcp-Scanner-Identity";
 
     public static final String GENERATED_REGISTRATION_HEADER = "X-Mcp-Scanner-Registration";
@@ -34,14 +36,16 @@ public final class ScannerSentinels {
 
     public static final String FRAMED_OPERATION_HEADER = "X-Mcp-Scanner-Framed-Operation";
 
+    public static final String RAW_REPLY_HEADER = "X-Mcp-Scanner-Raw-Reply";
+
     public static final String SENTINEL_VALUE = "1";
 
     public static final Set<String> ROUTES_TO_PROXY = McpHeaders.caseInsensitive(
-            AUDIT_CAPABILITY_HEADER, STRIP_AUTH_HEADER, IDENTITY_HEADER);
+            AUDIT_CAPABILITY_HEADER, STRIP_AUTH_HEADER, IDENTITY_HEADER, VIA_PROXY_HEADER);
 
     public static final Set<String> STRIPPED_BEFORE_UPSTREAM = McpHeaders.caseInsensitive(
-            AUDIT_CAPABILITY_HEADER, STRIP_AUTH_HEADER, IDENTITY_HEADER, KEEP_SESSION_HEADER, ROUTED_HEADER,
-            FRAMED_OPERATION_HEADER);
+            AUDIT_CAPABILITY_HEADER, STRIP_AUTH_HEADER, IDENTITY_HEADER, VIA_PROXY_HEADER, KEEP_SESSION_HEADER,
+            ROUTED_HEADER, FRAMED_OPERATION_HEADER, RAW_REPLY_HEADER);
 
     public static final Set<String> ALL = withStrippedBeforeUpstream(
             DIRECT_DELIVERY_HEADER, GENERATED_REGISTRATION_HEADER, EXCHANGE_HEADER);

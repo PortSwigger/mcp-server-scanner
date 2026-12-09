@@ -21,6 +21,7 @@ class SettingKeyTest {
             SettingKey.IDENTITIES, SettingKey.PRIMARY_PROFILE, SettingKey.UNREADABLE_IDENTITIES_BACKUP,
             SettingKey.MINING_WRITE_TOOLS, SettingKey.MINED_IN_WRITE_TOOLS, SettingKey.SERVER_SCOPED,
             SettingKey.DCR_REGISTRATION, SettingKey.CLIENT_VERSION, SettingKey.OAUTH_CONSENT_SIGNED_IN,
+            SettingKey.OAUTH_CONSENT_APPROVED_HOSTS,
             SettingKey.OAUTH_REGISTRATION_MODE, SettingKey.SEEDED_FROM_USER_DEFAULTS);
 
     @Test
@@ -51,7 +52,7 @@ class SettingKeyTest {
             "mcp.family.batch.enabled", "mcp.mining.passes", "mcp.client.name", "mcp.client.oauth.client_name",
             "mcp.proxy.post_body_limit_bytes", "mcp.cap.sse_pending_response_bytes",
             "mcp.cap.discovery_total_bytes", "mcp.cap.discovery_max_pages", "mcp.mining.requests_per_user",
-            "mcp.scan.engine_workers"})
+            "mcp.scan.engine_workers", "mcp.passive_scan.received"})
     void howTheTesterWorksMayTakeAUserDefault(String key) {
         assertThat(SettingKey.allowsUserDefault(key)).isTrue();
     }

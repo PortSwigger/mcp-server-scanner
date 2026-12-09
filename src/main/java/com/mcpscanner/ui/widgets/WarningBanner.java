@@ -14,8 +14,11 @@ public class WarningBanner extends JPanel {
 
     private static final double TINT = 0.14;
 
+    private static final int ICON_GAP = 8;
+
     private final WrappingText message;
     private final JButton action;
+    private final JLabel icon;
 
     public WarningBanner(String message) {
         this(message, null);
@@ -30,7 +33,8 @@ public class WarningBanner extends JPanel {
         setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createMatteBorder(0, 3, 0, 0, warning),
                 BorderFactory.createEmptyBorder(8, 10, 8, 10)));
-        add(icon(warning), at(0, 0, 0, new Insets(0, 0, 0, 8), GridBagConstraints.NONE));
+        this.icon = icon(warning);
+        add(icon, at(0, 0, 0, new Insets(0, 0, 0, ICON_GAP), GridBagConstraints.NONE));
         add(this.message, at(1, 0, 1, new Insets(0, 0, 0, 0), GridBagConstraints.HORIZONTAL));
         if (action != null) {
             add(action, at(1, 1, 0, new Insets(8, 0, 0, 0), GridBagConstraints.NONE));
@@ -39,6 +43,12 @@ public class WarningBanner extends JPanel {
 
     public static Color tint() {
         return blend(UIManager.getColor("Panel.background"), ThemeColors.warning());
+    }
+
+    public WarningBanner wrapAt(int width) {
+        Insets insets = getInsets();
+        message.fixedWidth(width - insets.left - insets.right - icon.getPreferredSize().width - ICON_GAP);
+        return this;
     }
 
     public void setMessage(String text) {
@@ -54,7 +64,7 @@ public class WarningBanner extends JPanel {
     }
 
     private static JLabel icon(Color warning) {
-        JLabel icon = new JLabel("▲");
+        JLabel icon = SwingHtmlGuard.label("▲");
         icon.setForeground(warning);
         return icon;
     }

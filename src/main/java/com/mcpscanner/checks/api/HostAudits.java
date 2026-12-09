@@ -4,6 +4,8 @@ import burp.api.montoya.http.Http;
 import burp.api.montoya.http.message.HttpRequestResponse;
 import burp.api.montoya.scanner.audit.issues.AuditIssue;
 import com.mcpscanner.checks.shared.host.Claims;
+import com.mcpscanner.checks.shared.scancontext.CurrentScan;
+import com.mcpscanner.checks.shared.scancontext.ScanContext;
 import com.mcpscanner.logging.McpEventLog;
 
 import java.util.ArrayList;
@@ -81,13 +83,17 @@ public final class HostAudits {
     }
 
     private void settle(TrialClaim claim, HostSettlement settlement) {
-        switch (settlement) {
+        switch (scanCancelled() ? HostSettlement.NOT_PROBED : settlement) {
             case SETTLED -> {
             }
             case NOT_PROBED -> claims.releaseUnprobed(claim);
             case INCONCLUSIVE -> claims.releaseProbed(claim);
             case UNSUITABLE_SEED -> claims.releaseUnsuitableSeed(claim);
         }
+    }
+
+    private static boolean scanCancelled() {
+        return CurrentScan.get().map(ScanContext::cancelled).orElse(false);
     }
 
     private record TrialClaim(HostKey host, int trialIndex) {

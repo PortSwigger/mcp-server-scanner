@@ -32,6 +32,7 @@ class ArmSignedInConsentTest {
 
     private static final URI ENDPOINT = URI.create("http://127.0.0.1:4100/mcp");
     private static final URI AUTHORIZATION_ENDPOINT = URI.create("http://127.0.0.1:4100/authorize");
+    private static final URI MCP_ENDPOINT = URI.create("http://127.0.0.1:4100/mcp");
     private static final Duration TIMEOUT = Duration.ofSeconds(30);
     private static final String SCRIPT = "sign_in.py";
     private static final String SIGNED_IN = """
@@ -58,11 +59,11 @@ class ArmSignedInConsentTest {
         SignedInConsent consent = identities.signedInConsent();
 
         assertThat(consent.optedIn()).isTrue();
-        assertThat(consent.cookieSession(AUTHORIZATION_ENDPOINT)).hasValueSatisfying(session ->
+        assertThat(consent.cookieSession(AUTHORIZATION_ENDPOINT, MCP_ENDPOINT)).hasValueSatisfying(session ->
                 assertThat(session.cookies()).containsExactly(
                         new com.mcpscanner.checks.shared.oauth.SessionCookie("mcp_test_session", "s3ss10n", "/")));
-        assertThat(consent.cookieSession(URI.create("http://127.0.0.1:4101/authorize"))).isEmpty();
-        assertThat(consent.cookieSession(URI.create("https://idp.example/authorize"))).isEmpty();
+        assertThat(consent.cookieSession(URI.create("http://127.0.0.1:4101/authorize"), MCP_ENDPOINT)).isEmpty();
+        assertThat(consent.cookieSession(URI.create("https://idp.example/authorize"), MCP_ENDPOINT)).isEmpty();
         assertThat(consent.browserObservations(AUTHORIZATION_ENDPOINT)).isEmpty();
         assertThat(commands).singleElement().isEqualTo(List.of(
                 root.resolve("check-a/signed-in/" + SCRIPT).toString(), ENDPOINT.toString(),
@@ -123,7 +124,7 @@ class ArmSignedInConsentTest {
         SignedInConsent consent = identities(withSignedInSession(), new NoAuthStrategy()).signedInConsent();
 
         assertThat(consent.optedIn()).isTrue();
-        assertThat(consent.cookieSession(AUTHORIZATION_ENDPOINT)).isEmpty();
+        assertThat(consent.cookieSession(AUTHORIZATION_ENDPOINT, MCP_ENDPOINT)).isEmpty();
         assertThat(consent.scannerClient()).isEmpty();
     }
 

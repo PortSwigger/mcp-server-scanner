@@ -52,7 +52,9 @@ final class ArmCheckAccess {
     }
 
     private List<AccessRow> rows() {
-        return rows.rows(roster.get(), run.identities().ledger());
+        List<AccessRow> checked = rows.rows(roster.get(), run.identities().ledger());
+        run.identities().ledger().learnResendable(checked);
+        return checked;
     }
 
     private CheckAccessRunner runner(Http http, Consumer<AuditIssue> issues, AccessRuns runs) {

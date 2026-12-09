@@ -125,7 +125,7 @@ class SendToHandoffHeadersTest {
 
     private List<String[]> handoffHeaders() {
         SendToConnectionPolicy policy = new SendToConnectionPolicy(handleAuthentication::get,
-                () -> ScanConnection.unbound(baseline -> Map.of(ScannerSentinels.AUDIT_CAPABILITY_HEADER, "signed")),
+                () -> session.transportType() == TransportType.SSE, () -> ScanConnection.unbound(baseline -> Map.of(ScannerSentinels.AUDIT_CAPABILITY_HEADER, "signed")),
                 session::scannerHeaders);
         McpRepeaterRequestFactory factory = new McpRepeaterRequestFactory(
                 ScanSession.of(session::resolvedEndpoint, session::scannerHeaders),

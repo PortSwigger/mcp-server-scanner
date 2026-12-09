@@ -27,29 +27,23 @@ final class AccessRowFactory {
         AccessExpectation expectation = stored.orElseGet(() -> ExpectationInference.infer(listed, principals, copies));
         Map<String, AccessCell> cells = new LinkedHashMap<>();
         principals.forEach(principal -> cells.put(principal.id(),
-                cell(listed, principal, expectation, copies.originalOf(principal))));
+                cell(listed, principal, copies.originalOf(principal))));
         Map<String, AccessCell> syntheticCells = new LinkedHashMap<>();
-        synthetic.forEach(principal -> syntheticCells.put(principal.id(), syntheticCell(listed, principal, expectation)));
+        synthetic.forEach(principal -> syntheticCells.put(principal.id(), recordedCell(listed, principal)));
         return new AccessRow(listed.item(), listed.owner(), expectation, stored.isEmpty(), cells, syntheticCells);
     }
 
-    private AccessCell cell(ListedItem listed, Principal principal, AccessExpectation expectation,
-                            Optional<Principal> original) {
-        AccessItemKey key = listed.item().key();
+    private AccessCell cell(ListedItem listed, Principal principal, Optional<Principal> original) {
         if (original.isPresent()) {
-            return new AccessCell(listed.listing(principal), Optional.empty(), false, List.of(), original);
+            return new AccessCell(listed.listing(principal), Optional.empty(), List.of(), original);
         }
-        var outcome = outcomes.outcome(key, principal.id());
-        var findings = outcomes.findings(key, principal.id());
-        boolean anomaly = AnomalyRule.identityBreaks(expectation, listed.owner(), principal, outcome, findings);
-        return new AccessCell(listed.listing(principal), outcome, anomaly, findings, Optional.empty())
-                .withNotComparedReason(outcomes.notCompared(key));
+        return recordedCell(listed, principal);
     }
 
-    private AccessCell syntheticCell(ListedItem listed, Principal principal, AccessExpectation expectation) {
+    private AccessCell recordedCell(ListedItem listed, Principal principal) {
         AccessItemKey key = listed.item().key();
-        var outcome = outcomes.outcome(key, principal.id());
-        return AccessCell.of(listed.listing(principal), outcome, AnomalyRule.anonymousBreaks(expectation, outcome))
+        return new AccessCell(listed.listing(principal), outcomes.outcome(key, principal.id()),
+                outcomes.findings(key, principal.id()), Optional.empty())
                 .withNotComparedReason(outcomes.notCompared(key));
     }
 }

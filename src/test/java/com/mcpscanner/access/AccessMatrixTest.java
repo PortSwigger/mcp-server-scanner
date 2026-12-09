@@ -121,7 +121,7 @@ class AccessMatrixTest {
     }
 
     @Test
-    void peerReachingAnOwnerOnlyItemStaysAnAnomalyBesideACopyOfTheOwner() {
+    void peerReachingAnOwnerOnlyItemWithoutAnIssueIsUnconfirmedBesideACopyOfTheOwner() {
         AccessMatrix matrix = new AccessFixtures().compare(BOB, ALICE_AGAIN)
                 .lists(ALICE, List.of(tool("list_users")), List.of())
                 .lists(BOB, List.of(), List.of())
@@ -130,8 +130,9 @@ class AccessMatrixTest {
         matrix.record(toolKey("list_users"), BOB.id(), AccessOutcome.SAME_RESULT);
 
         AccessRow row = matrix.snapshot().rows().get(0);
-        assertThat(row.cell(BOB.id()).anomaly()).isTrue();
-        assertThat(row.cell(ALICE_AGAIN.id()).anomaly()).isFalse();
+        assertThat(row.cell(BOB.id()).anomaly()).isFalse();
+        assertThat(row.unconfirmedSameResult(BOB)).isTrue();
+        assertThat(row.unconfirmedSameResult(ALICE_AGAIN)).isFalse();
     }
 
     @Test
@@ -208,7 +209,7 @@ class AccessMatrixTest {
     }
 
     @Test
-    void sameResultForAnIdentityTheExpectationForbidsIsAnAnomaly() {
+    void sameResultWithoutAnIssueForAnIdentityTheExpectationForbidsIsUnconfirmedNotAnAnomaly() {
         AccessMatrix matrix = new AccessFixtures().compare(BOB, CAROL)
                 .lists(ALICE, List.of(tool("delete")), List.of())
                 .lists(BOB, List.of(tool("delete")), List.of())
@@ -218,8 +219,9 @@ class AccessMatrixTest {
         matrix.record(toolKey("delete"), CAROL.id(), AccessOutcome.SAME_RESULT);
 
         AccessRow row = matrix.snapshot().rows().get(0);
-        assertThat(row.cell(BOB.id()).anomaly()).isFalse();
-        assertThat(row.cell(CAROL.id()).anomaly()).isTrue();
+        assertThat(row.cell(CAROL.id()).anomaly()).isFalse();
+        assertThat(row.unconfirmedSameResult(CAROL)).isTrue();
+        assertThat(row.unconfirmedSameResult(BOB)).isFalse();
     }
 
     @Test
@@ -244,11 +246,11 @@ class AccessMatrixTest {
         AccessSnapshot snapshot = matrix.snapshot();
         assertThat(snapshot.rows().get(0).cell(BOB.id()).anomaly()).isTrue();
         assertThat(snapshot.anomalies()).isEqualTo(1);
-        assertThat(snapshot.issues()).isEqualTo(1);
+        assertThat(snapshot.rowsWithIssues()).isEqualTo(1);
     }
 
     @Test
-    void anObjectLevelFindingUnderAnySignedInIsAnIssueButNotAnExpectationBreach() {
+    void anObjectLevelFindingUnderAnySignedInIsAnIssueAndAnAnomaly() {
         AccessMatrix matrix = everyoneLists("get_document").matrix();
 
         matrix.record(toolKey("get_document"), BOB.id(), AccessOutcome.SAME_RESULT);
@@ -256,9 +258,10 @@ class AccessMatrixTest {
                 new AccessFinding(AccessFinding.Kind.OBJECT_LEVEL, "Object-level: bob"));
 
         AccessSnapshot snapshot = matrix.snapshot();
-        assertThat(snapshot.rows().get(0).cell(BOB.id()).anomaly()).isFalse();
-        assertThat(snapshot.anomalies()).isZero();
-        assertThat(snapshot.issues()).isEqualTo(1);
+        assertThat(snapshot.rows().get(0).cell(BOB.id()).anomaly()).isTrue();
+        assertThat(snapshot.rows().get(0).cell(BOB.id()).reportedExpectationBreach()).isFalse();
+        assertThat(snapshot.anomalies()).isEqualTo(1);
+        assertThat(snapshot.rowsWithIssues()).isEqualTo(1);
     }
 
     @Test
@@ -271,7 +274,7 @@ class AccessMatrixTest {
 
         AccessRow row = matrix.snapshot().rows().get(0);
         assertThat(row.anomalies()).isZero();
-        assertThat(row.issues()).isZero();
+        assertThat(row.reported()).isFalse();
         assertThat(row.possibleFindings()).isEqualTo(1);
     }
 
@@ -301,38 +304,28 @@ class AccessMatrixTest {
     }
 
     @Test
-    void aBreakWithoutAFindingIsAnAnomalyButNotAnIssue() {
+    void aForbiddenSameResultWithoutAFindingIsNeitherAnAnomalyNorAnIssue() {
         AccessMatrix matrix = new AccessFixtures().compare(BOB)
                 .lists(ALICE, List.of(tool("list_users")), List.of())
                 .lists(BOB, List.of(), List.of()).matrix();
 
         matrix.record(toolKey("list_users"), BOB.id(), AccessOutcome.SAME_RESULT);
 
-        assertThat(matrix.snapshot().anomalies()).isEqualTo(1);
-        assertThat(matrix.snapshot().issues()).isZero();
+        assertThat(matrix.snapshot().anomalies()).isZero();
+        assertThat(matrix.snapshot().rowsWithIssues()).isZero();
+        assertThat(matrix.snapshot().unconfirmedSameResults()).hasSize(1);
     }
 
     @Test
-    void anonymousReachingTheOwnerResultIsAnAnomalyUnlessSharedByDesign() {
+    void anonymousReachingTheOwnerResultWithoutAnIssueIsUnconfirmedUnlessSharedByDesign() {
         AccessMatrix matrix = everyoneLists("search").matrix();
         matrix.recordAnonymous(toolKey("search"), AccessOutcome.SAME_RESULT);
-        assertThat(matrix.snapshot().rows().get(0).anonymous().anomaly()).isTrue();
+        AccessRow row = matrix.snapshot().rows().get(0);
+        assertThat(row.anonymous().anomaly()).isFalse();
+        assertThat(row.unconfirmedSyntheticSameResult(Principal.ANONYMOUS_ID)).isTrue();
 
         matrix.setExpectation(toolKey("search"), AccessExpectation.SHARED_BY_DESIGN);
-        assertThat(matrix.snapshot().rows().get(0).anonymous().anomaly()).isFalse();
-    }
-
-    @Test
-    void differencesOnlyKeepsRowsWhoseListingsOrOutcomesDiffer() {
-        AccessMatrix matrix = new AccessFixtures().compare(BOB)
-                .lists(ALICE, List.of(tool("search"), tool("get"), tool("admin")), List.of())
-                .lists(BOB, List.of(tool("search"), tool("get")), List.of()).matrix();
-        matrix.record(toolKey("search"), BOB.id(), AccessOutcome.SAME_RESULT);
-        matrix.record(toolKey("get"), BOB.id(), AccessOutcome.REFUSED);
-
-        assertThat(matrix.snapshot().rows(AccessFilter.DIFFERENCES_ONLY)).extracting(row -> row.item().key().name())
-                .containsExactly("get", "admin");
-        assertThat(matrix.snapshot().rows(AccessFilter.ALL)).hasSize(3);
+        assertThat(matrix.snapshot().rows().get(0).unconfirmedSyntheticSameResult(Principal.ANONYMOUS_ID)).isFalse();
     }
 
     @Test

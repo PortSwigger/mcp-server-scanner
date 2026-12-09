@@ -1,6 +1,7 @@
 package com.mcpscanner.ui.widgets;
 
 import org.awaitility.core.ConditionFactory;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 import javax.swing.SwingUtilities;
@@ -17,15 +18,23 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 
 class HyperlinkLabelTest {
 
     private static final URI TARGET = URI.create("https://example.com/docs");
 
+    private final OneShotTasks launches = new OneShotTasks("test-link-launch");
+
+    @AfterEach
+    void shutDownLaunches() {
+        launches.shutdown();
+    }
+
     @Test
     void keyboardUsersCanFocusAndActivateTheLink() throws Exception {
         AtomicInteger browsed = new AtomicInteger();
-        HyperlinkLabel label = new HyperlinkLabel("docs", TARGET, uri -> browsed.incrementAndGet(), ignoredError());
+        HyperlinkLabel label = new HyperlinkLabel("docs", TARGET, launches, uri -> browsed.incrementAndGet(), ignoredError());
 
         assertThat(label.isFocusable()).isTrue();
         invokeAndWait(() -> {
@@ -43,7 +52,7 @@ class HyperlinkLabelTest {
     void mouseClickedInvokesBrowseActionWithTargetUri() throws Exception {
         AtomicBoolean browsed = new AtomicBoolean();
         AtomicReference<URI> recorded = new AtomicReference<>();
-        HyperlinkLabel label = new HyperlinkLabel("docs", TARGET, uri -> {
+        HyperlinkLabel label = new HyperlinkLabel("docs", TARGET, launches, uri -> {
             recorded.set(uri);
             browsed.set(true);
         }, ignoredError());
@@ -58,7 +67,7 @@ class HyperlinkLabelTest {
     void mouseClickedInvokesBrowseActionOffEdt() throws Exception {
         AtomicBoolean fired = new AtomicBoolean();
         AtomicReference<Boolean> firedOnEdt = new AtomicReference<>();
-        HyperlinkLabel label = new HyperlinkLabel("docs", TARGET, uri -> {
+        HyperlinkLabel label = new HyperlinkLabel("docs", TARGET, launches, uri -> {
             firedOnEdt.set(SwingUtilities.isEventDispatchThread());
             fired.set(true);
         }, ignoredError());
@@ -74,7 +83,7 @@ class HyperlinkLabelTest {
         RuntimeException failure = new RuntimeException("browse blew up");
         AtomicBoolean reported = new AtomicBoolean();
         AtomicReference<Throwable> recorded = new AtomicReference<>();
-        HyperlinkLabel label = new HyperlinkLabel("docs", TARGET, uri -> {
+        HyperlinkLabel label = new HyperlinkLabel("docs", TARGET, launches, uri -> {
             throw failure;
         }, throwable -> {
             recorded.set(throwable);
@@ -91,7 +100,7 @@ class HyperlinkLabelTest {
     void browseFailureDoesNotPropagateFromLaunchThread() throws Exception {
         AtomicBoolean reported = new AtomicBoolean();
         AtomicReference<Throwable> uncaught = new AtomicReference<>();
-        HyperlinkLabel label = new HyperlinkLabel("docs", TARGET, uri -> {
+        HyperlinkLabel label = new HyperlinkLabel("docs", TARGET, launches, uri -> {
             Thread.currentThread().setUncaughtExceptionHandler(
                     (thread, throwable) -> uncaught.set(throwable));
             throw new RuntimeException("browse blew up");
@@ -104,19 +113,20 @@ class HyperlinkLabelTest {
     }
 
     @Test
-    void twoArgConstructorWiresNoOpSinkAndAttachesMouseListener() throws Exception {
-        // The 2-arg public ctor uses NO_OP_ERROR_SINK + real Desktop.browse. Verify the
-        // constructor chain succeeds and attaches a mouse listener (functional wiring check
-        // without asserting on Desktop availability).
-        HyperlinkLabel label = new HyperlinkLabel("docs", TARGET);
-        invokeAndWait(() -> {});
-        assertThat(label.getMouseListeners()).isNotEmpty();
+    void noLinkOpensAfterItsLaunchesAreShutDown() throws Exception {
+        AtomicBoolean browsed = new AtomicBoolean();
+        HyperlinkLabel label = new HyperlinkLabel("docs", TARGET, launches, uri -> browsed.set(true), ignoredError());
+        launches.shutdown();
+
+        invokeAndWait(() -> fireMouseClicked(label));
+
+        await().during(Duration.ofMillis(300)).atMost(Duration.ofSeconds(1)).untilFalse(browsed);
     }
 
     @Test
     void sinkThrowingDoesNotEscapeFromDaemonThread() throws Exception {
         AtomicBoolean sinkCalled = new AtomicBoolean();
-        HyperlinkLabel label = new HyperlinkLabel("docs", TARGET, uri -> {
+        HyperlinkLabel label = new HyperlinkLabel("docs", TARGET, launches, uri -> {
             throw new RuntimeException("browse blew up");
         }, throwable -> {
             sinkCalled.set(true);

@@ -12,6 +12,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Future;
@@ -176,10 +177,16 @@ public final class SignInQueue implements AutoCloseable {
 
     private void complete(Attempt attempt, AuthStrategy credential) {
         if (finish(attempt)) {
-            registry.setCredential(attempt.identity().id(), credential);
+            replaceCredential(attempt.identity().id(), credential);
             eventLog.info("Identity \"" + attempt.identity().name() + "\" signed in");
             fireChanged(attempt.identity().id());
         }
+    }
+
+    private void replaceCredential(String identityId, AuthStrategy credential) {
+        Optional<AuthStrategy> previous = registry.credential(identityId);
+        registry.setCredential(identityId, credential);
+        previous.filter(ignored -> !registry.primaryUser().id().equals(identityId)).ifPresent(AuthStrategy::retire);
     }
 
     private void fail(Attempt attempt, RuntimeException failure) {

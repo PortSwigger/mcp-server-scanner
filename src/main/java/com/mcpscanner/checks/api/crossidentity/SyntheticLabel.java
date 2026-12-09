@@ -48,6 +48,10 @@ public enum SyntheticLabel {
         return label + " (" + explanation + ")";
     }
 
+    public String explanation() {
+        return Character.toUpperCase(explanation.charAt(0)) + explanation.substring(1);
+    }
+
     public String withThe() {
         return withThe;
     }

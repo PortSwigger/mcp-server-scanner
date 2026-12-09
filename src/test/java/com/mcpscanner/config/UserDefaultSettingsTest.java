@@ -3,6 +3,7 @@ package com.mcpscanner.config;
 import burp.api.montoya.logging.Logging;
 import burp.api.montoya.persistence.PersistedObject;
 import com.mcpscanner.core.oauth.RegistrationMode;
+import com.mcpscanner.mcp.SsrfProbeSchemes;
 import com.mcpscanner.testutil.InMemoryPersistedObject;
 import com.mcpscanner.testutil.InMemoryPreferences;
 import org.junit.jupiter.api.BeforeEach;
@@ -40,6 +41,7 @@ class UserDefaultSettingsTest {
     @Test
     void aFreshProjectStartsFromTheSavedUserDefaults() {
         config.setRedirectMode(RedirectMode.SAME_ORIGIN);
+        config.setSsrfProbeSchemes(SsrfProbeSchemes.HTTPS_ONLY);
         config.setCheckEnabled("ssrf", false);
         config.setResourceCap(ResourceCap.EXTENSION_SCAN_WORKERS, 20L);
         config.setOauthRedirectPort(8123);
@@ -49,6 +51,7 @@ class UserDefaultSettingsTest {
         ExtensionConfigStore fresh = freshProjectConfig();
 
         assertThat(fresh.redirectMode()).isEqualTo(RedirectMode.SAME_ORIGIN);
+        assertThat(fresh.ssrfProbeSchemes()).isEqualTo(SsrfProbeSchemes.HTTPS_ONLY);
         assertThat(fresh.checkEnabled("ssrf")).isFalse();
         assertThat(fresh.extensionScanWorkers()).isEqualTo(20);
         assertThat(fresh.oauthRedirectPort()).isEqualTo(8123);
@@ -138,7 +141,6 @@ class UserDefaultSettingsTest {
         ExtensionConfigStore fresh = freshProjectConfig();
 
         assertThat(fresh.endpoint()).isNull();
-        assertThat(fresh.miningWriteTools()).isNull();
         assertThat(fresh.minedIdsInWriteTools()).isFalse();
         assertThat(fresh.identitiesJson()).isNull();
         assertThat(fresh.oauthClientId()).isNull();
@@ -280,6 +282,7 @@ class UserDefaultSettingsTest {
                 Long.class, List.of(1L),
                 ResourceCap.class, List.of(ResourceCap.values()),
                 RedirectMode.class, List.of(RedirectMode.SAME_ORIGIN),
+                SsrfProbeSchemes.class, List.of(SsrfProbeSchemes.HTTP_ONLY),
                 RegistrationMode.class, List.of(RegistrationMode.PRE_REGISTERED),
                 List.class, List.of(List.of(new ExtensionConfigStore.PersistedScope("read", true, "user"))),
                 ClientIdentity.class, List.of(ClientIdentity.from(field -> "https://client.example/" + field.wireName())));

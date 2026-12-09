@@ -20,6 +20,7 @@ import burp.api.montoya.http.message.requests.HttpRequest;
 import burp.api.montoya.scanner.audit.issues.AuditIssueConfidence;
 import burp.api.montoya.scanner.audit.issues.AuditIssueSeverity;
 import com.mcpscanner.checks.api.AccessExpectation;
+import com.mcpscanner.checks.api.AccessFinding;
 import com.mcpscanner.checks.api.AccessOutcome;
 import com.mcpscanner.checks.api.Principal;
 import com.mcpscanner.checks.api.PrincipalRole;
@@ -115,7 +116,9 @@ class AccessComparisonOperationLevelTest {
 
     @Test
     void confirmedWriteReplayIsDescribedAsRepeatingAStateChange() {
-        var run = run(AccessExpectation.NOT_LOWER, as("C", PrincipalRole.LOWER), FakeServers.adminTool(false));
+        var run = new ComparisonHarness().with(as("C", PrincipalRole.LOWER))
+                .ledger(new RecordingLedger().expecting(AccessExpectation.NOT_LOWER).replayingWrites())
+                .run(FakeServers.adminTool(false), ADMIN_CALL);
 
         assertThat(run.issues()).singleElement().extracting(issue -> issue.detail()).asString()
                 .contains("so a state-changing operation was repeated.");
@@ -129,6 +132,27 @@ class AccessComparisonOperationLevelTest {
 
         assertThat(run.issues()).singleElement().extracting(issue -> issue.confidence())
                 .isEqualTo(AuditIssueConfidence.FIRM);
+    }
+
+    @Test
+    void anOperationFindingFirmBecauseTheItemIsUnlistedSaysSoAndNeverClaimsAMarker() {
+        var run = new ComparisonHarness().ownerMarker("ADMIN-PRIVATE").with(as("C", PrincipalRole.LOWER))
+                .ledger(new RecordingLedger().expecting(AccessExpectation.NOT_LOWER).listing("c", false))
+                .run(FakeServers.adminTool(false), ADMIN_CALL);
+
+        assertThat(run.ledger().findingsOf("c")).singleElement().extracting(AccessFinding::summary).asString()
+                .endsWith("(Firm — not in identity-C's own list)")
+                .doesNotContain("marker");
+    }
+
+    @Test
+    void anOperationFindingFirmBecauseTheOwnersMarkerAppearedSaysSo() {
+        var run = new ComparisonHarness().ownerMarker("ADMIN-EFFECT").with(as("C", PrincipalRole.LOWER))
+                .ledger(new RecordingLedger().expecting(AccessExpectation.NOT_LOWER).listing("c", true))
+                .run(FakeServers.adminTool(false), ADMIN_CALL);
+
+        assertThat(run.ledger().findingsOf("c")).singleElement().extracting(AccessFinding::summary).asString()
+                .endsWith("(Firm — Primary's private marker appeared)");
     }
 
     @Test
@@ -235,7 +259,7 @@ class AccessComparisonOperationLevelTest {
     }
 
     @Test
-    void lowerIdentityAcceptedAtTheLegacyVersionIsNotReportedWhenAnonymousIsAlsoAccepted() {
+    void lowerIdentityAcceptedAtTheLegacyVersionIsNotReportedWhenAnonymousAlsoGetsTheOwnersResult() {
         HttpRequest seed = ADMIN_CALL.withAddedHeader("MCP-Protocol-Version", "2025-11-25");
 
         var run = new ComparisonHarness().with(as("C", PrincipalRole.LOWER))
@@ -243,7 +267,7 @@ class AccessComparisonOperationLevelTest {
                 .run(FakeServers.legacyHandlerOpen(), seed);
 
         assertThat(run.issues()).isEmpty();
-        assertThat(run.decisions()).contains("peer_replay:anonymous_success_at_protocol_2024-11-05");
+        assertThat(run.decisions()).contains("peer_replay:anonymous_owner_result_at_protocol_2024-11-05");
     }
 
     @Test

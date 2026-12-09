@@ -9,6 +9,7 @@ public final class RevealToggle extends JToggleButton {
 
     public RevealToggle(String noun) {
         super(EyeIcon.open());
+        SwingHtmlGuard.disableHtml(this);
         this.noun = noun;
         setSelectedIcon(EyeIcon.slashed());
         addItemListener(event -> describe());
@@ -21,7 +22,7 @@ public final class RevealToggle extends JToggleButton {
 
     private void describe() {
         String action = (isSelected() ? "Hide " : "Show ") + noun;
-        setToolTipText(action);
+        Tooltips.set(this, action);
         getAccessibleContext().setAccessibleName(action);
     }
 }

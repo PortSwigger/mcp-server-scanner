@@ -26,18 +26,21 @@ class CheckAccessWriteWordingTest {
         ArgumentCaptor<DestructiveScanConfirmation.Lines> lines =
                 ArgumentCaptor.forClass(DestructiveScanConfirmation.Lines.class);
 
-        wording.ask(prompt, null, WRITES, 1);
+        wording.ask(prompt, null, WRITES);
 
         verify(prompt).askLines(any(), lines.capture());
-        assertThat(lines.getValue().lead()).contains("every compared user", Principal.ANONYMOUS_NAME,
-                Principal.FAKE_TOKEN_NAME);
+        assertThat(lines.getValue().sentence()).isEqualTo("Check access will repeat the owner's calls to 1 write "
+                + "tool as every compared user, " + Principal.ANONYMOUS_NAME + " and a " + Principal.FAKE_TOKEN_NAME
+                + ".");
+        assertThat(lines.getValue().rows()).containsExactly(List.of("delete_invoice", "Not marked read-only"));
     }
 
     @Test
     void theCollectedValuesConfirmationNamesEveryPrincipalAWriteIsReplayedAs() {
-        DestructiveScanConfirmation.Lines lines = wording.minedLines(WRITES, 1, MinedArguments.NONE);
+        DestructiveScanConfirmation.Lines lines = wording.minedLines(WRITES, MinedArguments.NONE);
 
-        assertThat(lines.lead()).contains("every compared user", Principal.ANONYMOUS_NAME,
-                Principal.FAKE_TOKEN_NAME);
+        assertThat(lines.sentence()).contains("every compared user", Principal.ANONYMOUS_NAME,
+                Principal.FAKE_TOKEN_NAME, "with the arguments below");
+        assertThat(lines.columns()).containsExactly("Tool", "Server says", "Arguments");
     }
 }
