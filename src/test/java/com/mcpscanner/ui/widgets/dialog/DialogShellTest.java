@@ -3,12 +3,47 @@ package com.mcpscanner.ui.widgets.dialog;
 import org.junit.jupiter.api.Test;
 
 import javax.swing.JCheckBox;
+import javax.swing.JDialog;
+import javax.swing.SwingUtilities;
+import java.awt.GraphicsEnvironment;
+import java.awt.Window;
+import java.util.Arrays;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
+import static org.junit.jupiter.api.Assumptions.assumeFalse;
+import static java.time.Duration.ofSeconds;
 
 class DialogShellTest {
+
+    @Test
+    void withdrawingAnOpenDialogClosesItWithTheDismissedAnswer() throws Exception {
+        assumeFalse(GraphicsEnvironment.isHeadless());
+        DialogShell<String> shell = DialogShell.asking("Still true?", "dismissed").saying("s")
+                .enterAction(DialogAction.answering("Act", "acted"));
+        CompletableFuture<String> answer = new CompletableFuture<>();
+        SwingUtilities.invokeLater(() -> answer.complete(shell.ask((Window) null)));
+        await().atMost(ofSeconds(5)).until(() -> openDialogTitled("Still true?"));
+
+        SwingUtilities.invokeLater(shell::withdraw);
+
+        assertThat(answer.get(5, java.util.concurrent.TimeUnit.SECONDS)).isEqualTo("dismissed");
+        assertThat(openDialogTitled("Still true?")).isFalse();
+    }
+
+    @Test
+    void withdrawingWhenNoDialogIsOpenDoesNothing() {
+        DialogShell.asking("Never shown", "dismissed").saying("s")
+                .enterAction(DialogAction.answering("Act", "acted")).withdraw();
+    }
+
+    private static boolean openDialogTitled(String title) {
+        return Arrays.stream(Window.getWindows()).anyMatch(window -> window instanceof JDialog dialog
+                && dialog.isShowing() && title.equals(dialog.getTitle()));
+    }
 
     @Test
     void showsTitleSentencePartsWarningAndNoteInThatOrder() throws Exception {

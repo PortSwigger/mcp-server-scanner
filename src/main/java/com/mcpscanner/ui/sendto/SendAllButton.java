@@ -5,6 +5,7 @@ import com.mcpscanner.ui.widgets.Tooltips;
 
 import javax.swing.JPanel;
 import javax.swing.JPopupMenu;
+import javax.swing.SwingUtilities;
 import java.awt.FlowLayout;
 import java.util.List;
 import java.util.Objects;
@@ -13,7 +14,9 @@ import java.util.function.Supplier;
 
 public final class SendAllButton<T> extends JPanel {
 
-    private final PrimaryActionButton button = new PrimaryActionButton("Send all shown ▾");
+    private static final String LABEL = "Send all shown ▾";
+
+    private final PrimaryActionButton button = new PrimaryActionButton(LABEL);
     private final String noun;
     private final Supplier<List<T>> shown;
     private SendToBinding<T> binding;
@@ -41,7 +44,15 @@ public final class SendAllButton<T> extends JPanel {
         if (binding == null || items.isEmpty()) {
             return Optional.empty();
         }
-        return Optional.of(menu.popupFor(binding.batchOf(items, noun)));
+        return Optional.of(menu.popupFor(binding.batchOf(items, noun), this::showProgress));
+    }
+
+    private void showProgress(int done, int total) {
+        SwingUtilities.invokeLater(() -> {
+            boolean sending = done < total;
+            button.setText(sending ? "Sending " + done + " of " + total + "…" : LABEL);
+            button.setEnabled(!sending);
+        });
     }
 
     private void openDropdown() {

@@ -8,11 +8,7 @@ import java.net.ConnectException;
 import java.net.URI;
 import java.net.http.HttpTimeoutException;
 import java.nio.channels.UnresolvedAddressException;
-import java.util.Collections;
-import java.util.IdentityHashMap;
 import java.util.List;
-import java.util.Set;
-import java.util.stream.Stream;
 
 final class SseTlsFailureSuspicion {
 
@@ -25,8 +21,7 @@ final class SseTlsFailureSuspicion {
 
     static boolean suspected(String sseEndpoint, Throwable failure) {
         if (!isHttps(sseEndpoint)) return false;
-        List<Throwable> chain = causesAndSuppressed(failure, Collections.newSetFromMap(new IdentityHashMap<>()))
-                .toList();
+        List<Throwable> chain = FailureChain.of(failure);
         if (chain.stream().anyMatch(SSLException.class::isInstance)) return true;
         return chain.stream().noneMatch(SseTlsFailureSuspicion::isKnownNonTlsFailure)
                 && chain.stream().anyMatch(IOException.class::isInstance);
@@ -42,13 +37,5 @@ final class SseTlsFailureSuspicion {
         } catch (IllegalArgumentException malformed) {
             return false;
         }
-    }
-
-    private static Stream<Throwable> causesAndSuppressed(Throwable failure, Set<Throwable> visited) {
-        if (failure == null || !visited.add(failure)) return Stream.empty();
-        Stream<Throwable> suppressed = Stream.of(failure.getSuppressed())
-                .flatMap(each -> causesAndSuppressed(each, visited));
-        return Stream.concat(Stream.of(failure),
-                Stream.concat(suppressed, causesAndSuppressed(failure.getCause(), visited)));
     }
 }

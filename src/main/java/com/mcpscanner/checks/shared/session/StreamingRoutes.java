@@ -8,21 +8,25 @@ import java.util.concurrent.ConcurrentHashMap;
 
 final class StreamingRoutes {
 
-    private final Set<String> unproxiedUrls = ConcurrentHashMap.newKeySet();
-    private final Set<String> directlyStreamingUrls = ConcurrentHashMap.newKeySet();
+    private final Set<StreamingRoute> unproxied = ConcurrentHashMap.newKeySet();
+    private final Set<StreamingRoute> directlyStreaming = ConcurrentHashMap.newKeySet();
 
     void streamed(HttpRequest probe) {
-        (bypassesProxy(probe) ? directlyStreamingUrls : unproxiedUrls).add(probe.url());
+        (bypassesProxy(probe) ? directlyStreaming : unproxied).add(StreamingRoute.of(probe.url()));
+    }
+
+    void streamsDirectly(String url) {
+        directlyStreaming.add(StreamingRoute.of(url));
     }
 
     void forget() {
-        unproxiedUrls.clear();
-        directlyStreamingUrls.clear();
+        unproxied.clear();
+        directlyStreaming.clear();
     }
 
     boolean bypassBurp(HttpRequest probe) {
-        String url = probe.url();
-        return unproxiedUrls.contains(url) || bypassesProxy(probe) && directlyStreamingUrls.contains(url);
+        StreamingRoute route = StreamingRoute.of(probe.url());
+        return unproxied.contains(route) || bypassesProxy(probe) && directlyStreaming.contains(route);
     }
 
     private static boolean bypassesProxy(HttpRequest probe) {

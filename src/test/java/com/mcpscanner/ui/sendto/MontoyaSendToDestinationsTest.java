@@ -56,6 +56,12 @@ class MontoyaSendToDestinationsTest {
     }
 
     @Test
+    void onlyDecoderKeepsASingleItemBecauseEachSendReplacesItsInput() {
+        assertThat(destinations).filteredOn(destination -> !destination.keepsEveryItem())
+                .extracting(SendToDestination::name).containsExactly("Decoder");
+    }
+
+    @Test
     void repeaterReceivesRequestAndTitle() {
         destination("Repeater").send(request, "Tool: echo");
 

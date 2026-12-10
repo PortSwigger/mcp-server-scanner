@@ -1,5 +1,6 @@
 package com.mcpscanner.checks.catalog.originhostadmission;
 
+import com.mcpscanner.checks.shared.session.StreamingFallbacks;
 import burp.api.montoya.http.message.requests.HttpRequest;
 import com.mcpscanner.checks.shared.session.StreamingFallback;
 import com.mcpscanner.testutil.MontoyaTestFactory;
@@ -19,7 +20,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class AdmissionTrialTest {
 
-    private final AdmissionTrial trial = new AdmissionTrial(AdmissionProbe.STANDARD_SET, StreamingFallback.outsideBurp());
+    private final AdmissionTrial trial = new AdmissionTrial(AdmissionProbe.STANDARD_SET, StreamingFallbacks.standalone().outsideBurp());
     private HttpRequest seed;
 
     @BeforeEach

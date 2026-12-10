@@ -4,6 +4,8 @@ import burp.api.montoya.logging.Logging;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.LinkedBlockingQueue;
@@ -15,7 +17,6 @@ public class McpEventLog {
 
     public enum Level { DEBUG, INFO, WARN, ERROR }
 
-    private static final int MAX_LINES = 1000;
     private static final McpEventLog NOOP = new NoopEventLog();
 
     /** Returns a singleton no-op instance whose write methods silently discard all messages. */
@@ -23,7 +24,8 @@ public class McpEventLog {
         return NOOP;
     }
 
-    private final RetainedLogEntries entries = new RetainedLogEntries(MAX_LINES);
+    private final RetainedLogEntries entries = new RetainedLogEntries();
+    private final Set<String> noticedThisScan = ConcurrentHashMap.newKeySet();
     private final List<Consumer<LogEntry>> listeners = new CopyOnWriteArrayList<>();
     private final Logging burpLogging;
     private final ExecutorService fanoutExecutor;
@@ -67,6 +69,18 @@ public class McpEventLog {
 
     public void warn(String message) {
         append(Level.WARN, message, null);
+    }
+
+    public void infoOncePerScan(String notice, String message) {
+        append(noticedThisScan.add(notice) ? Level.INFO : Level.DEBUG, message, null);
+    }
+
+    public void warnOncePerScan(String notice, String message) {
+        append(noticedThisScan.add(notice) ? Level.WARN : Level.DEBUG, message, null);
+    }
+
+    public void scanStarting() {
+        noticedThisScan.clear();
     }
 
     public void error(String message) {
@@ -154,6 +168,8 @@ public class McpEventLog {
         @Override public void info(String message) {}
         @Override public void kept(String message) {}
         @Override public void warn(String message) {}
+        @Override public void infoOncePerScan(String notice, String message) {}
+        @Override public void warnOncePerScan(String notice, String message) {}
         @Override public void error(String message) {}
         @Override public void error(String message, Throwable t) {}
         @Override public List<LogEntry> subscribe(Consumer<LogEntry> listener) { return List.of(); }

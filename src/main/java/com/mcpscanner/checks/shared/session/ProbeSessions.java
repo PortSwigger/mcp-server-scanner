@@ -30,17 +30,22 @@ public final class ProbeSessions {
     private final StreamingFallback streaming;
 
     public ProbeSessions(Supplier<AuthStrategy> authStrategy) {
-        this(authStrategy, Optional.empty());
+        this(authStrategy, StreamingFallbacks.standalone());
     }
 
-    public ProbeSessions(Supplier<AuthStrategy> authStrategy, Duration responseTimeout) {
-        this(authStrategy, Optional.of(responseTimeout));
+    public ProbeSessions(Supplier<AuthStrategy> authStrategy, StreamingFallbacks fallbacks) {
+        this(authStrategy, Optional.empty(), fallbacks.outsideBurp());
     }
 
-    private ProbeSessions(Supplier<AuthStrategy> authStrategy, Optional<Duration> responseTimeout) {
+    public ProbeSessions(Supplier<AuthStrategy> authStrategy, Duration responseTimeout, StreamingFallbacks fallbacks) {
+        this(authStrategy, Optional.of(responseTimeout), fallbacks.outsideBurp(responseTimeout));
+    }
+
+    private ProbeSessions(Supplier<AuthStrategy> authStrategy, Optional<Duration> responseTimeout,
+                          StreamingFallback streaming) {
         this.authStrategy = authStrategy;
         this.responseTimeout = responseTimeout;
-        this.streaming = responseTimeout.map(StreamingFallback::outsideBurp).orElseGet(StreamingFallback::outsideBurp);
+        this.streaming = streaming;
     }
 
     public Optional<HttpProbeSession> openHttp(HttpRequestResponse base, Http http) {

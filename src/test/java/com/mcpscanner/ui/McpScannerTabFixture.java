@@ -121,10 +121,22 @@ final class McpScannerTabFixture {
     ToolsPrompt scanPrompt = (parent, tools, invoker) -> {
         throw new AssertionError("Unexpected destructive-scan confirmation for " + tools);
     };
+    final List<com.mcpscanner.scan.ToolCallEstimate> scanCallEstimates =
+            new java.util.concurrent.CopyOnWriteArrayList<>();
+    final com.mcpscanner.scan.ToolCallEstimator toolCalls = new com.mcpscanner.scan.ToolCallEstimator(
+            new com.mcpscanner.scan.request.ScanRequestRenderer(new com.mcpscanner.scan.request.McpHttpRequestFactory(
+                    () -> 0L, com.mcpscanner.testutil.PlainFraming.framer())::build,
+                    new com.mcpscanner.scan.request.ClientRegistrationRequestFactory()),
+            request -> java.util.Map.of("check", 1), check -> 6,
+            new com.mcpscanner.scan.ScanFieldHolds(
+                    new com.mcpscanner.scan.field.AddedArgumentRegistry(),
+                    com.mcpscanner.scan.MetaEnvelopeCarriers.onEveryRequest()));
 
-    BurpNetworkingPrompt burpNetworkingPrompt = parent -> {
+    java.util.function.Predicate<java.awt.Component> burpNetworkingAnswer = parent -> {
         throw new AssertionError("Unexpected Burp networking prompt");
     };
+    final java.util.concurrent.atomic.AtomicInteger burpNetworkingWithdrawals =
+            new java.util.concurrent.atomic.AtomicInteger();
 
     ReconnectPrompt reconnectPrompt = (parent, user, previous) -> {
         throw new AssertionError("Unexpected reconnect prompt for " + user);
@@ -174,11 +186,25 @@ final class McpScannerTabFixture {
                 new ScanRequestRenderer(new McpHttpRequestFactory(() -> 1L, PlainFraming.framer())::build,
                         new ClientRegistrationRequestFactory()), serverConfigPanel,
                 () -> ScanConnection.unbound(ignored -> Map.of()), optionalGrants,
-                parent -> burpNetworkingPrompt.offerToTurnOff(parent),
+                burpNetworkingPrompt(),
                 new IdentityDependencies(identities, identityListings, comparedDiscovery, toolCallRefusals, this::identityCredentials,
                         (parent, user, previous) -> reconnectPrompt.confirm(parent, user, previous)),
                 ManualReadScheduler.immediateReads(), TestDialogOwners.withoutSuiteFrame(),
                 professional ? Optional.of(scanServices()) : Optional.empty()));
+    }
+
+    private BurpNetworkingPrompt burpNetworkingPrompt() {
+        return new BurpNetworkingPrompt() {
+            @Override
+            public boolean offerToTurnOff(java.awt.Component parent) {
+                return burpNetworkingAnswer.test(parent);
+            }
+
+            @Override
+            public void withdraw() {
+                burpNetworkingWithdrawals.incrementAndGet();
+            }
+        };
     }
 
     private ScanServices scanServices() {
@@ -188,6 +214,14 @@ final class McpScannerTabFixture {
                     public DestructiveScanConfirmation.Result ask(java.awt.Component parent,
                             List<com.mcpscanner.mcp.McpToolDefinition> tools, String invoker) {
                         return scanPrompt.ask(parent, tools, invoker);
+                    }
+
+                    @Override
+                    public DestructiveScanConfirmation.Result ask(java.awt.Component parent,
+                            List<com.mcpscanner.mcp.McpToolDefinition> tools, String invoker,
+                            com.mcpscanner.scan.ToolCallEstimate calls) {
+                        scanCallEstimates.add(calls);
+                        return ask(parent, tools, invoker);
                     }
 
                     @Override
@@ -206,7 +240,7 @@ final class McpScannerTabFixture {
                     public java.util.Set<String> minedArgumentsFor(com.mcpscanner.mcp.McpToolDefinition tool) {
                         return scanMinedArguments;
                     }
-                }, new com.mcpscanner.config.SignedInConsentSetting(configStore));
+                }, new com.mcpscanner.config.SignedInConsentSetting(configStore), toolCalls);
     }
 
     private IdentityCredentialServices identityCredentials(SharedAuthSettings sharedClient,

@@ -5,17 +5,28 @@ import burp.api.montoya.scanner.audit.Audit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 public final class BurpAuditRun implements RunningScan {
 
     private static final String FINISHED_STATUS = "finished";
 
     private final Audit audit;
+    private final Consumer<RuntimeException> refusedReads;
     private final List<Runnable> endActions = new ArrayList<>();
     private boolean ended;
+    private volatile boolean refusalReported;
+    private volatile ScanActivity lastActivity = ScanActivity.burpAuditWithoutIssueCount(0);
 
     public BurpAuditRun(Audit audit) {
+        this(audit, refused -> { });
+    }
+
+    public BurpAuditRun(Audit audit, Consumer<RuntimeException> refusedReads) {
         this.audit = Objects.requireNonNull(audit);
+        this.refusedReads = Objects.requireNonNull(refusedReads);
     }
 
     public Audit audit() {
@@ -24,8 +35,37 @@ public final class BurpAuditRun implements RunningScan {
 
     @Override
     public ScanActivity activity() {
-        endIfBurpFinished();
-        return ScanActivity.burpAudit(audit.requestCount(), audit.issues().size());
+        readStatus();
+        ScanActivity last = lastActivity;
+        int requests = read(audit::requestCount).orElse(last.auditRequests());
+        lastActivity = read(() -> audit.issues().size())
+                .map(issues -> ScanActivity.burpAudit(requests, issues))
+                .orElseGet(() -> last.withAuditRequests(requests));
+        return lastActivity;
+    }
+
+    private void readStatus() {
+        try {
+            endIfBurpFinished();
+        } catch (RuntimeException refused) {
+            reportOnce(refused);
+        }
+    }
+
+    private Optional<Integer> read(Supplier<Integer> count) {
+        try {
+            return Optional.of(count.get());
+        } catch (RuntimeException refused) {
+            reportOnce(refused);
+            return Optional.empty();
+        }
+    }
+
+    private void reportOnce(RuntimeException refused) {
+        if (!refusalReported) {
+            refusalReported = true;
+            refusedReads.accept(refused);
+        }
     }
 
     @Override

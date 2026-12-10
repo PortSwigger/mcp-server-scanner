@@ -1,5 +1,6 @@
 package com.mcpscanner.automation;
 
+import com.mcpscanner.checks.shared.session.StreamingFallbacks;
 import burp.api.montoya.http.Http;
 import burp.api.montoya.http.RequestOptions;
 import burp.api.montoya.http.message.HttpRequestResponse;
@@ -166,7 +167,7 @@ class ProbeCounterTest {
         when(delegate.sendRequest(any(HttpRequest.class)))
                 .thenThrow(new IllegalStateException("Streaming response received"));
 
-        StreamingFallback.outsideBurp().around(counting).sendRequest(HttpRequest
+        StreamingFallbacks.standalone().outsideBurp().around(counting).sendRequest(HttpRequest
                 .httpRequestFromUrl("http://127.0.0.1:" + port + "/mcp").withHeader("Host", "attacker.example"));
     }
 

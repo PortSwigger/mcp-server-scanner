@@ -30,4 +30,9 @@ class ResourceTemplateTableModel extends SelectableInventoryTableModel<McpResour
     protected String filterText(McpResourceTemplateDefinition template) {
         return template.uriTemplate() + " " + template.name();
     }
+
+    @Override
+    protected Object tickKey(McpResourceTemplateDefinition template) {
+        return template.uriTemplate();
+    }
 }

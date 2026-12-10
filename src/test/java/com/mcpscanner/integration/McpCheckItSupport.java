@@ -19,9 +19,9 @@ import java.util.concurrent.TimeUnit;
 
 import static org.awaitility.Awaitility.await;
 
-final class McpCheckItSupport {
+public final class McpCheckItSupport {
 
-    static final String HOST = "127.0.0.1";
+    public static final String HOST = "127.0.0.1";
     static final Duration BOOT_TIMEOUT = Duration.ofSeconds(30);
     static final Duration POLL_INTERVAL = Duration.ofMillis(200);
     static final Duration SHUTDOWN_GRACE = Duration.ofSeconds(5);
@@ -36,7 +36,7 @@ final class McpCheckItSupport {
      * layer (rather than a bare TCP connect) keeps the TOCTOU guard below: only our server, fully
      * booted with the expected TLS identity, can answer it.
      */
-    record Listener(String scheme, HttpClient readinessClient) {
+    public record Listener(String scheme, HttpClient readinessClient) {
         static Listener plainHttp() {
             return new Listener("http", readinessClientBuilder().build());
         }
@@ -54,8 +54,8 @@ final class McpCheckItSupport {
         }
     }
 
-    record RunningServer(int port, Process process, Listener listener) implements AutoCloseable {
-        String mcpEndpoint() {
+    public record RunningServer(int port, Process process, Listener listener) implements AutoCloseable {
+        public String mcpEndpoint() {
             return listener.mcpEndpoint(port);
         }
 
@@ -77,7 +77,7 @@ final class McpCheckItSupport {
      * Re-picking the port and relaunching a bounded number of times eliminates the flake
      * without serialising the suite.
      */
-    static RunningServer startServer(String... cliArgs) throws IOException, InterruptedException {
+    public static RunningServer startServer(String... cliArgs) throws IOException, InterruptedException {
         return startServer(java.util.Map.of(), cliArgs);
     }
 

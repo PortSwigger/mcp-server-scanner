@@ -34,13 +34,18 @@ class StreamingFallbackTest {
     private final List<HttpRequest> rawSocket = new ArrayList<>();
     private final HttpRequestResponse rawSocketExchange = mock(HttpRequestResponse.class);
     private boolean rawSocketConnects = true;
+    private final StreamingFallbacks fallbacks = StreamingFallbacks.standalone();
     private StreamingFallback fallback;
 
     @BeforeEach
     void setUp() {
         MontoyaTestFactory.install();
         options = RequestOptions.requestOptions();
-        fallback = new StreamingFallback(request -> {
+        fallback = checkFallback();
+    }
+
+    private StreamingFallback checkFallback() {
+        return fallbacks.fallback(request -> {
             unstreamed.add(request);
             return Optional.of(unstreamedExchange);
         }, request -> {
@@ -113,6 +118,87 @@ class StreamingFallbackTest {
     }
 
     @Test
+    void aProbeThatMayWriteReachesTheServerOnlyOnceWhenBurpRefusesItsStreamedReply() {
+        when(burp.sendRequest(any(HttpRequest.class))).thenThrow(new IllegalStateException(STREAMED));
+
+        HttpRequestResponse exchange = fallback.around(burp).sendRequest(writeProbe());
+
+        verify(burp, times(1)).sendRequest(any(HttpRequest.class));
+        assertThat(unstreamed).isEmpty();
+        assertThat(rawSocket).isEmpty();
+        assertThat(exchange.response()).isNull();
+    }
+
+    @Test
+    void aProbeThatMayWriteThatBurpRefusedIsReportedAsWithheldAndNotAsResent() {
+        when(burp.sendRequest(any(HttpRequest.class))).thenThrow(new IllegalStateException(STREAMED));
+        OutsideBurpRecorder observed = new OutsideBurpRecorder(burp);
+        HttpRequest probe = writeProbe();
+
+        fallback.around(observed).sendRequest(probe);
+
+        assertThat(observed.withheld()).containsExactly(probe);
+        assertThat(observed.resent()).isEmpty();
+        assertThat(observed.refusals()).isEqualTo(1);
+    }
+
+    @Test
+    void aReadOnlyProbeThatBurpRefusedIsResentAndNotReportedAsWithheld() {
+        when(burp.sendRequest(any(HttpRequest.class))).thenThrow(new IllegalStateException(STREAMED));
+        OutsideBurpRecorder observed = new OutsideBurpRecorder(burp);
+
+        fallback.around(observed).sendRequest(plainProbe());
+
+        assertThat(observed.withheld()).isEmpty();
+        assertThat(unstreamed).hasSize(1);
+    }
+
+    @Test
+    void aLaterProbeThatMayWriteOnARouteBurpRefusedGoesStraightOutsideBurpOnce() {
+        when(burp.sendRequest(any(HttpRequest.class))).thenThrow(new IllegalStateException(STREAMED));
+        Http wrapped = fallback.around(burp);
+
+        wrapped.sendRequest(writeProbe());
+        HttpRequestResponse later = wrapped.sendRequest(writeProbe());
+
+        verify(burp, times(1)).sendRequest(any(HttpRequest.class));
+        assertThat(unstreamed).hasSize(1);
+        assertThat(later).isSameAs(unstreamedExchange);
+    }
+
+    @Test
+    void aRouteOneCheckLearnedSendsAnotherChecksProbeThatMayWriteStraightOutsideBurpOnce() {
+        when(burp.sendRequest(any(HttpRequest.class))).thenThrow(new IllegalStateException(STREAMED));
+        fallback.around(burp).sendRequest(plainProbe());
+
+        checkFallback().around(burp).sendRequest(writeProbe());
+
+        verify(burp, times(1)).sendRequest(any(HttpRequest.class));
+        assertThat(unstreamed).hasSize(2);
+    }
+
+    @Test
+    void aRouteTheConnectionSawStreamSendsAProbeThatMayWriteStraightOutsideBurpOnce() {
+        fallbacks.streamsDirectly("https://MCP.example.test:443/mcp?session=1");
+
+        HttpRequestResponse exchange = fallback.around(burp).sendRequest(writeProbe());
+
+        verify(burp, times(0)).sendRequest(any(HttpRequest.class));
+        assertThat(unstreamed).hasSize(1);
+        assertThat(exchange).isSameAs(unstreamedExchange);
+    }
+
+    @Test
+    void aRouteTheConnectionSawStreamStillSendsAProxyRoutedProbeThroughBurp() {
+        HttpRequestResponse answered = mock(HttpRequestResponse.class);
+        when(burp.sendRequest(any(HttpRequest.class))).thenReturn(answered);
+        fallbacks.streamsDirectly(ENDPOINT);
+
+        assertThat(fallback.around(burp).sendRequest(routedProbe())).isSameAs(answered);
+        assertThat(unstreamed).isEmpty();
+    }
+
+    @Test
     void otherBurpFailuresPropagate() {
         when(burp.sendRequest(any(HttpRequest.class), any(RequestOptions.class)))
                 .thenThrow(new IllegalStateException("Connection refused"));
@@ -171,6 +257,31 @@ class StreamingFallbackTest {
 
         assertThat(unstreamed).hasSize(1);
         assertThat(rawSocket).isEmpty();
+    }
+
+    @Test
+    void onlyAProbeBurpPutOnTheWireAndThatIsSentAgainIsReportedAsResent() {
+        when(burp.sendRequest(any(HttpRequest.class))).thenThrow(new IllegalStateException(STREAMED));
+        OutsideBurpRecorder observed = new OutsideBurpRecorder(burp);
+        Http wrapped = fallback.around(observed);
+        HttpRequest first = plainProbe();
+
+        wrapped.sendRequest(first);
+        wrapped.sendRequest(plainProbe());
+
+        assertThat(observed.resent()).containsExactly(first);
+        assertThat(unstreamed).hasSize(2);
+    }
+
+    @Test
+    void aSendOnceThatBurpRefusedIsNotReportedAsResent() {
+        when(burp.sendRequest(any(HttpRequest.class), any(RequestOptions.class)))
+                .thenThrow(new IllegalStateException(STREAMED));
+        OutsideBurpRecorder observed = new OutsideBurpRecorder(burp);
+
+        fallback.sendOnce(observed, directProbe(), options);
+
+        assertThat(observed.resent()).isEmpty();
     }
 
     @Test
@@ -313,7 +424,7 @@ class StreamingFallbackTest {
         when(burp.sendRequest(any(HttpRequest.class))).thenThrow(new IllegalStateException(STREAMED));
         fallback.around(burp).sendRequest(routedProbe());
 
-        fallback.forgetStreamedRoutes();
+        fallbacks.forget();
 
         assertThat(fallback.sendsOutsideBurp(routedProbe())).isFalse();
         assertThat(fallback.sendsOutsideBurp(directProbe())).isFalse();
@@ -325,7 +436,7 @@ class StreamingFallbackTest {
                 .thenThrow(new IllegalStateException(STREAMED));
         fallback.send(burp, directProbe(), options);
 
-        fallback.forgetStreamedRoutes();
+        fallbacks.forget();
 
         assertThat(fallback.sendsOutsideBurp(directProbe())).isFalse();
     }
@@ -343,6 +454,11 @@ class StreamingFallbackTest {
     private static HttpRequest plainProbe() {
         return HttpRequest.httpRequestFromUrl(ENDPOINT).withMethod("POST")
                 .withBody("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}");
+    }
+
+    private static HttpRequest writeProbe() {
+        return HttpRequest.httpRequestFromUrl(ENDPOINT).withMethod("POST").withBody("{\"jsonrpc\":\"2.0\",\"id\":1,"
+                + "\"method\":\"tools/call\",\"params\":{\"name\":\"delete_record\",\"arguments\":{\"id\":\"1\"}}}");
     }
 
     private static HttpRequest routedProbe() {

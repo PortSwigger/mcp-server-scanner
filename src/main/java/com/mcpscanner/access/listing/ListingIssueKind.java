@@ -1,5 +1,6 @@
 package com.mcpscanner.access.listing;
 
+import com.mcpscanner.logging.Counted;
 import burp.api.montoya.scanner.audit.issues.AuditIssueConfidence;
 import burp.api.montoya.scanner.audit.issues.AuditIssueSeverity;
 
@@ -14,7 +15,7 @@ enum ListingIssueKind {
         @Override
         String subject(ListingFinding finding, String exceeded) {
             return PrincipalLabels.describe(finding.synthetic().principal()) + " lists "
-                    + finding.extraTools().size() + " tools that the primary user " + exceeded + " does not list: "
+                    + Counted.of(finding.extraTools().size(), "tool") + " that the primary user " + exceeded + " does not list: "
                     + String.join(", ", finding.extraTools()) + ".";
         }
     },

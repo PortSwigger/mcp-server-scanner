@@ -72,11 +72,13 @@ class UpstreamWireEvidenceTest {
     }
 
     @Test
-    void aResponseWithoutContentLengthIsNotGivenOne() throws Exception {
+    void aChunkedResponseCarriesTheLengthOfItsBodyAsReadLikeBurpsOwnExchange() throws Exception {
         HttpRequestResponse evidence = forward("/chunked");
 
         String response = text(evidence.response().toByteArray().getBytes());
-        assertThat(response).doesNotContainIgnoringCase("content-length").endsWith("\r\n\r\n" + REPLY);
+        assertThat(response).doesNotContainIgnoringCase("transfer-encoding")
+                .contains("\r\ncontent-length: " + REPLY.length() + "\r\n")
+                .endsWith("\r\n\r\n" + REPLY);
     }
 
     private HttpRequestResponse forward(String path) throws Exception {

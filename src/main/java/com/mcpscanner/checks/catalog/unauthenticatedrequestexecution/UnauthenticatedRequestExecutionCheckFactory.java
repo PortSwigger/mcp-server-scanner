@@ -12,6 +12,7 @@ public final class UnauthenticatedRequestExecutionCheckFactory implements CheckF
     @Override
     public McpCheck create(CheckServices services) {
         return new UnauthenticatedRequestExecutionCheck(services.eventLog(), services.authStrategy(), services.probeService(),
-                new FreshSessionStreams(new ProbeSessions(services.authStrategy()), new JdkStreamOpener(services.eventLog())));
+                new FreshSessionStreams(new ProbeSessions(services.authStrategy(), services.streamingFallbacks()),
+                        new JdkStreamOpener(services.eventLog())), services.streamingFallbacks().outsideBurp());
     }
 }

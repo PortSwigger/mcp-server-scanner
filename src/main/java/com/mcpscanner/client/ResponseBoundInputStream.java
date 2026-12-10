@@ -30,7 +30,7 @@ final class ResponseBoundInputStream extends FilterInputStream {
     private void count(int count) throws IOException {
         bytesRead += count;
         if (bytesRead > BoundedBodyReader.MAX_RESPONSE_BYTES) {
-            throw new IOException("SSE response exceeded response bound");
+            throw BoundedBodyReader.oversizedResponse();
         }
     }
 }

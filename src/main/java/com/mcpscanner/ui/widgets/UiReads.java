@@ -1,5 +1,7 @@
 package com.mcpscanner.ui.widgets;
 
+import com.mcpscanner.logging.FailureOrigin;
+
 import java.util.concurrent.Executor;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
@@ -52,7 +54,7 @@ public final class UiReads {
         try {
             work.run();
         } catch (RuntimeException failure) {
-            failures.accept("UI background work failed: " + failure.getClass().getSimpleName(), failure);
+            failures.accept("UI background work failed: " + FailureOrigin.describe(failure), failure);
         }
     }
 }

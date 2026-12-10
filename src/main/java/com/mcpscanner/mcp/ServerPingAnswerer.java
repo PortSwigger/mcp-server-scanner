@@ -57,6 +57,9 @@ public final class ServerPingAnswerer {
     }
 
     private static McpResponses.ServerRequest serverRequest(String data) {
+        if (!TopLevelMethod.in(data)) {
+            return null;
+        }
         try {
             return McpSse.serverRequest(asMessageEvent(data), BoundedBodyReader.MAX_RESPONSE_BYTES);
         } catch (IllegalArgumentException notJsonRpc) {

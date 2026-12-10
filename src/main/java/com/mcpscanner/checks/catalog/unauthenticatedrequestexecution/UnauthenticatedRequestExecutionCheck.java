@@ -25,6 +25,7 @@ import com.mcpscanner.checks.shared.probe.ControlRefusal;
 import com.mcpscanner.checks.shared.probe.IndependentSessionSender;
 import com.mcpscanner.checks.shared.probe.ProbeChannel;
 import com.mcpscanner.checks.shared.session.StreamingFallback;
+import com.mcpscanner.checks.shared.session.StreamingFallbacks;
 import com.mcpscanner.checks.shared.stream.EventStreams;
 import com.mcpscanner.logging.McpEventLog;
 
@@ -60,11 +61,18 @@ public final class UnauthenticatedRequestExecutionCheck implements RequestCheck,
     private final ScopeClaims forwardedClientScopes = new ScopeClaims();
     private final ScopeClaims streamScopes = new ScopeClaims();
     private final StreamAccessTier streamTier;
-    private final StreamingFallback streamedReplies = StreamingFallback.outsideBurp();
+    private final StreamingFallback streamedReplies;
 
     public UnauthenticatedRequestExecutionCheck(McpEventLog eventLog, Supplier<AuthStrategy> authStrategy,
                                                 Supplier<Optional<HttpService>> streamProxy,
                                                 EventStreams streams) {
+        this(eventLog, authStrategy, streamProxy, streams, StreamingFallbacks.standalone().outsideBurp());
+    }
+
+    public UnauthenticatedRequestExecutionCheck(McpEventLog eventLog, Supplier<AuthStrategy> authStrategy,
+                                                Supplier<Optional<HttpService>> streamProxy,
+                                                EventStreams streams, StreamingFallback streamedReplies) {
+        this.streamedReplies = streamedReplies;
         this.log = new CheckLog(eventLog, UnauthenticatedRequestExecutionDescriptor.DESCRIPTOR.id());
         this.authStrategy = authStrategy;
         this.streamProxy = streamProxy;
@@ -146,5 +154,10 @@ public final class UnauthenticatedRequestExecutionCheck implements RequestCheck,
                 new EnforcementProbe(channel, suite));
         return new ExecutionAudit(suite, sender, controlRefusal, anonymousTier,
                 new InvalidCredentialTier(suite, sender, anonymousRecheck, oracle), sweep, enforcement);
+    }
+
+    @Override
+    public int seedCallsPerRun() {
+        return 5;
     }
 }

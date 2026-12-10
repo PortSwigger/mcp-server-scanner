@@ -75,6 +75,24 @@ class ScanActivityPanelTest {
     }
 
     @Test
+    void aBurpAuditWithoutAnIssueCountShowsItsRequestsAndNoIssueCount() {
+        activity.set(ScanActivity.burpAuditWithoutIssueCount(37));
+
+        panel.refresh();
+
+        assertThat(panel.summaryText()).isEqualTo("1 Burp audit · 37 requests");
+    }
+
+    @Test
+    void anIssueTotalMissingOneAuditsIssuesIsNotShown() {
+        activity.set(ScanActivity.mcpOnlyScan(4, 2).plus(ScanActivity.burpAuditWithoutIssueCount(120)));
+
+        panel.refresh();
+
+        assertThat(panel.summaryText()).isEqualTo("1 extension scan · 4 probes run · 1 Burp audit · 120 requests");
+    }
+
+    @Test
     void activeScanKeepsPolling() {
         panel.refresh();
 

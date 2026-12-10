@@ -14,21 +14,21 @@ import com.fasterxml.jackson.databind.JsonNode;
 
 public final class SseResponseParser {
 
-    private static final int MAX_EVENT_BYTES = 1024 * 1024;
+    private static final int MAX_REPLY_BYTES = BoundedBodyReader.MAX_RESPONSE_BYTES;
     private static final int MAX_ENDPOINT_SCAN_BYTES = 256 * 1024;
     private static final int MAX_RESPONSE_EVENTS = 4096;
     private static final String ENDPOINT_EVENT = "endpoint";
     private static final String EVENT_STREAM_MEDIA_TYPE = "text/event-stream";
     private static final String FRAME_TERMINATOR = "\n\n";
-    private static final String LINE_OVERFLOW = "SSE line exceeded " + MAX_EVENT_BYTES + " bytes";
-    private static final SseFrameReader.Limits EVENT_LIMITS = new SseFrameReader.Limits(
-            MAX_EVENT_BYTES, 2L * MAX_EVENT_BYTES, LINE_OVERFLOW, Long.MAX_VALUE, LINE_OVERFLOW);
+    private static final String EVENT_OVERFLOW = BoundedBodyReader.OVERSIZED_REPLY;
+    private static final String REPLY_OVERFLOW = BoundedBodyReader.OVERSIZED_REPLY;
+    private static final String ENDPOINT_OVERFLOW = "Endpoint event scan exceeded " + MAX_ENDPOINT_SCAN_BYTES + " bytes";
+    private static final SseFrameReader.Limits EVENT_LIMITS = SseFrameReader.Limits.perFrame(
+            MAX_REPLY_BYTES, EVENT_OVERFLOW);
     private static final SseFrameReader.Limits RESPONSE_LIMITS = new SseFrameReader.Limits(
-            MAX_EVENT_BYTES, BoundedBodyReader.MAX_RESPONSE_BYTES, LINE_OVERFLOW,
-            BoundedBodyReader.MAX_RESPONSE_BYTES, "SSE response exceeded character limit");
+            MAX_REPLY_BYTES, REPLY_OVERFLOW, MAX_REPLY_BYTES, REPLY_OVERFLOW);
     private static final SseFrameReader.Limits ENDPOINT_LIMITS = new SseFrameReader.Limits(
-            MAX_EVENT_BYTES, MAX_ENDPOINT_SCAN_BYTES, "Endpoint event scan exceeded " + MAX_ENDPOINT_SCAN_BYTES + " bytes",
-            MAX_ENDPOINT_SCAN_BYTES, "Endpoint event scan exceeded " + MAX_ENDPOINT_SCAN_BYTES + " bytes");
+            MAX_ENDPOINT_SCAN_BYTES, ENDPOINT_OVERFLOW, MAX_ENDPOINT_SCAN_BYTES, ENDPOINT_OVERFLOW);
 
     private SseResponseParser() {}
 
@@ -62,7 +62,6 @@ public final class SseResponseParser {
         while ((frame = frames.nextRawFrame()) != null) {
             SseFrame event = SseFrame.parse(frame.text());
             if (event.hasData()) {
-                boundedData(event);
                 return frame;
             }
         }
@@ -119,12 +118,8 @@ public final class SseResponseParser {
         return !serverRequests.consume(data) && replies.accept(data);
     }
 
-    private static String boundedData(SseFrame event) throws IOException {
-        String data = event.hasData() ? event.data() : "";
-        if (data.length() > MAX_EVENT_BYTES) {
-            throw new IOException("SSE event data exceeded " + MAX_EVENT_BYTES + " bytes");
-        }
-        return data;
+    private static String boundedData(SseFrame event) {
+        return event.hasData() ? event.data() : "";
     }
 
     public static JsonNode expectedReplyId(String body) {

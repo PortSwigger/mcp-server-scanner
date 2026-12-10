@@ -57,7 +57,8 @@ final class ScanSection implements ScanFeature {
         this.scanModeSelector = new ScanModeSelector(services.scanModeSetting());
         this.scanBar = new ScanBar(scanActivity, compareChip,
                 SupportLinks.create(linkLaunches, deps.logging()::logToError), scanModeSelector.button(),
-                new PausedTasksNotice(services.scanModeSetting()::current, services.scanLauncher(), deps.eventLog()));
+                new PausedTasksNotice(services.scanModeSetting()::current, services.scanLauncher(), deps.eventLog(),
+                        scans::refreshQueuedStatus));
         this.scanChecksPanel = new ScanChecksPanel(services.checkRegistry(), services.checkSettings(),
                 linkLaunches, deps.logging()::logToError);
         this.view = new ScanBarRenderer(scanBar, scanActivity, inventory, scans, services.checkRegistry(),

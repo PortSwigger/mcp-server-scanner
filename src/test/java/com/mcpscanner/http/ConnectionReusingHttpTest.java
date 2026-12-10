@@ -43,6 +43,9 @@ class ConnectionReusingHttpTest {
     private static final Duration SERVER_KEEP_ALIVE = Duration.ofSeconds(2);
     private static final Duration SCAN_QUEUE_WAIT = Duration.ofSeconds(5);
 
+    private static final Predicate<RuntimeException> STREAM_REFUSAL =
+            failure -> "Streaming response received".equals(failure.getMessage());
+
     private final Http delegate = mock(Http.class);
     private final MutableClock clock = new MutableClock(Instant.parse("2026-11-19T00:00:00Z"));
     private ConnectionReuse reuse;
@@ -55,7 +58,7 @@ class ConnectionReusingHttpTest {
         MontoyaTestFactory.install();
         http1Reply = answeredWith("HTTP/1.1");
         http2Reply = answeredWith("HTTP/2");
-        reuse = new ConnectionReuse(request -> false, request -> false, clock);
+        reuse = new ConnectionReuse(request -> false, request -> false, STREAM_REFUSAL, clock);
         http = ConnectionReusingHttp.around(delegate, reuse);
     }
 
@@ -285,6 +288,75 @@ class ConnectionReusingHttpTest {
     }
 
     @Test
+    void sendsAReadOnTheNewestIdleConnectionRatherThanOpeningAnother() {
+        Http reads = reusingWith(request -> true);
+        answerEveryReusedSend();
+        reads.sendRequest(request());
+        reads.sendRequest(request());
+        clock.advance(IDLE_LIMIT.multipliedBy(5));
+
+        reads.sendRequest(request());
+
+        assertThat(reusedConnectionIds()).hasSize(2).containsOnly(reusedConnectionIds().get(0));
+    }
+
+    @Test
+    void neverSendsAWriteOnAnIdleConnection() {
+        answerEveryReusedSend();
+        http.sendRequest(request());
+        http.sendRequest(request());
+        clock.advance(IDLE_LIMIT.multipliedBy(5));
+
+        http.sendRequest(request());
+
+        assertThat(reusedConnectionIds()).hasSize(2).doesNotHaveDuplicates();
+    }
+
+    @Test
+    void keepsReusingItsConnectionsAcrossMoreIdleGapsThanTheCapWhenReadsRevivedThem() {
+        Http readsAndWrites = reusingWith(request -> "GET".equals(request.method()));
+        answerEveryReusedSend();
+        readsAndWrites.sendRequest(request());
+
+        for (int scan = 0; scan <= MAX_CONNECTIONS; scan++) {
+            readsAndWrites.sendRequest(request());
+            readsAndWrites.sendRequest(request().withMethod("POST"));
+            clock.advance(IDLE_LIMIT.multipliedBy(5));
+        }
+
+        assertThat(reusedConnectionIds()).hasSize(2 * (MAX_CONNECTIONS + 1)).containsOnly(reusedConnectionIds().get(0));
+        assertThat(plainSends()).hasSize(1);
+    }
+
+    @Test
+    void resendsAReadWhoseIdleConnectionTheServerClosedAndKeepsReusingTheOrigin() {
+        Http queued = idleClosingServer(request -> true);
+        queued.sendRequest(request());
+        queued.sendRequest(request());
+        clock.advance(SERVER_KEEP_ALIVE.plusSeconds(1));
+
+        HttpRequestResponse exchange = queued.sendRequest(request());
+        queued.sendRequest(request());
+
+        assertThat(exchange).isSameAs(http1Reply);
+        assertThat(plainSends()).extracting(sent -> sent.headerValue("Connection")).containsExactly("close", "close");
+        assertThat(reusedConnectionIds()).hasSize(3);
+    }
+
+    @Test
+    void opensMoreConnectionsThanTheCapWhenTheServerClosedTheIdleOnesItsReadsTried() {
+        Http queued = idleClosingServer(request -> true);
+        queued.sendRequest(request());
+
+        for (int send = 0; send < 2 * MAX_CONNECTIONS + 4; send++) {
+            queued.sendRequest(request());
+            clock.advance(SERVER_KEEP_ALIVE.plusSeconds(1));
+        }
+
+        assertThat(reusedConnectionIds().stream().distinct()).hasSizeGreaterThan(MAX_CONNECTIONS);
+    }
+
+    @Test
     void answersAReadTakenFreshButSentAfterTheServerClosedItsIdleConnection() {
         Http queued = queuedBehindAScanQueue(request -> true);
         queued.sendRequest(request());
@@ -335,30 +407,72 @@ class ConnectionReusingHttpTest {
     }
 
     @Test
-    void neverResendsAReusedRequestThatGotNoResponseAndClosesLaterSends() {
+    void neverResendsAReusedRequestThatGotNoResponseAndRetiresOnlyItsConnection() {
+        HttpRequestResponse noResponse = HttpRequestResponse.httpRequestResponse(request(), null);
         when(delegate.sendRequest(any(HttpRequest.class))).thenReturn(http1Reply);
-        when(delegate.sendRequest(any(HttpRequest.class), eq(HttpMode.HTTP_1), anyString())).thenReturn(null);
+        when(delegate.sendRequest(any(HttpRequest.class), eq(HttpMode.HTTP_1), anyString()))
+                .thenReturn(noResponse)
+                .thenReturn(http1Reply);
+
+        http.sendRequest(request());
+        assertThat(http.sendRequest(request())).isSameAs(noResponse);
+        http.sendRequest(request());
+        http.sendRequest(request());
+
+        assertThat(plainSends()).hasSize(1);
+        assertThat(reusedConnectionIds()).hasSize(3).containsOnlyOnce(reusedConnectionIds().get(0));
+    }
+
+    @Test
+    void retiresOnlyTheConnectionOfAReusedSendThatBurpLeftWithoutAnExchange() {
+        when(delegate.sendRequest(any(HttpRequest.class))).thenReturn(http1Reply);
+        when(delegate.sendRequest(any(HttpRequest.class), eq(HttpMode.HTTP_1), anyString()))
+                .thenReturn(null)
+                .thenReturn(http1Reply);
 
         http.sendRequest(request());
         assertThat(http.sendRequest(request())).isNull();
         http.sendRequest(request());
 
-        verify(delegate, times(1)).sendRequest(any(HttpRequest.class), eq(HttpMode.HTTP_1), anyString());
-        assertThat(plainSends()).extracting(sent -> sent.headerValue("Connection")).containsExactly("close", "close");
+        assertThat(plainSends()).hasSize(1);
+        assertThat(reusedConnectionIds()).hasSize(2).doesNotHaveDuplicates();
     }
 
     @Test
-    void treatsAnEmptyReplyOnAReusedConnectionAsNoResponseAndClosesLaterSends() {
+    void treatsAnEmptyReplyOnAConnectionIdleLongerThanTheLimitAsNoResponseAndClosesLaterSends() {
         HttpRequestResponse empty = HttpRequestResponse.httpRequestResponse(request(), BurpEmptyResponse.create());
         when(delegate.sendRequest(any(HttpRequest.class))).thenReturn(http1Reply);
-        when(delegate.sendRequest(any(HttpRequest.class), eq(HttpMode.HTTP_1), anyString())).thenReturn(empty);
+        when(delegate.sendRequest(any(HttpRequest.class), eq(HttpMode.HTTP_1), anyString()))
+                .thenReturn(http1Reply)
+                .thenAnswer(invocation -> {
+                    clock.advance(IDLE_LIMIT.multipliedBy(2));
+                    return empty;
+                });
 
+        http.sendRequest(request());
         http.sendRequest(request());
         assertThat(http.sendRequest(request())).isSameAs(empty);
         http.sendRequest(request());
 
-        verify(delegate, times(1)).sendRequest(any(HttpRequest.class), eq(HttpMode.HTTP_1), anyString());
+        verify(delegate, times(2)).sendRequest(any(HttpRequest.class), eq(HttpMode.HTTP_1), anyString());
         assertThat(plainSends()).extracting(sent -> sent.headerValue("Connection")).containsExactly("close", "close");
+    }
+
+    @Test
+    void retiresOnlyTheConnectionOfAnEmptyReplyThatCameBackBeforeItCouldHaveIdled() {
+        HttpRequestResponse empty = HttpRequestResponse.httpRequestResponse(request(), BurpEmptyResponse.create());
+        when(delegate.sendRequest(any(HttpRequest.class))).thenReturn(http1Reply);
+        when(delegate.sendRequest(any(HttpRequest.class), eq(HttpMode.HTTP_1), anyString()))
+                .thenReturn(empty)
+                .thenReturn(http1Reply);
+
+        http.sendRequest(request());
+        assertThat(http.sendRequest(request())).isSameAs(empty);
+        http.sendRequest(request());
+        http.sendRequest(request());
+
+        assertThat(plainSends()).hasSize(1);
+        assertThat(reusedConnectionIds()).hasSize(3).containsOnlyOnce(reusedConnectionIds().get(0));
     }
 
     @Test
@@ -384,6 +498,22 @@ class ConnectionReusingHttpTest {
 
         verify(delegate, times(1)).sendRequest(any(HttpRequest.class), eq(HttpMode.HTTP_1), anyString());
         assertThat(plainSends()).hasSize(2);
+    }
+
+    @Test
+    void retiresOnlyTheConnectionOnWhichBurpRefusedAStreamedReplyAndKeepsReusingTheOrigin() {
+        when(delegate.sendRequest(any(HttpRequest.class))).thenReturn(http1Reply);
+        when(delegate.sendRequest(any(HttpRequest.class), eq(HttpMode.HTTP_1), anyString()))
+                .thenThrow(new IllegalStateException("Streaming response received"))
+                .thenReturn(http1Reply);
+
+        http.sendRequest(request());
+        assertThatThrownBy(() -> http.sendRequest(request())).hasMessage("Streaming response received");
+        http.sendRequest(request());
+        http.sendRequest(request());
+
+        assertThat(plainSends()).hasSize(1);
+        assertThat(reusedConnectionIds()).hasSize(3).containsOnlyOnce(reusedConnectionIds().get(0));
     }
 
     @Test
@@ -554,7 +684,25 @@ class ConnectionReusingHttpTest {
                     ? HttpRequestResponse.httpRequestResponse(request(), BurpEmptyResponse.create())
                     : http1Reply;
         });
-        return ConnectionReusingHttp.around(delegate, new ConnectionReuse(request -> false, resendable, clock));
+        return ConnectionReusingHttp.around(delegate, new ConnectionReuse(request -> false, resendable, STREAM_REFUSAL, clock));
+    }
+
+    private Http reusingWith(Predicate<HttpRequest> resendable) {
+        return ConnectionReusingHttp.around(delegate, new ConnectionReuse(request -> false, resendable, STREAM_REFUSAL, clock));
+    }
+
+    private Http idleClosingServer(Predicate<HttpRequest> resendable) {
+        Map<String, Instant> lastReplyByConnection = new HashMap<>();
+        when(delegate.sendRequest(any(HttpRequest.class))).thenReturn(http1Reply);
+        when(delegate.sendRequest(any(HttpRequest.class), eq(HttpMode.HTTP_1), anyString())).thenAnswer(invocation -> {
+            Instant lastReply = lastReplyByConnection.put(invocation.getArgument(2), clock.instant());
+            boolean closedByServer = lastReply != null
+                    && Duration.between(lastReply, clock.instant()).compareTo(SERVER_KEEP_ALIVE) > 0;
+            return closedByServer
+                    ? HttpRequestResponse.httpRequestResponse(request(), BurpEmptyResponse.create())
+                    : http1Reply;
+        });
+        return reusingWith(resendable);
     }
 
     private void answerEveryReusedSend() {

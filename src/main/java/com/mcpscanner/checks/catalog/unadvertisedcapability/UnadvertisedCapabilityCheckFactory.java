@@ -11,7 +11,8 @@ public final class UnadvertisedCapabilityCheckFactory implements CheckFactory {
     @Override
     public McpCheck create(CheckServices services) {
         CheckLog log = new CheckLog(services.eventLog(), UnadvertisedCapabilityDescriptor.DESCRIPTOR.id());
-        return new UnadvertisedCapabilityCheck(new CapabilityHostTrial(new ProbeSessions(services.authStrategy()),
+        return new UnadvertisedCapabilityCheck(new CapabilityHostTrial(
+                new ProbeSessions(services.authStrategy(), services.streamingFallbacks()),
                 new UnadvertisedCapabilityIssues(UnadvertisedCapabilityDescriptor.DESCRIPTOR),
                 services.scanSelections(), log));
     }

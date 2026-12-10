@@ -3,7 +3,6 @@ package com.mcpscanner.proxy;
 import com.mcpscanner.mcp.BoundedBodyReader;
 
 import java.io.ByteArrayOutputStream;
-import java.io.IOException;
 import java.net.http.HttpResponse;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
@@ -37,8 +36,7 @@ final class BoundedPostBodySubscriber implements HttpResponse.BodySubscriber<Str
             if (chunk.remaining() > BoundedBodyReader.MAX_RESPONSE_BYTES - receivedBytes) {
                 finished = true;
                 subscription.cancel();
-                delegate.onError(new IOException("Upstream response exceeded "
-                        + BoundedBodyReader.MAX_RESPONSE_BYTES + " bytes"));
+                delegate.onError(BoundedBodyReader.oversizedResponse());
                 return;
             }
             receivedBytes += chunk.remaining();

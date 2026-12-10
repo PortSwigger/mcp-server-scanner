@@ -45,7 +45,7 @@ public final class SettingsPanel extends JPanel {
                     + "to reply.";
     static final String PASSIVE_SCAN_LABEL = "Passively scan responses the extension receives";
     private static final String PASSIVE_SCAN_EXPLANATION =
-            "Sends every reply the extension receives to Burp's passive scan, so passive checks and "
+            "Sends every reply the extension receives, up to 256 KB, to Burp's passive scan, so passive checks and "
                     + "extensions such as secret scanners see MCP output too.";
     private static final String BURP_NETWORKING_EXPLANATION =
             "On: MCP requests use Burp's TLS, client certificate and upstream proxy settings; SSE streams "

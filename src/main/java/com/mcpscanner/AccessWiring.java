@@ -31,7 +31,6 @@ import com.mcpscanner.checks.api.AccessLedger;
 import com.mcpscanner.checks.api.PrincipalRoster;
 import com.mcpscanner.checks.api.crossidentity.IdentityIssue;
 import com.mcpscanner.checks.api.crossidentity.SyntheticPrincipals;
-import com.mcpscanner.checks.shared.session.StreamingFallback;
 import com.mcpscanner.client.McpScannerSession;
 import com.mcpscanner.identity.IdentityRosterSource;
 import com.mcpscanner.identity.discovery.IdentityListings;
@@ -150,7 +149,7 @@ final class AccessWiring {
         McpScannerSession session = connection.scannerSession();
         return IdentityBinding.routedWhen(policy::handlesAuthentication, IdentityBinding.choosing(policy::legacySse,
                 IdentityBinding.VIA_PROXY, new DirectIdentityBinding(
-                        StreamingFallback.outsideBurp().around(connection.burpHttp()),
+                        connection.streamingFallbacks().outsideBurp().around(connection.burpHttp()),
                         () -> Optional.ofNullable(session.sessionId()), foundation.eventLog()::warn)));
     }
 

@@ -1,5 +1,6 @@
 package com.mcpscanner.client;
 
+import com.mcpscanner.logging.Counted;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.mcpscanner.config.ResourceCap;
 import com.mcpscanner.logging.McpEventLog;
@@ -173,6 +174,6 @@ public class McpDiscoveryClient {
     private void report(String method, ListOutcome<?> outcome) {
         outcome.error().ifPresent(error -> logFailure(method + " failed: " + error.describe(), error));
         outcome.truncation().ifPresent(truncation -> eventLog.warn(method + " is incomplete after "
-                + outcome.items().size() + " items: " + truncation.describe()));
+                + Counted.of(outcome.items().size(), "item") + ": " + truncation.describe()));
     }
 }

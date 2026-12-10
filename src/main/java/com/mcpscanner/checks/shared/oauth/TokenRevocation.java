@@ -1,5 +1,6 @@
 package com.mcpscanner.checks.shared.oauth;
 
+import com.mcpscanner.logging.Counted;
 import com.mcpscanner.logging.McpEventLog;
 
 import java.net.URI;
@@ -60,7 +61,7 @@ public final class TokenRevocation {
 
     private void logLeft(String clientId, List<IssuedToken> left, String cause) {
         String types = left.stream().map(IssuedToken::typeHint).collect(Collectors.joining(", "));
-        eventLog.error(left.size() + " OAuth token(s) (" + types + ") left live on " + HttpUris.origin(tokenEndpoint)
+        eventLog.error(Counted.of(left.size(), "OAuth token") + " (" + types + ") left live on " + HttpUris.origin(tokenEndpoint)
                 + " for client_id " + clientId + " (" + cause + "); revoke them or delete the client manually");
     }
 }

@@ -24,6 +24,16 @@ final class BoundReceivedExchanges implements ReceivedExchanges {
     }
 
     @Override
+    public long exchangeLimit() {
+        return bound.exchangeLimit();
+    }
+
+    @Override
+    public void oversized() {
+        bound.oversized();
+    }
+
+    @Override
     public void unbuilt(RuntimeException failure) {
         bound.unbuilt(failure);
     }

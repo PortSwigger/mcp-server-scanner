@@ -8,6 +8,7 @@ import burp.api.montoya.http.HttpMode;
 import burp.api.montoya.http.HttpService;
 import burp.api.montoya.http.RequestOptions;
 import burp.api.montoya.http.handler.HttpHandler;
+import burp.api.montoya.http.message.HttpRequestResponse;
 import burp.api.montoya.http.message.requests.HttpRequest;
 import burp.api.montoya.internal.ObjectFactoryLocator;
 import burp.api.montoya.logging.Logging;
@@ -28,6 +29,7 @@ import com.mcpscanner.scan.ScanMode;
 import com.mcpscanner.scan.ScanPlanner;
 import com.mcpscanner.scan.ScanTarget;
 import com.mcpscanner.scan.request.AdvertisedAuthorizationServer;
+import com.mcpscanner.scan.request.GeneratedScan;
 import com.mcpscanner.scan.request.ServerCapabilities;
 import com.mcpscanner.testutil.ClientCertificateBurpHttp;
 import com.mcpscanner.testutil.HandlerRoutedBurpHttp;
@@ -61,6 +63,7 @@ final class WiredExtension implements AutoCloseable {
 
     private final MontoyaApi api = mock(MontoyaApi.class, RETURNS_DEEP_STUBS);
     private final Http http = mock(Http.class);
+    private volatile java.util.function.Predicate<HttpRequest> unansweredByBurp = request -> false;
     private final List<AuditIssue> siteMap = new CopyOnWriteArrayList<>();
     private final List<String> burpOutput = new CopyOnWriteArrayList<>();
     private final List<String> burpErrors = new CopyOnWriteArrayList<>();
@@ -107,6 +110,10 @@ final class WiredExtension implements AutoCloseable {
         when(burpSiteMap.issues(nullable(SiteMapFilter.class))).thenAnswer(invocation -> List.copyOf(siteMap));
         routeThroughBurpRefusingStreams();
         wire();
+    }
+
+    void leaveUnansweredByBurp(java.util.function.Predicate<HttpRequest> unanswered) {
+        unansweredByBurp = unanswered;
     }
 
     MontoyaApi api() {
@@ -159,17 +166,23 @@ final class WiredExtension implements AutoCloseable {
     }
 
     ScanActivity scanTool(McpToolDefinition tool) {
-        McpScannerSession session = connection.scannerSession();
-        ScanPlanner planner = new ScanPlanner(scanning.generationSettings(), ServerCapabilities::none,
-                session::negotiatedProtocolVersion, AdvertisedAuthorizationServer::none,
+        return scan(planner(ServerCapabilities.none()).planItem(new ScanTarget.Tool(tool)), RUN_BOUND);
+    }
+
+    ScanPlanner planner(ServerCapabilities capabilities) {
+        return new ScanPlanner(scanning.generationSettings(), () -> capabilities,
+                connection.scannerSession()::negotiatedProtocolVersion, AdvertisedAuthorizationServer::none,
                 scanning.scanOwnerArguments());
+    }
+
+    ScanActivity scan(GeneratedScan generated, Duration bound) {
+        McpScannerSession session = connection.scannerSession();
         McpScanLauncher launcher = scanning.scanLauncher();
-        access.confirmations().confirm(List.of(tool));
-        RunningScan scan = launcher.captureScan(ScanMode.MCP_ONLY, session.resolvedEndpoint(),
-                planner.planItem(new ScanTarget.Tool(tool)),
+        access.confirmations().confirm(generated.invokedTools());
+        RunningScan scan = launcher.captureScan(ScanMode.MCP_ONLY, session.resolvedEndpoint(), generated,
                 CredentialedHeaders.of(session::scannerHeaders, access.authHolder().get()),
                 launcher.captureConnection()).get();
-        await().atMost(RUN_BOUND).until(scan::isFinished);
+        await().atMost(bound).until(scan::isFinished);
         return scan.activity();
     }
 
@@ -210,8 +223,11 @@ final class WiredExtension implements AutoCloseable {
                 .thenAnswer(invocation -> burp.sendRequest(invocation.getArgument(0, HttpRequest.class),
                         invocation.getArgument(1, HttpMode.class), invocation.getArgument(2, String.class)));
         when(http.sendRequest(any(HttpRequest.class), any(RequestOptions.class)))
-                .thenAnswer(invocation -> burp.sendRequest(invocation.getArgument(0, HttpRequest.class),
-                        invocation.getArgument(1, RequestOptions.class)));
+                .thenAnswer(invocation -> unansweredByBurp.test(invocation.getArgument(0, HttpRequest.class))
+                        ? HttpRequestResponse.httpRequestResponse(
+                                invocation.getArgument(0, HttpRequest.class), null)
+                        : burp.sendRequest(invocation.getArgument(0, HttpRequest.class),
+                                invocation.getArgument(1, RequestOptions.class)));
     }
 
     private HttpRequest routedByTheExtensionsHandler(HttpRequest request) {

@@ -7,7 +7,6 @@ import burp.api.montoya.scanner.audit.insertionpoint.AuditInsertionPoint;
 import burp.api.montoya.scanner.audit.issues.AuditIssue;
 import com.mcpscanner.checks.api.CheckDescriptor;
 import com.mcpscanner.checks.api.CheckLog;
-import com.mcpscanner.checks.api.ConnectionScoped;
 import com.mcpscanner.checks.api.InsertionPointCheck;
 import com.mcpscanner.checks.api.RateLimitedProbing;
 import com.mcpscanner.checks.api.SkipReason;
@@ -15,6 +14,7 @@ import com.mcpscanner.checks.api.SkipSubject;
 import com.mcpscanner.checks.issue.IssueIdentity;
 import com.mcpscanner.checks.shared.field.InsertionPointNames;
 import com.mcpscanner.checks.shared.session.StreamingFallback;
+import com.mcpscanner.checks.shared.session.StreamingFallbacks;
 import com.mcpscanner.logging.McpEventLog;
 import com.mcpscanner.mcp.BurpNativeJsonRpcFields;
 import com.mcpscanner.mcp.McpRequestDetector;
@@ -22,7 +22,7 @@ import com.mcpscanner.mcp.McpRequestDetector;
 import java.util.List;
 import java.util.Optional;
 
-public final class SqlInjectionCheck implements InsertionPointCheck, ConnectionScoped {
+public final class SqlInjectionCheck implements InsertionPointCheck {
 
     private static final SkipReason NOT_MCP = SkipReason.notApplicable("not an MCP request");
     private static final SkipReason UNREPLIED_BASELINE =
@@ -34,7 +34,7 @@ public final class SqlInjectionCheck implements InsertionPointCheck, ConnectionS
     private static final SkipReason UNRESPONSIVE = SkipReason.transportFailure(
             ProbeField.UNANSWERED_PROBES_BEFORE_GIVING_UP + " consecutive probes got no response");
 
-    private final StreamingFallback streamedReplies = StreamingFallback.outsideBurp();
+    private final StreamingFallback streamedReplies;
     private final CheckLog log;
     private final RateLimitedProbing rateLimited;
     private final InsertionPointNames insertionPointNames;
@@ -43,20 +43,26 @@ public final class SqlInjectionCheck implements InsertionPointCheck, ConnectionS
     private final SqlInjectionIssues issues = new SqlInjectionIssues(SqlInjectionDescriptor.DESCRIPTOR);
 
     public SqlInjectionCheck(BurpNativeJsonRpcFields burpNativeFields, McpEventLog eventLog) {
-        this(new Canaries(), burpNativeFields, eventLog);
+        this(burpNativeFields, eventLog, StreamingFallbacks.standalone().outsideBurp());
+    }
+
+    public SqlInjectionCheck(BurpNativeJsonRpcFields burpNativeFields, McpEventLog eventLog,
+                             StreamingFallback streamedReplies) {
+        this(new Canaries(), burpNativeFields, eventLog, streamedReplies);
     }
 
     SqlInjectionCheck(Canaries canaries, BurpNativeJsonRpcFields burpNativeFields, McpEventLog eventLog) {
+        this(canaries, burpNativeFields, eventLog, StreamingFallbacks.standalone().outsideBurp());
+    }
+
+    private SqlInjectionCheck(Canaries canaries, BurpNativeJsonRpcFields burpNativeFields, McpEventLog eventLog,
+                              StreamingFallback streamedReplies) {
+        this.streamedReplies = streamedReplies;
         this.log = new CheckLog(eventLog, SqlInjectionDescriptor.DESCRIPTOR.id());
         this.rateLimited = new RateLimitedProbing(log);
         this.insertionPointNames = new InsertionPointNames(burpNativeFields);
         this.equivalence = new EquivalenceProbe(canaries);
         this.confirmation = new Confirmation(equivalence, new StatementControl(canaries));
-    }
-
-    @Override
-    public void clearConnectionState() {
-        streamedReplies.forgetStreamedRoutes();
     }
 
     @Override
@@ -123,5 +129,10 @@ public final class SqlInjectionCheck implements InsertionPointCheck, ConnectionS
         if (field.unresponsive()) {
             log.notRun(field.described(), UNRESPONSIVE);
         }
+    }
+
+    @Override
+    public int seedCallsPerRun() {
+        return 6;
     }
 }

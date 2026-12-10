@@ -42,6 +42,7 @@ public final class StreamingCampaignServer implements AutoCloseable {
     private final Streamed streamed;
     private final HttpServer server;
     private final List<String> calls = new CopyOnWriteArrayList<>();
+    private final List<String> toolCallBodies = new CopyOnWriteArrayList<>();
     private final Set<String> liveSessions = ConcurrentHashMap.newKeySet();
     private final List<String> issuedSessions = new CopyOnWriteArrayList<>();
     private final List<String> deletedSessions = new CopyOnWriteArrayList<>();
@@ -102,6 +103,10 @@ public final class StreamingCampaignServer implements AutoCloseable {
         return List.copyOf(calls);
     }
 
+    public List<String> toolCallBodies() {
+        return List.copyOf(toolCallBodies);
+    }
+
     private void serve(HttpExchange exchange) throws IOException {
         try (exchange) {
             if (keepsSessions && "DELETE".equals(exchange.getRequestMethod())) {
@@ -126,6 +131,9 @@ public final class StreamingCampaignServer implements AutoCloseable {
     }
 
     private void answer(HttpExchange exchange, JsonNode request) throws IOException {
+        if ("tools/call".equals(request.path("method").asText())) {
+            toolCallBodies.add(request.toString());
+        }
         String message = "{\"jsonrpc\":\"2.0\",\"id\":" + request.path("id") + ","
                 + resultFor(request, caller(exchange)) + "}";
         if (streamed.streams(request.path("method").asText())) {

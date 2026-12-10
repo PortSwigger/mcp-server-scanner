@@ -2,6 +2,7 @@ package com.mcpscanner.ui;
 
 import com.mcpscanner.client.ConnectResult;
 import com.mcpscanner.client.TransportType;
+import com.mcpscanner.mcp.McpResourceDefinition;
 import com.mcpscanner.mcp.ServerMetadata;
 import com.mcpscanner.ui.detail.DetailSession;
 import com.mcpscanner.testutil.MontoyaTestFactory;
@@ -56,6 +57,40 @@ class InventoryPanelsSessionTest {
         inventory.clear();
 
         assertEveryDetailPanelSees(DetailSession.none());
+    }
+
+    @Test
+    void scanTicksSurviveADisconnectAndReconnectToTheSameEndpoint() {
+        inventory.connectedTo("http://localhost/mcp");
+        inventory.populate(itemsResult("notes://a", "notes://b"));
+        inventory.resources().getTableModel().setValueAt(false, 0, 0);
+        inventory.clear();
+
+        inventory.connectedTo("http://localhost/mcp");
+        inventory.populate(itemsResult("notes://a", "notes://b", "notes://c"));
+
+        assertThat(inventory.resources().selectedResources()).extracting(McpResourceDefinition::uri)
+                .containsExactly("notes://b", "notes://c");
+    }
+
+    @Test
+    void aDifferentEndpointStartsWithDefaultScanTicks() {
+        inventory.connectedTo("http://localhost/mcp");
+        inventory.populate(itemsResult("notes://a", "notes://b"));
+        inventory.resources().getTableModel().setValueAt(false, 0, 0);
+        inventory.clear();
+
+        inventory.connectedTo("http://other.example/mcp");
+        inventory.populate(itemsResult("notes://a", "notes://b"));
+
+        assertThat(inventory.resources().selectedResources()).extracting(McpResourceDefinition::uri)
+                .containsExactly("notes://a", "notes://b");
+    }
+
+    private static ConnectResult itemsResult(String... uris) {
+        List<McpResourceDefinition> resources = java.util.Arrays.stream(uris)
+                .map(uri -> new McpResourceDefinition(uri, uri, null, null)).toList();
+        return new ConnectResult(List.of(), resources, List.of(), List.of(), ServerMetadata.empty());
     }
 
     private void assertEveryDetailPanelSees(DetailSession session) {

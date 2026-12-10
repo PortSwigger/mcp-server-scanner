@@ -1,5 +1,6 @@
 package com.mcpscanner.access.mining;
 
+import com.mcpscanner.logging.Counted;
 import com.mcpscanner.checks.api.Principal;
 import com.mcpscanner.identity.OwnedValueStore;
 import com.mcpscanner.logging.McpEventLog;
@@ -110,7 +111,7 @@ public final class AccessMining {
     private MiningReport mine(MiningRun run, MiningPlan plan, MiningSettings settings, MiningListener listener,
                               WriteCallApproval approval) {
         try {
-            log.info("Collecting IDs started for " + plan.principals().size() + " users and " + Principal.ANONYMOUS_NAME);
+            log.info("Collecting IDs started for " + Counted.of(plan.principals().size(), "user") + " and " + Principal.ANONYMOUS_NAME);
             GeneratedArgumentNotes.of(plan.inventory().tools()).forEach(line -> log.warn("Collecting IDs: " + line));
             MiningResult result = new AccessMiner(sender, settings, sendWorkers.get())
                     .mine(plan.inventory(), plan.principals(),

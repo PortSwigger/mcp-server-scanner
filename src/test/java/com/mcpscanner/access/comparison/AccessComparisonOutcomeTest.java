@@ -48,7 +48,7 @@ class AccessComparisonOutcomeTest {
 
         assertThat(run.infoLines()).singleElement().asString()
                 .isEqualTo("Check access — tools/call get_note: outcomes anonymous=REFUSED, "
-                        + "identity-B=SAME_RESULT; 0 issue(s)");
+                        + "identity-B=SAME_RESULT; 0 issues");
     }
 
     @Test

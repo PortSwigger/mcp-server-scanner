@@ -30,4 +30,9 @@ class ResourceTableModel extends SelectableInventoryTableModel<McpResourceDefini
     protected String filterText(McpResourceDefinition resource) {
         return resource.uri() + " " + resource.name();
     }
+
+    @Override
+    protected Object tickKey(McpResourceDefinition resource) {
+        return resource.uri();
+    }
 }

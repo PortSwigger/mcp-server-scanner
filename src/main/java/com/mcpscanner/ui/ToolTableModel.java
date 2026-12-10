@@ -58,4 +58,9 @@ class ToolTableModel extends SelectableInventoryTableModel<McpToolDefinition> {
     protected String filterText(McpToolDefinition tool) {
         return tool.name();
     }
+
+    @Override
+    protected Object tickKey(McpToolDefinition tool) {
+        return tool.name();
+    }
 }

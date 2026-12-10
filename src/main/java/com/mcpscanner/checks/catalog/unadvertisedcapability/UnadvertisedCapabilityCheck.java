@@ -23,4 +23,9 @@ public final class UnadvertisedCapabilityCheck implements RetryingHostCheck {
     public List<HostTrial> trials() {
         return trials;
     }
+
+    @Override
+    public int seedCallsPerRun() {
+        return 0;
+    }
 }

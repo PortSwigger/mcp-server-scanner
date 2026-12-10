@@ -23,6 +23,7 @@ public class OAuthAuthorizationFlow {
     private final McpEventLog eventLog;
     private final IssuerMetadataResolver metadataResolver;
     private final ClientRegistrar clientRegistrar;
+    private final CancelledRegistrationCleanup cancelledRegistrations;
     private final BrowserAuthorizationSessions sessions;
     private final ClientIdentityProvider identityProvider;
     private final List<SignInListener> signInListeners = new CopyOnWriteArrayList<>();
@@ -52,6 +53,7 @@ public class OAuthAuthorizationFlow {
         this.identityProvider = identityProvider;
         this.metadataResolver = new IssuerMetadataResolver(new BurpMetadataClient(sender), guard, log);
         this.clientRegistrar = new ClientRegistrar(sender, guard, identityProvider, log);
+        this.cancelledRegistrations = new CancelledRegistrationCleanup(sender, log);
         this.sessions = new BrowserAuthorizationSessions(listenerFactory, browserLauncher,
                 new TokenEndpointClient(sender, gate), clock, log);
     }
@@ -69,7 +71,7 @@ public class OAuthAuthorizationFlow {
             AuthorizationServerMetadata metadata = metadataResolver.resolve(hints.issuer(), mcpResource, preDiscovered);
             ClientRegistration client = clientRegistrar.register(metadata, hints, callback, mcpResource);
             SharedOAuthSession session = sessions.open(mcpResource, hints, metadata, client, listener, callback);
-            OAuthTokens tokens = authenticate(session);
+            OAuthTokens tokens = authenticate(session, client, metadata);
             notifySignedIn(() -> signIn(mcpResource, metadata, client, callback, session), session);
             return new OAuthSession(tokens, client.clientId(), client.clientSecret(),
                     client.registrationAccessToken(), client.registrationClientUri(), session,
@@ -116,14 +118,19 @@ public class OAuthAuthorizationFlow {
         }
     }
 
-    private OAuthTokens authenticate(SharedOAuthSession session) {
+    private OAuthTokens authenticate(SharedOAuthSession session, ClientRegistration client,
+                                     AuthorizationServerMetadata metadata) {
         try {
             OAuthTokens tokens = session.authenticate();
             eventLog.info("Token exchange succeeded");
             session.scopeGrant().withheldWarning().ifPresent(eventLog::warn);
             return tokens;
         } catch (OAuthException failure) {
-            eventLog.error("OAuth callback rejected or token exchange failed: " + failure.getMessage());
+            if (Thread.currentThread().isInterrupted()) {
+                cancelledRegistrations.delete(client, metadata.getRegistrationEndpointURI());
+            } else {
+                eventLog.error("OAuth callback rejected or token exchange failed: " + failure.getMessage());
+            }
             throw failure;
         }
     }

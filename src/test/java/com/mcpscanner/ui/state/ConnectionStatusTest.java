@@ -46,6 +46,13 @@ class ConnectionStatusTest {
     }
 
     @Test
+    void connectedStatusCountsASingleToolInTheSingular() {
+        ConnectionStatus status = ConnectionStatus.connected(null, "mcp.example.com", null, 1);
+
+        assertThat(status.message()).isEqualTo("Connected to mcp.example.com · 1 tool");
+    }
+
+    @Test
     void connectedStatusShowsResolvedTransportAndProtocolVersion() {
         ConnectionStatus status = ConnectionStatus.connected(null, "mcp.example.com", null, 5)
                 .withNegotiatedProtocol(TransportType.MODERN_HTTP, "2025-11-25");
@@ -102,6 +109,18 @@ class ConnectionStatusTest {
         ConnectionStatus s = ConnectionStatus.scanEnded(new ScanOutcome(2, false, 14), "Target › Issues");
         assertThat(s.message()).isEqualTo("Scan finished · 2 issues · Results in Target › Issues · 14 Collaborator "
                 + "payloads still being watched for up to 15 min; late issues will be added to the site map");
+    }
+
+    @Test
+    void rescanThatFindsOnlyIssuesAlreadyReportedSaysSoInsteadOfZeroIssues() {
+        ConnectionStatus s = ConnectionStatus.scanEnded(new ScanOutcome(0, false, 0, 3), "Target › Issues");
+        assertThat(s.message()).isEqualTo("Scan finished · 0 new issues (3 already reported) · Results in Target › Issues");
+    }
+
+    @Test
+    void rescanCountsNewIssuesAndOneAlreadyReported() {
+        ConnectionStatus s = ConnectionStatus.scanEnded(new ScanOutcome(1, false, 0, 1), "Target › Issues");
+        assertThat(s.message()).isEqualTo("Scan finished · 1 new issue (1 already reported) · Results in Target › Issues");
     }
 
     @Test

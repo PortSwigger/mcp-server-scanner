@@ -67,6 +67,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -376,16 +377,80 @@ class McpScannerTabUxTest {
     }
 
     @Test
-    void pressingEnterInTheEndpointFieldConnects() throws Exception {
+    void pressingEnterInTheEndpointFieldConnectsOnce() throws Exception {
+        when(fixture.clientManager.connect(any())).thenReturn(McpScannerTabFixture.emptyInventory());
+        McpScannerTab tab = fromEdt(fixture::newTab);
         onEdt(() -> {
-            McpScannerTab tab = fixture.newTab();
             fixture.useAuth(AuthTypeNames.NONE);
-            endpointField(tab).setText("ftp://mcp.example.com/mcp");
-
+            endpointField(tab).setText(ENDPOINT);
             endpointField(tab).postActionEvent();
-
-            assertThat(statusText(tab)).isEqualTo("Connect failed: Endpoint must use http or https");
         });
+        awaitConnectLabel(tab, "Disconnect");
+        flushEdt();
+
+        verify(fixture.clientManager, times(1)).connect(any());
+    }
+
+    @Test
+    void pressingEnterWhileConnectIsDisabledDoesNothing() throws Exception {
+        McpScannerTab tab = fromEdt(fixture::newTab);
+        onEdt(() -> {
+            fixture.useAuth(AuthTypeNames.BEARER);
+            endpointField(tab).setText(ENDPOINT);
+            assertThat(connectButton(tab).isEnabled()).isFalse();
+            endpointField(tab).postActionEvent();
+        });
+        flushEdt();
+
+        onEdt(() -> assertThat(connectButton(tab).getText()).isEqualTo("Connect"));
+        verify(fixture.clientManager, never()).connect(any());
+    }
+
+    @Test
+    void pressingEnterWhileConnectedDoesNotDisconnect() throws Exception {
+        McpScannerTab tab = fixture.connected(McpScannerTabFixture.emptyInventory());
+        onEdt(() -> endpointField(tab).postActionEvent());
+        flushEdt();
+
+        onEdt(() -> assertThat(connectButton(tab).getText()).isEqualTo("Disconnect"));
+        verify(fixture.clientManager, times(1)).connect(any());
+    }
+
+    @Test
+    void pressingEnterWhileConnectingDoesNotCancel() throws Exception {
+        CompletableFuture<Void> gate = new CompletableFuture<>();
+        McpScannerTab tab = fixture.connecting(gate);
+        onEdt(() -> endpointField(tab).postActionEvent());
+        flushEdt();
+
+        onEdt(() -> assertThat(connectButton(tab).getText()).isEqualTo("Cancel"));
+        gate.complete(null);
+        awaitConnectLabel(tab, "Disconnect");
+        verify(fixture.clientManager, times(1)).connect(any());
+    }
+
+    @Test
+    void connectTooltipSaysEnterInTheEndpointFieldConnects() throws Exception {
+        McpScannerTab tab = fromEdt(fixture::newTab);
+        onEdt(() -> endpointField(tab).setText(ENDPOINT));
+        flushEdt();
+
+        onEdt(() -> assertThat(connectButton(tab).getToolTipText())
+                .isEqualTo("Connect to the configured MCP server (Enter in the endpoint field)"));
+    }
+
+    @Test
+    void typingAnEndpointWhileDetectingAutomaticallySendsNothing() throws Exception {
+        McpScannerTab tab = fromEdt(fixture::newTab);
+        onEdt(() -> {
+            for (char typed : ENDPOINT.toCharArray()) {
+                endpointField(tab).replaceSelection(String.valueOf(typed));
+            }
+        });
+        flushEdt();
+
+        onEdt(() -> assertThat(connectButton(tab).getText()).isEqualTo("Connect"));
+        verify(fixture.clientManager, never()).connect(any());
     }
 
     @Test

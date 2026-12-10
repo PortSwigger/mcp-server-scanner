@@ -4,8 +4,9 @@ import org.junit.jupiter.api.Test;
 
 import javax.swing.JScrollPane;
 import javax.swing.SwingUtilities;
-import javax.swing.text.BadLocationException;
-import java.awt.geom.Rectangle2D;
+import java.awt.Rectangle;
+import java.awt.event.InputEvent;
+import java.awt.event.MouseEvent;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -58,14 +59,83 @@ class HangingIndentLogTest {
         AtomicReference<String> text = new AtomicReference<>();
         SwingUtilities.invokeAndWait(() -> {
             HangingIndentLog log = new HangingIndentLog(PREFIX.length());
-            HangingIndentLog.Line second = log.replaceAll(List.of("first\n", "second\n")).get(1);
-            HangingIndentLog.Line third = log.appendLine("third\nfourth\n");
+            WrappedLines.Line second = log.replaceAll(List.of("first\n", "second\n")).get(1);
+            WrappedLines.Line third = log.appendLine("third\nfourth\n");
             log.appendLine("fifth\n");
-            log.remove(second);
-            log.remove(third);
+            WrappedLines.Line sixth = log.appendLine("sixth\n");
+            log.appendLine("seventh\n");
+            log.removeAll(List.of(sixth, third, second));
             text.set(log.getText());
         });
-        assertThat(text.get().lines()).containsExactly("first", "fifth");
+        assertThat(text.get().lines()).containsExactly("first", "fifth", "seventh");
+    }
+
+    @Test
+    void aDraggedSelectionCopiesTheTextBetweenItsEnds() throws Exception {
+        AtomicReference<String> selected = new AtomicReference<>();
+        SwingUtilities.invokeAndWait(() -> {
+            HangingIndentLog log = new HangingIndentLog(PREFIX.length());
+            JScrollPane scroll = new JScrollPane(log);
+            log.replaceAll(List.of("first line\n", "second line\n", "third line\n"));
+            layOut(scroll, 600);
+            drag(log, log.boundsOf(0, 6), log.boundsOf(2, 5));
+            selected.set(log.getSelectedText());
+        });
+        assertThat(selected.get()).isEqualTo("line\nsecond line\nthird");
+    }
+
+    @Test
+    void selectAllCopiesEveryLine() throws Exception {
+        AtomicReference<String> selected = new AtomicReference<>();
+        SwingUtilities.invokeAndWait(() -> {
+            HangingIndentLog log = new HangingIndentLog(PREFIX.length());
+            log.replaceAll(List.of("first\n", "second\n"));
+            log.selectAll();
+            selected.set(log.getSelectedText());
+        });
+        assertThat(selected.get()).isEqualTo("first\nsecond\n");
+    }
+
+    @Test
+    void aSelectionSurvivesAppendsAndTheEvictionOfOtherLines() throws Exception {
+        AtomicReference<String> selected = new AtomicReference<>();
+        SwingUtilities.invokeAndWait(() -> {
+            HangingIndentLog log = new HangingIndentLog(PREFIX.length());
+            JScrollPane scroll = new JScrollPane(log);
+            WrappedLines.Line oldest = log.replaceAll(List.of("oldest\n", "kept line\n")).get(0);
+            layOut(scroll, 600);
+            drag(log, log.boundsOf(1, 0), log.boundsOf(1, 4));
+            log.appendLine("newest\n");
+            log.removeAll(List.of(oldest));
+            selected.set(log.getSelectedText());
+        });
+        assertThat(selected.get()).isEqualTo("kept");
+    }
+
+    @Test
+    void evictingASelectedLineDropsTheSelection() throws Exception {
+        AtomicReference<String> selected = new AtomicReference<>();
+        SwingUtilities.invokeAndWait(() -> {
+            HangingIndentLog log = new HangingIndentLog(PREFIX.length());
+            JScrollPane scroll = new JScrollPane(log);
+            WrappedLines.Line oldest = log.replaceAll(List.of("oldest\n", "next\n")).get(0);
+            layOut(scroll, 600);
+            drag(log, log.boundsOf(0, 0), log.boundsOf(1, 2));
+            log.removeAll(List.of(oldest));
+            selected.set(log.getSelectedText());
+        });
+        assertThat(selected.get()).isEmpty();
+    }
+
+    private static void drag(HangingIndentLog log, Rectangle from, Rectangle to) {
+        log.dispatchEvent(mouse(log, MouseEvent.MOUSE_PRESSED, from));
+        log.dispatchEvent(mouse(log, MouseEvent.MOUSE_DRAGGED, to));
+        log.dispatchEvent(mouse(log, MouseEvent.MOUSE_RELEASED, to));
+    }
+
+    private static MouseEvent mouse(HangingIndentLog log, int id, Rectangle at) {
+        return new MouseEvent(log, id, System.currentTimeMillis(), InputEvent.BUTTON1_DOWN_MASK,
+                at.x + 1, at.y + at.height / 2, 1, false, MouseEvent.BUTTON1);
     }
 
     private static void layOut(JScrollPane scroll, int width) {
@@ -77,12 +147,7 @@ class HangingIndentLogTest {
     }
 
     private static boolean wraps(HangingIndentLog log, int urlStart) {
-        try {
-            Rectangle2D urlBegins = log.modelToView2D(urlStart);
-            Rectangle2D urlEnds = log.modelToView2D(log.getDocument().getLength() - 2);
-            return urlEnds.getY() > urlBegins.getY();
-        } catch (BadLocationException impossible) {
-            throw new IllegalStateException(impossible);
-        }
+        int last = log.getText().length() - 2;
+        return log.boundsOf(0, last).y > log.boundsOf(0, urlStart).y;
     }
 }

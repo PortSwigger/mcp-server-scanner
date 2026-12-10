@@ -33,8 +33,12 @@ final class InvocationRunner {
     }
 
     private List<AuditIssue> report(ScanRun run, CheckInvocation invocation) {
-        return tally.collecting(() -> issues.report(invocation.check()::consolidateIssues,
-                issuesOf(invocation.run(run.instrumented().http()))));
+        return tally.collecting(() -> {
+            List<AuditIssue> found = issuesOf(invocation.run(run.instrumented().http()));
+            List<AuditIssue> added = issues.report(invocation.check()::consolidateIssues, found);
+            run.scan().alreadyReported(found.size() - added.size());
+            return added;
+        });
     }
 
     private void recordFailure(EngineScan scan, CheckInvocation invocation, String reason) {

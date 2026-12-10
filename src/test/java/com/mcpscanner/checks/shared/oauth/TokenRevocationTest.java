@@ -55,7 +55,7 @@ class TokenRevocationTest {
         revocation(Optional.of(REVOKE)).revoke("client-1", TOKENS);
 
         verify(eventLog).error(argThat(message -> message.contains("https://as.example")
-                && message.contains("client_id client-1") && message.contains("2 OAuth token(s)")));
+                && message.contains("client_id client-1") && message.contains("2 OAuth tokens")));
     }
 
     @Test
@@ -78,7 +78,7 @@ class TokenRevocationTest {
 
         revocation(Optional.of(REVOKE)).revoke("client-1", TOKENS);
 
-        verify(eventLog).error(argThat(message -> message.contains("1 OAuth token(s) (refresh_token)")
+        verify(eventLog).error(argThat(message -> message.contains("1 OAuth token (refresh_token)")
                 && message.contains("client_id client-1")));
     }
 
@@ -88,7 +88,7 @@ class TokenRevocationTest {
 
         assertThat(server.sent()).isEmpty();
         verify(eventLog).error(argThat(message -> message.contains("no revocation endpoint")
-                && message.contains("2 OAuth token(s)")));
+                && message.contains("2 OAuth tokens")));
     }
 
     @Test

@@ -37,7 +37,7 @@ record EngineRun(EngineScan scan) implements OutcomeReportingScan {
     public void whenCompleted(Consumer<ScanOutcome> listener) {
         scan.completion().thenAccept(progress ->
                 listener.accept(new ScanOutcome(progress.issuesReported(), progress.cancelled(),
-                        progress.watchedPayloads())));
+                        progress.watchedPayloads(), progress.issuesAlreadyReported())));
     }
 
     @Override

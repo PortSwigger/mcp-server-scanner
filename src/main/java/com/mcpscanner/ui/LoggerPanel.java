@@ -17,8 +17,7 @@ import javax.swing.JScrollBar;
 import javax.swing.JScrollPane;
 import javax.swing.ScrollPaneConstants;
 import java.awt.BorderLayout;
-import java.awt.Toolkit;
-import java.awt.datatransfer.StringSelection;
+import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
@@ -28,14 +27,13 @@ import java.util.function.Consumer;
 public final class LoggerPanel extends JPanel {
 
     private static final int AUTO_SCROLL_THRESHOLD_PX = 2;
-    private static final int MAX_ENTRIES = 1000;
 
     private final HangingIndentLog textArea = new HangingIndentLog(LogLine.PREFIX_COLUMNS);
     private final JScrollPane scrollPane;
-    private final RetainedLogEntries entries = new RetainedLogEntries(MAX_ENTRIES);
+    private final RetainedLogEntries entries = new RetainedLogEntries();
     private final JComboBox<LogLevelFilter> levelFilter = new JComboBox<>(LogLevelFilter.values());
     private final JButton clearButton = SwingHtmlGuard.button("Clear");
-    private final Map<LogEntry, HangingIndentLog.Line> shownLines = new IdentityHashMap<>();
+    private final Map<LogEntry, WrappedLines.Line> shownLines = new IdentityHashMap<>();
     private final CoalescingEdtQueue<LogEntry> arrivals = new CoalescingEdtQueue<>(this::appendOnEdt);
     private final McpEventLog eventLog;
     private final Consumer<LogEntry> logListener = arrivals::offer;
@@ -71,10 +69,10 @@ public final class LoggerPanel extends JPanel {
         row.setLayout(new BoxLayout(row, BoxLayout.LINE_AXIS));
 
         JButton copyButton = SwingHtmlGuard.button("Copy all");
-        copyButton.addActionListener(e -> copyAll());
+        copyButton.addActionListener(e -> textArea.copyAll());
 
         clearButton.addActionListener(e -> clear());
-        Tooltips.set(levelFilter, "Show only entries of this level");
+        Tooltips.set(levelFilter, "Show entries of this level and above");
         levelFilter.setMaximumSize(levelFilter.getPreferredSize());
         JLabel showLabel = SwingHtmlGuard.label("Show:");
         showLabel.setLabelFor(levelFilter);
@@ -92,32 +90,31 @@ public final class LoggerPanel extends JPanel {
 
     private void appendOnEdt(List<LogEntry> arrived) {
         boolean wasAtBottom = isScrolledToBottom();
-        arrived.forEach(this::append);
+        List<WrappedLines.Line> evicted = new ArrayList<>();
+        arrived.forEach(entry -> append(entry, evicted));
+        textArea.removeAll(evicted);
         if (wasAtBottom) {
-            textArea.setCaretPosition(textArea.getDocument().getLength());
+            textArea.scrollToEnd();
         }
     }
 
-    private void append(LogEntry entry) {
-        entries.add(entry).ifPresent(this::forget);
+    private void append(LogEntry entry, List<WrappedLines.Line> evictedLines) {
+        List<LogEntry> evicted = entries.add(entry);
         if (selectedFilter().accepts(entry.level())) {
             shownLines.put(entry, textArea.appendLine(LogLine.of(entry)));
         }
-    }
-
-    private void forget(LogEntry evicted) {
-        Optional.ofNullable(shownLines.remove(evicted)).ifPresent(textArea::remove);
+        evicted.forEach(gone -> Optional.ofNullable(shownLines.remove(gone)).ifPresent(evictedLines::add));
     }
 
     private void rerender() {
         LogLevelFilter filter = selectedFilter();
         List<LogEntry> shown = entries.snapshot().stream().filter(entry -> filter.accepts(entry.level())).toList();
-        List<HangingIndentLog.Line> lines = textArea.replaceAll(shown.stream().map(LogLine::of).toList());
+        List<WrappedLines.Line> lines = textArea.replaceAll(shown.stream().map(LogLine::of).toList());
         shownLines.clear();
         for (int index = 0; index < shown.size(); index++) {
             shownLines.put(shown.get(index), lines.get(index));
         }
-        textArea.setCaretPosition(textArea.getDocument().getLength());
+        textArea.scrollToEnd();
     }
 
     private void clear() {
@@ -132,10 +129,5 @@ public final class LoggerPanel extends JPanel {
     private boolean isScrolledToBottom() {
         JScrollBar vbar = scrollPane.getVerticalScrollBar();
         return (vbar.getValue() + vbar.getVisibleAmount()) >= vbar.getMaximum() - AUTO_SCROLL_THRESHOLD_PX;
-    }
-
-    private void copyAll() {
-        StringSelection selection = new StringSelection(textArea.getText());
-        Toolkit.getDefaultToolkit().getSystemClipboard().setContents(selection, selection);
     }
 }

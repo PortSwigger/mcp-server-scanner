@@ -94,6 +94,10 @@ public final class AccessPanel extends JPanel implements TitledPanel {
         return title;
     }
 
+    public void connectedTo(String endpoint) {
+        ticks.connectedTo(endpoint);
+    }
+
     public void dispose() {
         services.matrix().removeListener(matrixChanged);
         signInFailures.removeListener(matrixChanged);

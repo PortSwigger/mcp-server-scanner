@@ -9,7 +9,6 @@ import com.mcpscanner.ui.widgets.ThemeColors;
 import com.mcpscanner.ui.widgets.Tooltips;
 import javax.swing.BorderFactory;
 import javax.swing.Box;
-import javax.swing.JButton;
 import javax.swing.JComboBox;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
@@ -106,7 +105,6 @@ final class ConnectionHeader extends JPanel {
         FadedWhenDisabled.install(endpointField);
         FadedWhenDisabled.install(transportCombo);
         Tooltips.set(endpointField, "MCP server URL, e.g. https://mcp.example.com/mcp. Press Enter to connect.");
-        endpointField.addActionListener(event -> clickIfEnabled(connectButton));
         Tooltips.set(transportCombo, "Auto tries the newest MCP HTTP transport, then older HTTP, then legacy SSE");
         connectButton.setMnemonic('C');
         connectHint.setForeground(ThemeColors.muted());
@@ -116,12 +114,6 @@ final class ConnectionHeader extends JPanel {
         primaryHint.setVisible(false);
         pickerSlot.setOpaque(false);
         promptSlot.setBorder(BorderFactory.createEmptyBorder(0, EDGE, GAP, EDGE));
-    }
-
-    private static void clickIfEnabled(JButton button) {
-        if (button.isEnabled()) {
-            button.doClick();
-        }
     }
 
 

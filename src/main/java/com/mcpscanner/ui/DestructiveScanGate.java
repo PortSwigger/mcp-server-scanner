@@ -3,6 +3,7 @@ package com.mcpscanner.ui;
 import com.mcpscanner.config.ExtensionConfigStore;
 import com.mcpscanner.mcp.McpToolDefinition;
 import com.mcpscanner.scan.MinedArguments;
+import com.mcpscanner.scan.ToolCallEstimate;
 
 import java.awt.Component;
 import java.util.List;
@@ -42,13 +43,18 @@ public final class DestructiveScanGate {
     }
 
     public boolean confirm(Component parent, List<McpToolDefinition> tools, String endpoint, MinedArguments mined) {
+        return confirm(parent, tools, endpoint, mined, ToolCallEstimate.NONE);
+    }
+
+    public boolean confirm(Component parent, List<McpToolDefinition> tools, String endpoint, MinedArguments mined,
+                           ToolCallEstimate calls) {
         List<McpToolDefinition> writes = DestructiveScanPolicy.nonReadOnly(tools);
         if (mined.presentIn(writes)) {
-            return prompt.askLines(parent, wording.minedLines(writes, mined)).proceed();
+            return prompt.askLines(parent, wording.minedLines(writes, mined, calls)).proceed();
         }
         if (!DestructiveScanPolicy.requiresConfirmation(tools, memory.remembered(endpoint))) {
             return true;
         }
-        return memory.confirm(endpoint, () -> wording.ask(prompt, parent, writes));
+        return memory.confirm(endpoint, () -> wording.ask(prompt, parent, writes, calls));
     }
 }

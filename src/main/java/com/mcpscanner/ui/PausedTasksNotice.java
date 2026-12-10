@@ -19,9 +19,11 @@ final class PausedTasksNotice {
     private final Supplier<ScanMode> mode;
     private final McpScanLauncher launcher;
     private final McpEventLog eventLog;
+    private final Runnable refreshed;
     private final WarningBanner banner = new WarningBanner(MESSAGE, SwingHtmlGuard.button(RESUME));
 
-    PausedTasksNotice(Supplier<ScanMode> mode, McpScanLauncher launcher, McpEventLog eventLog) {
+    PausedTasksNotice(Supplier<ScanMode> mode, McpScanLauncher launcher, McpEventLog eventLog, Runnable refreshed) {
+        this.refreshed = Objects.requireNonNull(refreshed);
         this.mode = Objects.requireNonNull(mode);
         this.launcher = Objects.requireNonNull(launcher);
         this.eventLog = Objects.requireNonNull(eventLog);
@@ -39,6 +41,7 @@ final class PausedTasksNotice {
             eventLog.warn(MESSAGE);
         }
         banner.setVisible(paused);
+        refreshed.run();
     }
 
     private void resume() {

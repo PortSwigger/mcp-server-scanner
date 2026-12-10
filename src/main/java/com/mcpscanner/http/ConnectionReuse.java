@@ -14,23 +14,32 @@ public final class ConnectionReuse {
     static final String CONNECTION_ID = "mcp-scanner";
 
     private static final Predicate<HttpRequest> NEVER = request -> false;
+    private static final Predicate<RuntimeException> NO_STREAM_REFUSALS = failure -> false;
 
     private final OriginConnections origins = new OriginConnections();
     private final KeptAliveConnections keptAlive;
     private final Predicate<HttpRequest> answeredLocally;
     private final Predicate<HttpRequest> resendable;
+    private final Predicate<RuntimeException> streamRefusal;
 
     public ConnectionReuse(Predicate<HttpRequest> answeredLocally) {
         this(answeredLocally, NEVER);
     }
 
     public ConnectionReuse(Predicate<HttpRequest> answeredLocally, Predicate<HttpRequest> resendable) {
-        this(answeredLocally, resendable, Clock.systemUTC());
+        this(answeredLocally, resendable, NO_STREAM_REFUSALS);
     }
 
-    ConnectionReuse(Predicate<HttpRequest> answeredLocally, Predicate<HttpRequest> resendable, Clock clock) {
+    public ConnectionReuse(Predicate<HttpRequest> answeredLocally, Predicate<HttpRequest> resendable,
+                           Predicate<RuntimeException> streamRefusal) {
+        this(answeredLocally, resendable, streamRefusal, Clock.systemUTC());
+    }
+
+    ConnectionReuse(Predicate<HttpRequest> answeredLocally, Predicate<HttpRequest> resendable,
+                    Predicate<RuntimeException> streamRefusal, Clock clock) {
         this.answeredLocally = Objects.requireNonNull(answeredLocally);
         this.resendable = Objects.requireNonNull(resendable);
+        this.streamRefusal = Objects.requireNonNull(streamRefusal);
         this.keptAlive = new KeptAliveConnections(clock);
     }
 
@@ -69,7 +78,7 @@ public final class ConnectionReuse {
 
     private HttpRequestResponse reusing(SendPath path, HttpService origin, HttpRequest request,
                                         ConnectionSender sender) {
-        Optional<KeptAliveConnections.Lease> lease = keptAlive.take(path, origin);
+        Optional<KeptAliveConnections.Lease> lease = keptAlive.take(path, origin, resendable.test(request));
         if (lease.isEmpty()) {
             return sender.fresh(ConnectionClose.on(request));
         }
@@ -85,16 +94,35 @@ public final class ConnectionReuse {
                                           HttpRequest request, ConnectionSender sender) {
         try {
             HttpRequestResponse exchange = sender.reusing(request, lease.connectionId());
-            if (answered(exchange)) {
-                keptAlive.putBack(path, origin, lease);
-            } else {
-                origins.reuseFailed(origin);
-            }
+            settle(path, origin, lease, exchange);
             return exchange;
         } catch (RuntimeException failure) {
-            origins.reuseFailed(origin);
+            if (!lease.revived() && !streamRefusal.test(failure)) {
+                origins.reuseFailed(origin);
+            }
             throw failure;
         }
+    }
+
+    private void settle(SendPath path, HttpService origin, KeptAliveConnections.Lease lease,
+                        HttpRequestResponse exchange) {
+        if (answered(exchange)) {
+            keptAlive.putBack(path, origin, lease);
+        } else if (emptyReply(exchange) && keptAlive.idledPastTheLimit(lease)) {
+            closedByServer(origin, lease);
+        }
+    }
+
+    private void closedByServer(HttpService origin, KeptAliveConnections.Lease lease) {
+        if (lease.revived()) {
+            keptAlive.closedByServer(origin, lease);
+        } else {
+            origins.reuseFailed(origin);
+        }
+    }
+
+    private static boolean emptyReply(HttpRequestResponse exchange) {
+        return exchange != null && exchange.response() != null && EmptyResponse.is(exchange.response());
     }
 
     private static boolean answered(HttpRequestResponse exchange) {

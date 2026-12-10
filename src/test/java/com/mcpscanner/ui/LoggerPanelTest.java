@@ -6,11 +6,10 @@ import org.junit.jupiter.api.Test;
 
 import javax.swing.JButton;
 import javax.swing.JComboBox;
-import javax.swing.JTextPane;
-import javax.swing.text.Element;
-import javax.swing.text.StyleConstants;
+import java.awt.Rectangle;
 import javax.swing.SwingUtilities;
 
+import static com.mcpscanner.logging.RetainedLogEntries.LINES;
 import static java.time.Duration.ofMillis;
 import static java.time.Duration.ofSeconds;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -52,13 +51,7 @@ class LoggerPanelTest {
         LoggerPanel panel = new LoggerPanel(log);
         SwingUtilities.invokeAndWait(() -> {});
 
-        JTextPane pane = textArea(panel);
-        Element paragraph = pane.getStyledDocument().getParagraphElement(0);
-        float left = StyleConstants.getLeftIndent(paragraph.getAttributes());
-        float first = StyleConstants.getFirstLineIndent(paragraph.getAttributes());
-        int prefixWidth = pane.getFontMetrics(pane.getFont()).charWidth('0') * LogLine.PREFIX_COLUMNS;
-        assertThat(left).isEqualTo((float) prefixWidth);
-        assertThat(first).isEqualTo((float) -prefixWidth);
+        assertThat(continuationIndent(panel, "drawer")).isEqualTo(prefixWidth(textArea(panel)));
     }
 
     @Test
@@ -67,14 +60,36 @@ class LoggerPanelTest {
         LoggerPanel panel = new LoggerPanel(log);
 
         log.info("first");
-        log.info("second");
+        log.info("second message that will wrap in a narrow drawer");
         await().atMost(ofSeconds(2)).until(() -> textArea(panel).getText().contains("second"));
         SwingUtilities.invokeAndWait(() -> {});
 
-        JTextPane pane = textArea(panel);
-        int secondLine = pane.getText().indexOf("second");
-        Element paragraph = pane.getStyledDocument().getParagraphElement(secondLine);
-        assertThat(StyleConstants.getFirstLineIndent(paragraph.getAttributes())).isNegative();
+        assertThat(continuationIndent(panel, "drawer")).isEqualTo(prefixWidth(textArea(panel)));
+    }
+
+    private static int continuationIndent(LoggerPanel panel, String word) throws Exception {
+        int[] indent = new int[1];
+        SwingUtilities.invokeAndWait(() -> {
+            panel.setSize(LogLine.PREFIX_COLUMNS * 20, 300);
+            panel.doLayout();
+            SwingTree.descendants(panel).forEach(java.awt.Component::doLayout);
+            panel.validate();
+            HangingIndentLog view = textArea(panel);
+            String[] lines = view.getText().split("\\R");
+            int index = lines.length - 1;
+            Rectangle first = view.boundsOf(index, 0);
+            int offset = 0;
+            while (offset < lines[index].length() && view.boundsOf(index, offset).y == first.y) {
+                offset++;
+            }
+            Rectangle wrapped = view.boundsOf(index, offset);
+            indent[0] = wrapped.y > first.y && offset <= lines[index].indexOf(word) ? wrapped.x - first.x : -1;
+        });
+        return indent[0];
+    }
+
+    private static int prefixWidth(HangingIndentLog view) {
+        return view.getFontMetrics(view.getFont()).charWidth('0') * LogLine.PREFIX_COLUMNS;
     }
 
     @Test
@@ -119,7 +134,7 @@ class LoggerPanelTest {
 
         assertThat(textArea(panel).getText()).doesNotContain("routine");
         levelFilter(panel).setSelectedItem(LogLevelFilter.INFO);
-        assertThat(textArea(panel).getText()).contains("routine").doesNotContain("broken");
+        assertThat(textArea(panel).getText()).contains("routine", "broken");
     }
 
     @Test
@@ -127,13 +142,12 @@ class LoggerPanelTest {
         McpEventLog log = new McpEventLog(null);
         LoggerPanel panel = new LoggerPanel(log);
 
-        for (int line = 0; line <= 1000; line++) {
+        for (int line = 0; line <= LINES; line++) {
             log.info("line " + line);
         }
-        await().atMost(ofSeconds(5)).until(() -> textArea(panel).getText().contains("line 1000"));
-        SwingUtilities.invokeAndWait(() -> {});
+        awaitLine(panel, "line " + LINES);
 
-        assertThat(textArea(panel).getText().lines()).hasSize(1000)
+        assertThat(textArea(panel).getText().lines()).hasSize(LINES)
                 .first().asString().endsWith("line 1");
     }
 
@@ -164,12 +178,12 @@ class LoggerPanelTest {
         LoggerPanel panel = new LoggerPanel(log);
 
         log.kept("Scan started");
-        for (int line = 0; line <= 999; line++) {
+        for (int line = 0; line < LINES; line++) {
             log.info("line " + line);
         }
-        awaitLine(panel, "line 999");
+        awaitLine(panel, "line " + (LINES - 1));
 
-        assertThat(textArea(panel).getText().lines()).hasSize(1000)
+        assertThat(textArea(panel).getText().lines()).hasSize(LINES)
                 .first().asString().endsWith("Scan started");
         assertThat(textArea(panel).getText().lines()).element(1).asString().endsWith("line 1");
     }
@@ -181,33 +195,47 @@ class LoggerPanelTest {
 
         log.kept("Scan started");
         log.warn("metadata fetch failed: Unexpected character\n at [Source: REDACTED; line: 1]");
-        for (int line = 0; line <= 999; line++) {
+        for (int line = 0; line < LINES; line++) {
             log.info("line " + line);
         }
-        awaitLine(panel, "line 999");
+        awaitLine(panel, "line " + (LINES - 1));
 
         assertThat(textArea(panel).getText()).doesNotContain("[Source");
-        assertThat(textArea(panel).getText().lines()).hasSize(1000)
+        assertThat(textArea(panel).getText().lines()).hasSize(LINES)
                 .first().asString().endsWith("Scan started");
         assertThat(textArea(panel).getText().lines()).element(1).asString().endsWith("line 1");
     }
 
     @Test
-    void theDebugViewDropsTheDebugLinesThatAreEvicted() throws Exception {
+    void theInfoViewShowsInfoAndAboveButNoDebugLines() throws Exception {
         McpEventLog log = new McpEventLog(null);
         LoggerPanel panel = new LoggerPanel(log);
-        levelFilter(panel).setSelectedItem(LogLevelFilter.DEBUG);
+        levelFilter(panel).setSelectedItem(LogLevelFilter.INFO);
+
+        log.debug("decision");
+        log.info("Connected to MCP server");
+        log.warn("careful");
+        log.error("broken");
+        awaitLine(panel, "broken");
+
+        assertThat(textArea(panel).getText()).contains("Connected to MCP server", "careful", "broken")
+                .doesNotContain("decision");
+    }
+
+    @Test
+    void theFullViewDropsTheDebugLinesThatAreEvicted() throws Exception {
+        McpEventLog log = new McpEventLog(null);
+        LoggerPanel panel = new LoggerPanel(log);
 
         log.info("Connected to MCP server");
-        for (int line = 0; line < 1_500; line++) {
+        for (int line = 0; line < LINES + 500; line++) {
             log.debug("decision " + line);
         }
-        awaitLine(panel, "decision 1499");
+        awaitLine(panel, "decision " + (LINES + 499));
 
-        assertThat(textArea(panel).getText().lines()).hasSize(999)
-                .first().asString().endsWith("decision 501");
-        levelFilter(panel).setSelectedItem(LogLevelFilter.ALL);
-        assertThat(textArea(panel).getText()).contains("Connected to MCP server");
+        assertThat(textArea(panel).getText().lines()).hasSize(LINES)
+                .first().asString().endsWith("Connected to MCP server");
+        assertThat(textArea(panel).getText().lines()).element(1).asString().endsWith("decision 501");
     }
 
     @Test
@@ -223,9 +251,10 @@ class LoggerPanelTest {
         }
         awaitLine(panel, "decision 49999", ofSeconds(8));
 
-        assertThat(textArea(panel).getText().lines()).hasSize(1000)
+        assertThat(textArea(panel).getText().lines()).hasSize(LINES)
                 .first().asString().endsWith("connect 0");
-        assertThat(textArea(panel).getText().lines()).element(500).asString().endsWith("decision 49500");
+        assertThat(textArea(panel).getText().lines()).element(500).asString()
+                .endsWith("decision " + (50_000 - LINES + 500));
     }
 
     private static void awaitLine(LoggerPanel panel, String lastMessage) throws Exception {
@@ -253,8 +282,8 @@ class LoggerPanelTest {
         assertThat(textArea(panel).getText()).isEmpty();
     }
 
-    private static JTextPane textArea(LoggerPanel panel) {
-        return only(panel, JTextPane.class);
+    private static HangingIndentLog textArea(LoggerPanel panel) {
+        return only(panel, HangingIndentLog.class);
     }
 
     private static JComboBox<?> levelFilter(LoggerPanel panel) {

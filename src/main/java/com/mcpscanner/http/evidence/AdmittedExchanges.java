@@ -39,6 +39,16 @@ public final class AdmittedExchanges implements ReceivedExchanges {
     }
 
     @Override
+    public long exchangeLimit() {
+        return admitted.exchangeLimit();
+    }
+
+    @Override
+    public void oversized() {
+        admitted.oversized();
+    }
+
+    @Override
     public void unbuilt(RuntimeException failure) {
         unadmitted.accept(failure);
     }

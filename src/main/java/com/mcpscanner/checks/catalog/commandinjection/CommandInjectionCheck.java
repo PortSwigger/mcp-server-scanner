@@ -7,7 +7,6 @@ import burp.api.montoya.scanner.audit.insertionpoint.AuditInsertionPoint;
 import burp.api.montoya.scanner.audit.issues.AuditIssue;
 import com.mcpscanner.checks.api.CheckDescriptor;
 import com.mcpscanner.checks.api.CheckLog;
-import com.mcpscanner.checks.api.ConnectionScoped;
 import com.mcpscanner.checks.api.InsertionPointCheck;
 import com.mcpscanner.checks.api.LateIssueSink;
 import com.mcpscanner.checks.api.RateLimitedProbing;
@@ -17,13 +16,14 @@ import com.mcpscanner.checks.issue.IssueIdentity;
 import com.mcpscanner.checks.shared.collaborator.CollaboratorWatch;
 import com.mcpscanner.checks.shared.field.InsertionPointNames;
 import com.mcpscanner.checks.shared.session.StreamingFallback;
+import com.mcpscanner.checks.shared.session.StreamingFallbacks;
 import com.mcpscanner.mcp.BurpNativeJsonRpcFields;
 import com.mcpscanner.logging.McpEventLog;
 import com.mcpscanner.mcp.McpRequestDetector;
 
 import java.util.List;
 
-public final class CommandInjectionCheck implements InsertionPointCheck, ConnectionScoped {
+public final class CommandInjectionCheck implements InsertionPointCheck {
 
     private static final SkipReason NOT_MCP = SkipReason.notApplicable("not an MCP request");
     private static final SkipReason UNREPLIED_BASELINE =
@@ -33,7 +33,7 @@ public final class CommandInjectionCheck implements InsertionPointCheck, Connect
     private static final SkipReason UNRESPONSIVE = SkipReason.transportFailure(
             ProbeField.UNANSWERED_PROBES_BEFORE_GIVING_UP + " consecutive probes got no response");
 
-    private final StreamingFallback streamedReplies = StreamingFallback.outsideBurp();
+    private final StreamingFallback streamedReplies;
     private final CheckLog log;
     private final RateLimitedProbing rateLimited;
     private final CanarySource canaries;
@@ -49,11 +49,24 @@ public final class CommandInjectionCheck implements InsertionPointCheck, Connect
 
     public CommandInjectionCheck(CollaboratorWatch watch, LateIssueSink lateIssues,
                                  BurpNativeJsonRpcFields burpNativeFields, McpEventLog eventLog) {
-        this(CanarySource.random(), watch, lateIssues, burpNativeFields, eventLog);
+        this(watch, lateIssues, burpNativeFields, eventLog, StreamingFallbacks.standalone().outsideBurp());
+    }
+
+    public CommandInjectionCheck(CollaboratorWatch watch, LateIssueSink lateIssues,
+                                 BurpNativeJsonRpcFields burpNativeFields, McpEventLog eventLog,
+                                 StreamingFallback streamedReplies) {
+        this(CanarySource.random(), watch, lateIssues, burpNativeFields, eventLog, streamedReplies);
     }
 
     CommandInjectionCheck(CanarySource canaries, CollaboratorWatch watch, LateIssueSink lateIssues,
                           BurpNativeJsonRpcFields burpNativeFields, McpEventLog eventLog) {
+        this(canaries, watch, lateIssues, burpNativeFields, eventLog, StreamingFallbacks.standalone().outsideBurp());
+    }
+
+    CommandInjectionCheck(CanarySource canaries, CollaboratorWatch watch, LateIssueSink lateIssues,
+                          BurpNativeJsonRpcFields burpNativeFields, McpEventLog eventLog,
+                          StreamingFallback streamedReplies) {
+        this.streamedReplies = streamedReplies;
         this.log = new CheckLog(eventLog, CommandInjectionDescriptor.DESCRIPTOR.id());
         this.rateLimited = new RateLimitedProbing(log);
         this.canaries = canaries;
@@ -62,11 +75,6 @@ public final class CommandInjectionCheck implements InsertionPointCheck, Connect
         this.outOfBand = new OutOfBandShellProbe(watch, log);
         this.lateIssues = lateIssues;
         this.insertionPointNames = new InsertionPointNames(burpNativeFields);
-    }
-
-    @Override
-    public void clearConnectionState() {
-        streamedReplies.forgetStreamedRoutes();
     }
 
     @Override
@@ -133,5 +141,10 @@ public final class CommandInjectionCheck implements InsertionPointCheck, Connect
     private ProbeOutcome skipInBand(ProbeField field, SkipReason reason) {
         log.notRun("the in-band probes of " + field.described(), reason);
         return ProbeOutcome.inconclusive();
+    }
+
+    @Override
+    public int seedCallsPerRun() {
+        return 23;
     }
 }

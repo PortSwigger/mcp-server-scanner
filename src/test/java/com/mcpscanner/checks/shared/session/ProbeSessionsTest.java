@@ -97,7 +97,7 @@ class ProbeSessionsTest {
 
     @Test
     void appliesTheConfiguredResponseTimeoutToEveryProbeRequest() {
-        probeSessions = new ProbeSessions(() -> BEARER, Duration.ofSeconds(7));
+        probeSessions = new ProbeSessions(() -> BEARER, Duration.ofSeconds(7), StreamingFallbacks.standalone());
 
         open().terminate();
 

@@ -112,4 +112,9 @@ public final class DownstreamRouteEscapeCheck implements InsertionPointCheck {
         }
         return Optional.empty();
     }
+
+    @Override
+    public int seedCallsPerRun() {
+        return 20;
+    }
 }

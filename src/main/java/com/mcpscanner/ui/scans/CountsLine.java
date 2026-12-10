@@ -52,7 +52,7 @@ final class CountsLine extends JPanel {
         requests.setText(text.requests(snapshot.requests()));
         errorsLink.setText(text.errors(snapshot.errors().total()));
         errorsLink.setEnabled(snapshot.errors().total() > 0);
-        issueCount.setText(text.issueTotal(snapshot.issues()));
+        issueCount.setText(text.issueTotal(snapshot));
         severityCounts.forEach((severity, label) -> showSeverityCount(label, severity, snapshot.issues()));
     }
 

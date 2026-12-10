@@ -135,7 +135,7 @@ final class SseReplyDispatcher {
         List<String> evicted = pendingResponses.put(id, reply, budget);
         if (!evicted.isEmpty()) {
             eventLog.warn("Unclaimed SSE response buffer exceeded " + budget + " bytes; discarded "
-                    + evicted.size() + " oldest unmatched response(s). Raise the limit in Settings if "
+                    + evicted.size() + " oldest unmatched " + (evicted.size() == 1 ? "response" : "responses") + ". Raise the limit in Settings if "
                     + "scan requests time out.");
         }
     }

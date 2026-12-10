@@ -104,7 +104,7 @@ public class McpScannerExtension implements BurpExtension {
         ScanningWiring scanning = pro.scanning();
         return new ScanServices(scanning.scanLauncher(), scanning.checkRegistry(), foundation.checkSettings(),
                 scanning.generationSettings(), scanning.scanModeSetting(), DestructiveScanPrompt.modal(dialogOwner(api)),
-                scanning.scanOwnerArguments(), pro.signedInConsent().setting());
+                scanning.scanOwnerArguments(), pro.signedInConsent().setting(), scanning.toolCalls());
     }
 
     private static void installProfessionalUi(MontoyaApi api, ExtensionFoundation foundation,

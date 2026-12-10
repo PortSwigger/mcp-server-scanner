@@ -41,8 +41,15 @@ public final class AuthRequirementProbe {
 
     public AuthRequirement probe(URI mcpResource, ChallengeStrategy strategy) {
         boolean answered = false;
+        Optional<String> unreachable = Optional.empty();
         for (ChallengeSender sender : strategy.sendersFrom(post, streamGet)) {
-            Optional<ChallengeResponse> response = trySend(sender, mcpResource);
+            Optional<ChallengeResponse> response;
+            try {
+                response = sender.send(mcpResource);
+            } catch (RuntimeException failure) {
+                unreachable = unreachable.or(() -> UnreachableEndpoint.reason(failure, mcpResource));
+                response = Optional.empty();
+            }
             answered |= response.isPresent();
             if (response.isPresent() && response.get().requiresAuth()) {
                 return classify(response.get(), mcpResource);
@@ -51,15 +58,10 @@ public final class AuthRequirementProbe {
                 return new AuthRequirement.NotRequired();
             }
         }
-        return answered ? new AuthRequirement.NotRequired() : new AuthRequirement.Unsupported(NO_RESPONSE_REASON);
-    }
-
-    private static Optional<ChallengeResponse> trySend(ChallengeSender sender, URI mcpResource) {
-        try {
-            return sender.send(mcpResource);
-        } catch (RuntimeException unreachable) {
-            return Optional.empty();
+        if (answered) {
+            return new AuthRequirement.NotRequired();
         }
+        return new AuthRequirement.Unsupported(unreachable.orElse(NO_RESPONSE_REASON));
     }
 
     private AuthRequirement classify(ChallengeResponse response, URI mcpResource) {

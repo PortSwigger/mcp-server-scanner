@@ -40,7 +40,7 @@ class SseReplyReaderTest {
         ThreadPoolExecutor executor = executor();
         try (SseReplyReader reader = new SseReplyReader(stream, executor, Duration.ofSeconds(5))) {
             assertThatThrownBy(reader::nextEvent)
-                    .hasRootCauseMessage("SSE event exceeded response bound");
+                    .hasRootCauseMessage("Reply is larger than the 8388608-byte reply limit");
             assertThat(closed).isTrue();
             assertThat(bytesRead.get()).isLessThanOrEqualTo(BoundedBodyReader.MAX_RESPONSE_BYTES + 8192);
         } finally {
@@ -80,7 +80,7 @@ class SseReplyReaderTest {
         ThreadPoolExecutor executor = executor();
         try (SseReplyReader reader = new SseReplyReader(new ByteArrayInputStream(payload), executor,
                 Duration.ofSeconds(5))) {
-            assertThatThrownBy(reader::nextEvent).hasRootCauseMessage("SSE event exceeded response bound");
+            assertThatThrownBy(reader::nextEvent).hasRootCauseMessage("Reply is larger than the 8388608-byte reply limit");
         } finally {
             executor.shutdownNow();
         }

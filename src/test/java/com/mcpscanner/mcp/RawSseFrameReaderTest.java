@@ -45,8 +45,8 @@ class RawSseFrameReaderTest {
 
     @Test
     void aLineFeedArrivingAfterTheFrameIsNotCountedInTheNextFrame() throws IOException {
-        SseFrameReader reader = SseFrameReader.capturing(new NothingAvailable(stream("data: a\r\n\r\ndata: b\r\n\r\n")),
-                GENEROUS);
+        SseFrameReader reader = SseFrameReader.capturing(
+                new Arrivals("data: a\r\n\r", "\ndata: b\r\n\r", "\n"), GENEROUS);
 
         assertRaw(reader.nextRawFrame(), "data: a\r\n\r", "data: a\n\n");
         assertRaw(reader.nextRawFrame(), "data: b\r\n\r", "data: b\n\n");
@@ -92,10 +92,30 @@ class RawSseFrameReaderTest {
         return new ByteArrayInputStream(text.getBytes(StandardCharsets.UTF_8));
     }
 
-    private static final class NothingAvailable extends java.io.FilterInputStream {
+    private static final class Arrivals extends InputStream {
+        private final java.util.Deque<byte[]> arrivals = new java.util.ArrayDeque<>();
+        private InputStream current = InputStream.nullInputStream();
 
-        private NothingAvailable(InputStream in) {
-            super(in);
+        private Arrivals(String... arrivals) {
+            for (String arrival : arrivals) {
+                this.arrivals.add(arrival.getBytes(StandardCharsets.UTF_8));
+            }
+        }
+
+        @Override
+        public int read() throws IOException {
+            byte[] one = new byte[1];
+            return read(one, 0, 1) == -1 ? -1 : one[0] & 0xff;
+        }
+
+        @Override
+        public int read(byte[] target, int offset, int length) throws IOException {
+            int read = current.read(target, offset, length);
+            if (read > 0 || arrivals.isEmpty()) {
+                return read;
+            }
+            current = new ByteArrayInputStream(arrivals.poll());
+            return current.read(target, offset, length);
         }
 
         @Override

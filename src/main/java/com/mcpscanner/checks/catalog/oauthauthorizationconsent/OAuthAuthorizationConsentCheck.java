@@ -141,4 +141,9 @@ public final class OAuthAuthorizationConsentCheck implements HostCheck {
     private record AuditScope(HttpRequestResponse hostBase, Http http, OAuthHttp oauthHttp, OAuthSkipLog skips,
                               String mcpEndpoint) {
     }
+
+    @Override
+    public int seedCallsPerRun() {
+        return 0;
+    }
 }

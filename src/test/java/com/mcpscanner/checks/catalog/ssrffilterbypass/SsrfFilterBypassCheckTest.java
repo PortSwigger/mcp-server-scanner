@@ -401,6 +401,34 @@ class SsrfFilterBypassCheckTest {
     }
 
     @Test
+    void skipsTheOtherSchemeWhenTheFirstShowsNoAddressFilter() {
+        tool.refusing(host -> false).failingToConnectWith(url -> url.equals("http://127.0.0.1:8191/")
+                ? "<html>the target answering on its own port</html>" : "fetch failed: ConnectError");
+
+        List<AuditIssue> issues = new CheckUnderTest(Optional.of(tool.collaborator()), SsrfProbeSchemes.BOTH)
+                .audit(FETCH_CALL, URL_FIELD);
+
+        assertThat(issues).isEmpty();
+        assertThat(tool.received()).extracting(SsrfFilterBypassCheckTest::urlArgument)
+                .containsExactly("http://127.0.0.1:8191/", "http://127.0.0.1:1/");
+        assertThat(infoLines()).anyMatch(line -> line.contains("https probes skipped"));
+    }
+
+    @Test
+    void probesTheSchemeTheServerSpeaksFirst() {
+        tool.refusing(host -> false).failingToConnectWith(url -> url.equals("https://127.0.0.1:8191/")
+                ? "<html>the target answering on its own port</html>" : "fetch failed: ConnectError");
+
+        List<AuditIssue> issues = new CheckUnderTest(Optional.of(tool.collaborator()), SsrfProbeSchemes.BOTH)
+                .audit(FETCH_CALL, URL_FIELD, "https://mcp.example.test:8191/mcp");
+
+        assertThat(issues).isEmpty();
+        assertThat(tool.received()).extracting(SsrfFilterBypassCheckTest::urlArgument)
+                .containsExactly("https://127.0.0.1:8191/", "https://127.0.0.1:1/");
+        assertThat(infoLines()).anyMatch(line -> line.contains("http probes skipped"));
+    }
+
+    @Test
     void staysSilentOnAnUnfilteredFetcherThatEchoesTheCanonicalLoopbackUrl() {
         tool.refusing(host -> false).failingToConnectWith(url -> "Failed to fetch http://127.0.0.1:"
                 + url.replaceAll(".*:(\\d+)/$", "$1") + "/robots.txt due to a connection issue");

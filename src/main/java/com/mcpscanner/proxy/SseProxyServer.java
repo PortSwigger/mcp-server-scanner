@@ -7,6 +7,7 @@ import com.mcpscanner.mcp.ScannerSentinels;
 import com.mcpscanner.mcp.ServerPings;
 import com.mcpscanner.mcp.StreamingResponseReader;
 
+import com.mcpscanner.client.BurpStreamingResponseException;
 import com.mcpscanner.client.ConnectionLossWatch;
 import com.mcpscanner.client.McpScannerSession;
 import com.mcpscanner.client.RedirectFollowingTransport;
@@ -126,6 +127,10 @@ public class SseProxyServer extends NanoHTTPD {
         return routingKey;
     }
 
+    public void scanStarting() {
+        sseSessions.scanStarting();
+    }
+
     public Map<String, String> auditHeaders(Map<String, String> baseline) {
         return guard.auditHeaders(baseline);
     }
@@ -237,10 +242,12 @@ public class SseProxyServer extends NanoHTTPD {
                                           Map<String, String> headers, AuditRequest audit) throws Exception {
         try {
             return strategy.forward(request.rewrittenBody(), headers, audit);
-        } catch (ExpiredAuditException | InterruptedException notAnUpstreamFailure) {
+        } catch (ExpiredAuditException | InterruptedException | IllegalArgumentException notAnUpstreamFailure) {
             throw notAnUpstreamFailure;
         } catch (Exception upstreamFailure) {
-            lossWatch.failed();
+            if (!BurpStreamingResponseException.caused(upstreamFailure)) {
+                lossWatch.failed();
+            }
             throw upstreamFailure;
         }
     }
@@ -252,8 +259,29 @@ public class SseProxyServer extends NanoHTTPD {
         if (e instanceof InterruptedException) {
             return interrupted(strategy.label() + " request interrupted");
         }
-        scannerSession.eventLog().warn(strategy.label() + " error: " + e.getMessage());
-        return errorResponse(statusOf(502), strategy.label() + " error: " + e.getMessage());
+        String message = strategy.label() + " error: " + e.getMessage();
+        if (e instanceof IllegalArgumentException) {
+            scannerSession.eventLog().debug(strategy.label() + " refused a probe: " + e.getMessage());
+            return errorResponse(statusOf(502), message);
+        }
+        logFailure(message, e);
+        return upstreamFailure(message, e);
+    }
+
+    private static Response upstreamFailure(String message, Exception failure) {
+        Response response = errorResponse(statusOf(502), message);
+        if (!BurpStreamingResponseException.caused(failure)) {
+            response.addHeader(ScannerSentinels.NO_UPSTREAM_REPLY_HEADER, ScannerSentinels.SENTINEL_VALUE);
+        }
+        return response;
+    }
+
+    private void logFailure(String message, Exception failure) {
+        if (BurpStreamingResponseException.caused(failure)) {
+            scannerSession.eventLog().debug(message);
+        } else {
+            scannerSession.eventLog().warn(message);
+        }
     }
 
     private Response interrupted(String message) {

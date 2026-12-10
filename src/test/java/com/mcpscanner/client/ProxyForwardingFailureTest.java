@@ -50,7 +50,7 @@ class ProxyForwardingFailureTest {
         HttpResponse<String> response = sendThroughProxy();
 
         assertThat(response.statusCode()).isEqualTo(502);
-        assertThat(response.body()).contains("exceeded");
+        assertThat(response.body()).contains("Reply is larger than the 8388608-byte reply limit");
     }
 
     @Test

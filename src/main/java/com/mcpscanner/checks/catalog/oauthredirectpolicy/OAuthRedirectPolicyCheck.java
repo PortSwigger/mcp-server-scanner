@@ -118,4 +118,9 @@ public final class OAuthRedirectPolicyCheck implements HostCheck {
         return new ProbeContext(registrar, new OwnedClients(registrar),
                 new DeliveryProbe(authorizer, server.authorizationEndpoint()));
     }
+
+    @Override
+    public int seedCallsPerRun() {
+        return 0;
+    }
 }

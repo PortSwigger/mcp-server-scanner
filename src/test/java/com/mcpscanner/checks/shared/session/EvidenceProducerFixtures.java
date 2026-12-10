@@ -22,6 +22,6 @@ public final class EvidenceProducerFixtures {
         IllegalStateException refusal = new IllegalStateException("Streaming response received");
         when(burp.sendRequest(any(HttpRequest.class))).thenThrow(refusal);
         when(burp.sendRequest(any(HttpRequest.class), any(RequestOptions.class))).thenThrow(refusal);
-        return List.of(StreamingFallback.outsideBurp(EvidenceTarget.TIMEOUT).around(burp).sendRequest(probe));
+        return List.of(StreamingFallbacks.standalone().outsideBurp(EvidenceTarget.TIMEOUT).around(burp).sendRequest(probe));
     }
 }

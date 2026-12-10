@@ -120,6 +120,24 @@ class ScanBarRequestsAndPausedTasksTest {
                 .contains("Burp task execution is paused")));
     }
 
+    @Test
+    void resumingBurpTasksReplacesTheQueuedStatusWithStarted() throws Exception {
+        sendOnly(RequestFamily.PING);
+        when(fixture.scanLauncher.waitsForPausedTasks(ScanMode.MCP_AND_BURP)).thenReturn(true);
+        McpScannerTab tab = fixture.connected(inventory(List.of(UNTICKED)));
+        chooseMode(ScanMode.MCP_AND_BURP);
+        onEdt(() -> scanButton(tab).doClick());
+        await().atMost(ofSeconds(5)).untilAsserted(() -> onEdt(() ->
+                assertThat(statusText(tab)).startsWith("Scan queued: 1 protocol request")));
+        when(fixture.scanLauncher.waitsForPausedTasks(ScanMode.MCP_AND_BURP)).thenReturn(false);
+
+        onEdt(() -> notice(tab).actionButton().doClick());
+
+        onEdt(() -> assertThat(statusText(tab))
+                .startsWith("Scan started: 1 protocol request")
+                .doesNotContain("paused"));
+    }
+
     private void sendOnly(RequestFamily kept) {
         Arrays.stream(RequestFamily.values())
                 .forEach(family -> fixture.generationSettings.setEnabled(family, family == kept));

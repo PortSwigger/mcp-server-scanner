@@ -8,6 +8,7 @@ import com.mcpscanner.identity.ConnectedIdentity;
 import com.mcpscanner.identity.IdentityRole;
 import com.mcpscanner.identity.MinedValueOriginGuard;
 import com.mcpscanner.identity.credentials.CredentialOriginGuard;
+import com.mcpscanner.identity.credentials.CredentialsCleared;
 import com.mcpscanner.logging.McpEventLog;
 import com.mcpscanner.scan.MinedArguments;
 import com.mcpscanner.mcp.McpToolDefinition;
@@ -170,6 +171,7 @@ public class McpScannerTab extends JPanel {
     }
 
     public void shutdown() {
+        deps.burpNetworkingPrompt().withdraw();
         scanFeature.cancelRunningScans();
         serverConfigPanel.shutdown();
         eventLog.unsubscribe(errorAlert);
@@ -278,8 +280,8 @@ public class McpScannerTab extends JPanel {
     private void configureInventory() {
         SendToMenu sendTo = new SendToMenu(() -> sendToDestinations, this::sendToUnavailableReason,
                 deps.logging()::logToError, () -> sendToShortcuts.get());
-        inventory.bindSendTo(sendTo, new SendAllMenu(sendTo, new SendAllPrompt(deps.dialogOwner(), this)),
-                repeaterRequests());
+        SendAllMenu sendAll = new SendAllMenu(sendTo, new SendAllPrompt(deps.dialogOwner(), this), backgroundTasks);
+        inventory.bindSendTo(sendTo, sendAll, repeaterRequests());
         scanFeature.bindInventory();
         inventory.bindCompletion(ValueCompletion.forClient(clientManager, this::isConnected, deps.dialogOwner()));
         inventory.tools().setSelectionPersistence(configStore, this::activeEndpoint);
@@ -321,6 +323,7 @@ public class McpScannerTab extends JPanel {
         serverConfigPanel.setReadinessListener(this::onOAuthSettingsChanged);
         header.endpointField().getDocument().addDocumentListener(
                 new EndpointEditListener(header.endpointField(), this::onEndpointEdited));
+        header.endpointField().addActionListener(e -> connectOnEnter());
         header.endpointField().addFocusListener(new FocusAdapter() {
             @Override
             public void focusLost(FocusEvent event) {
@@ -411,14 +414,25 @@ public class McpScannerTab extends JPanel {
         requestConnect();
     }
 
-    private void commitEndpointOrigin() {
+    private void connectOnEnter() {
+        boolean idle = !(state instanceof UiConnectionState.Connecting || state instanceof UiConnectionState.Connected);
+        if (idle && header.connectButton().isEnabled()) {
+            header.connectButton().doClick();
+        }
+    }
+
+    private boolean commitEndpointOrigin() {
         minedValueOrigin.commit(header.endpointField().getText());
-        credentialOrigin.commit(header.endpointField().getText())
-                .ifPresent(cleared -> overlayStatus(ConnectionStatus.credentialsCleared(cleared.message())));
+        Optional<CredentialsCleared> cleared = credentialOrigin.commit(header.endpointField().getText());
+        cleared.ifPresent(credentials -> overlayStatus(ConnectionStatus.credentialsCleared(credentials.message())));
+        return cleared.isPresent();
     }
 
     private void requestConnect() {
-        commitEndpointOrigin();
+        if (commitEndpointOrigin() && connectAuth.connectNeed().isPresent()) {
+            refreshCredentialPrompt();
+            return;
+        }
         dispatch(attemptFactory.attemptFor(header.endpointField().getText(), selectedTransport(),
                 connectAuth.authType()));
     }
@@ -531,10 +545,16 @@ public class McpScannerTab extends JPanel {
         } else if (effect instanceof UiSideEffect.ClearAutoDiscoveredOAuthFields) {
             serverConfigPanel.oauthConfig().clearAutoDiscoveredOAuth();
         } else if (effect instanceof UiSideEffect.PopulateInventory populate) {
+            connectedTo(activeEndpoint());
             inventory.populate(populate.result());
         } else if (effect instanceof UiSideEffect.ClearInventory) {
             inventory.clear();
         }
+    }
+
+    private void connectedTo(String endpoint) {
+        inventory.connectedTo(endpoint);
+        accessPanel.ifPresent(panel -> panel.connectedTo(endpoint));
     }
 
     private void releaseConnectionAuth() {
@@ -561,6 +581,7 @@ public class McpScannerTab extends JPanel {
         recordConnectedUser(attempt, outcome);
         dispatch(new UiAction.ConnectSucceeded(outcome.result(), attempt.host(), status, outcome.oauthStrategy(),
                 identities.connectedAs(attempt.identityId(), connectionAuth)));
+        deps.burpNetworkingPrompt().withdraw();
         inventory.advertise(outcome.authorizationServer());
         replanScanButton();
         if (state instanceof UiConnectionState.Connected connected) {
@@ -591,6 +612,11 @@ public class McpScannerTab extends JPanel {
     private void onConnectFailed(String reason) {
         deps.logging().logToError("Connection failed: " + reason);
         eventLog.error("Connection failed: " + reason);
+        dispatch(new UiAction.ConnectFailed(reason));
+    }
+
+    private void onUntrustedCertificate(String reason) {
+        eventLog.debug("Connection failed: " + reason);
         dispatch(new UiAction.ConnectFailed(reason));
     }
 
@@ -664,6 +690,11 @@ public class McpScannerTab extends JPanel {
         @Override
         public void credentialsNeeded(String reason, CredentialNeed need) {
             onCredentialsNeeded(reason, need);
+        }
+
+        @Override
+        public void untrustedCertificate(String reason) {
+            onUntrustedCertificate(reason);
         }
 
         @Override

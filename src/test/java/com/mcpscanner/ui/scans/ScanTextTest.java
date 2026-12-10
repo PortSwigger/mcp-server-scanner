@@ -1,6 +1,7 @@
 package com.mcpscanner.ui.scans;
 
 import burp.api.montoya.scanner.audit.issues.AuditIssueSeverity;
+import com.mcpscanner.engine.AfterFinish;
 import com.mcpscanner.engine.RunningInvocation;
 import com.mcpscanner.engine.ScanErrors;
 import com.mcpscanner.engine.ScanProgress;
@@ -32,10 +33,63 @@ class ScanTextTest {
     }
 
     @Test
+    void saysHowManyInvocationsGotNoReplyFromTheServer() {
+        ScanSnapshot snapshot = ScanSnapshots.snapshot(1, ScanStatus.FINISHED, new ScanProgress(358, 358, 0, 0, false,
+                0, 0, AfterFinish.NONE, 120));
+
+        assertThat(text.summary(snapshot))
+                .isEqualTo("100% · 0 requests · 0 errors · 120 invocations without a reply from the server · 0 issues");
+    }
+
+    @Test
     void aScanWithNoIssuesOrPlannedWorkReadsZero() {
         ScanSnapshot snapshot = ScanSnapshots.snapshot(1, ScanStatus.RUNNING, new ScanProgress(0, 0, 0, 0, false));
 
         assertThat(text.summary(snapshot)).isEqualTo("0% · 0 requests · 0 errors · 0 issues");
+    }
+
+    @Test
+    void aRescanSaysItsIssuesWereAlreadyReported() {
+        ScanSnapshot snapshot = ScanSnapshots.snapshot(1, ScanStatus.FINISHED,
+                new ScanProgress(10, 10, 0, 0, false, 0, 3));
+
+        assertThat(text.summary(snapshot)).isEqualTo("100% · 0 requests · 0 errors · 0 new issues (3 already reported)");
+        assertThat(text.issueTotal(snapshot)).isEqualTo("0 new issues (3 already reported)");
+    }
+
+    @Test
+    void aFinishedScanShowsItsFinishLineCountsAndNamesWhatArrivedAfterIt() {
+        ScanSnapshot snapshot = ScanSnapshots.withFindings(1, ScanSnapshots.findings(3, Map.of()),
+                new ScanProgress(10, 10, 0, 2, false, 0, 6, new AfterFinish(1, 6)));
+
+        assertThat(text.issueTotal(snapshot))
+                .isEqualTo("2 new issues (6 already reported) · after it finished: 1 new issue (6 already reported)");
+    }
+
+    @Test
+    void lateIssuesOfARescanSayTheyAreNewEvenWhenNoneOfThemWasAlreadyReported() {
+        ScanSnapshot snapshot = ScanSnapshots.withFindings(1, ScanSnapshots.findings(18, Map.of()),
+                new ScanProgress(10, 10, 0, 6, false, 0, 5, new AfterFinish(12, 0)));
+
+        assertThat(text.issueTotal(snapshot))
+                .isEqualTo("6 new issues (5 already reported) · after it finished: 12 new issues");
+    }
+
+    @Test
+    void issuesAtFinishSayTheyAreNewWhenOnlyLateIssuesWereAlreadyReported() {
+        ScanSnapshot snapshot = ScanSnapshots.withFindings(1, ScanSnapshots.findings(3, Map.of()),
+                new ScanProgress(10, 10, 0, 2, false, 0, 0, new AfterFinish(1, 4)));
+
+        assertThat(text.issueTotal(snapshot))
+                .isEqualTo("2 new issues · after it finished: 1 new issue (4 already reported)");
+    }
+
+    @Test
+    void aFirstScanWithOnlyNewLateIssuesKeepsThePlainWording() {
+        ScanSnapshot snapshot = ScanSnapshots.withFindings(1, ScanSnapshots.findings(8, Map.of()),
+                new ScanProgress(10, 10, 0, 2, false, 0, 0, new AfterFinish(6, 0)));
+
+        assertThat(text.issueTotal(snapshot)).isEqualTo("2 issues · after it finished: 6 issues");
     }
 
     @Test

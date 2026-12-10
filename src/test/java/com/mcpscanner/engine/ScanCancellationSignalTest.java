@@ -41,7 +41,7 @@ class ScanCancellationSignalTest {
 
     @Test
     void instrumentsEachScanWithItsOwnCancellation() {
-        ScanInstrumentation capturing = (http, scanId, requestSent, cancelled) -> {
+        ScanInstrumentation capturing = (http, scanId, requestSent, invocationUnanswered, cancelled) -> {
             cancellation.set(cancelled);
             return new UninstrumentedScan(http);
         };

@@ -109,6 +109,22 @@ class McpScannerTabAccessTest {
     }
 
     @Test
+    void theScanConfirmationIsToldAboutHowManyTimesTheScanCallsEachWriteTool() throws Exception {
+        fixture.scanPrompt = (parent, tools, invoker) -> new DestructiveScanConfirmation.Result(false, false);
+        McpScannerTab tab = fixture.connected(inventory(List.of(destructiveTool("destroy"))), this::install);
+
+        onEdt(() -> {
+            tools(tab).getTableModel().setValueAt(true, 0, 0);
+            click(scanButton(tab));
+        });
+
+        await().atMost(ofSeconds(5)).until(() -> !fixture.scanCallEstimates.isEmpty());
+        assertThat(fixture.scanCallEstimates).singleElement().satisfies(calls ->
+                assertThat(calls.about("destroy")).hasValueSatisfying(count ->
+                        assertThat(count).isPositive().isEqualTo(count / 7 * 7)));
+    }
+
+    @Test
     void checkAccessConfirmsWriteToolsAsAReplayNotAsAScan() throws Exception {
         List<DestructiveScanConfirmation.Lines> asked = new java.util.concurrent.CopyOnWriteArrayList<>();
         fixture.minedWritePrompt = (parent, lines) -> {

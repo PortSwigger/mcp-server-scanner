@@ -1,7 +1,9 @@
 package com.mcpscanner.ui.state;
 
+import com.mcpscanner.logging.Counted;
 import com.mcpscanner.client.TransportType;
 import com.mcpscanner.engine.OutOfBandWatchText;
+import com.mcpscanner.logging.NewIssues;
 import com.mcpscanner.scan.ScanOutcome;
 import com.mcpscanner.core.oauth.RegistrationMode;
 
@@ -92,7 +94,7 @@ public record ConnectionStatus(ConnectionState state, String message, String pri
 
     public static ConnectionStatus scanEnded(ScanOutcome outcome, String resultsLocation) {
         String ending = outcome.cancelled() ? "Scan cancelled" : "Scan finished";
-        String issues = outcome.issues() + (outcome.issues() == 1 ? " issue" : " issues");
+        String issues = NewIssues.summary(outcome.issues(), outcome.alreadyReported());
         String message = ending + SEPARATOR + issues + SEPARATOR + "Results in " + resultsLocation
                 + watchingSuffix(outcome.watchedPayloads());
         return new ConnectionStatus(ConnectionState.CONNECTED, message, LABEL_DISCONNECT);
@@ -132,7 +134,7 @@ public record ConnectionStatus(ConnectionState state, String message, String pri
         if (expiresInMinutes != null) {
             segments.add("expires in " + expiresInMinutes + " min");
         }
-        segments.add(toolCount + " tools");
+        segments.add(Counted.of(toolCount, "tool"));
         return String.join(SEPARATOR, segments);
     }
 }

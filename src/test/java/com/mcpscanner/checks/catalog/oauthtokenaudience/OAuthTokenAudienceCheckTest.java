@@ -160,7 +160,7 @@ class OAuthTokenAudienceCheckTest {
 
         assertThat(audit(SignedInSessionStub.signedIn())).singleElement().satisfies(issue ->
                 assertThat(issue.detail()).contains("revoked 2 of the 2 tokens")
-                        .contains("deleted 0 of the 1 clients"));
+                        .contains("deleted 0 of the 1 client"));
         assertThat(servers.scripted().sentTo(REVOCATION_URL)).extracting(HttpRequest::bodyToString).satisfiesExactly(
                 first -> assertThat(first).contains("token=" + FOREIGN_REFRESH_TOKEN)
                         .contains("token_type_hint=refresh_token"),
@@ -174,9 +174,9 @@ class OAuthTokenAudienceCheckTest {
         servers.acceptingForeignTokens().issuingRefreshTokens().refusingRevocation();
 
         assertThat(audit()).singleElement().satisfies(issue ->
-                assertThat(issue.detail()).contains("revoked 0 of the 2 tokens").contains("deleted 1 of the 1 clients")
+                assertThat(issue.detail()).contains("revoked 0 of the 2 tokens").contains("deleted 1 of the 1 client")
                         .doesNotContain("The token was revoked"));
-        assertThat(infoLines()).anyMatch(line -> line.contains("2 OAuth token(s) (refresh_token, access_token) left live"));
+        assertThat(infoLines()).anyMatch(line -> line.contains("2 OAuth tokens (refresh_token, access_token) left live"));
     }
 
     @Test
