@@ -2,12 +2,12 @@ Uuid: 331a84edb4134705ad2ef25b90f626f2
 ExtensionType: 1
 Name: MCP Server Scanner
 RepoName: mcp-server-scanner
-ScreenVersion: 2.3.0
-SerialVersion: 9
+ScreenVersion: 2.3.1
+SerialVersion: 10
 MinPlatformVersion: 29
 ProOnly: False
 Author: Peter Hendy, PortSwigger
 ShortDescription: Scans Model Context Protocol servers for security vulnerabilities.
-EntryPoint: mcp-server-scanner-extension-2.3.0-all.jar
+EntryPoint: mcp-server-scanner-extension-2.3.1-all.jar
 BuildCommand: ./gradlew shadowJar
 SupportedProducts: Pro, Community
