@@ -15,7 +15,7 @@ class EngineInstrumentationTest {
     @Test
     void anInvocationSeesWhenItsEngineScanIsCancelled() {
         AtomicBoolean cancelled = new AtomicBoolean();
-        var scan = new EngineInstrumentation().instrument(mock(Http.class), 4, () -> { }, cancelled::get);
+        var scan = new EngineInstrumentation().instrument(mock(Http.class), 4, () -> { }, () -> { }, cancelled::get);
         ScanContext seen = scan.run("tools/call note", () -> CurrentScan.get().orElseThrow());
 
         cancelled.set(true);

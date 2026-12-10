@@ -1,6 +1,7 @@
 package com.mcpscanner.ui;
 
 import com.mcpscanner.mcp.McpToolDefinition;
+import com.mcpscanner.scan.ToolCallEstimate;
 import com.mcpscanner.ui.widgets.DialogOwner;
 
 import java.awt.Component;
@@ -19,6 +20,12 @@ final class ModalDestructiveScanPrompt implements DestructiveScanPrompt {
     public DestructiveScanConfirmation.Result ask(Component parent, List<McpToolDefinition> nonReadOnly,
                                                   String invoker) {
         return askLines(parent, ScanWriteWording.lines(nonReadOnly, invoker));
+    }
+
+    @Override
+    public DestructiveScanConfirmation.Result ask(Component parent, List<McpToolDefinition> nonReadOnly,
+                                                  String invoker, ToolCallEstimate calls) {
+        return askLines(parent, ScanWriteWording.lines(nonReadOnly, invoker, calls));
     }
 
     @Override

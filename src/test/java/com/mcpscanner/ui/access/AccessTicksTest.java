@@ -37,6 +37,18 @@ class AccessTicksTest {
     }
 
     @Test
+    void chosenTicksStayForTheSameEndpointAndAreForgottenForADifferentOne() {
+        ticks.connectedTo("http://localhost/mcp");
+        ticks.tick(AccessItem.tool(unannotated("get_profile")), false);
+
+        ticks.connectedTo("http://localhost/mcp");
+        assertThat(ticks.callsTool(unannotated("get_profile"))).isFalse();
+
+        ticks.connectedTo("http://other.example/mcp");
+        assertThat(ticks.callsTool(unannotated("get_profile"))).isTrue();
+    }
+
+    @Test
     void aChosenTickOverridesTheDefaultAndTellsListeners() {
         AtomicInteger told = new AtomicInteger();
         ticks.addListener(told::incrementAndGet);

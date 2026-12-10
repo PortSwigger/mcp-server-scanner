@@ -3,6 +3,9 @@ package com.mcpscanner.checks.catalog.downstreamrouteescape;
 import org.junit.jupiter.api.Test;
 
 import java.time.Duration;
+import java.util.Random;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
@@ -41,5 +44,22 @@ class TimingValuesTest {
         String hostile = "\"" + "Time".repeat(25_000) + " ";
 
         assertTimeoutPreemptively(Duration.ofMillis(900), () -> timings.mask(hostile));
+    }
+
+    @Test
+    void masksExactlyAsTheWholeTextPatternDid() {
+        Pattern field = Pattern.compile("(\\\\?\"([A-Za-z_]*+)\\\\?\"\\s*+:\\s*+)-?\\d++(?:\\.\\d++)?");
+        Pattern timingName = Pattern.compile("[Tt]ime|[Dd]uration|[Ee]lapsed|[Ll]atency|[Uu]ptime|[Tt]ook|Ms|_ms");
+        String[] pieces = {"\"", "\\\"", "Time", "took", "id", ":", " ", "1", "-", ".5", "{", ","};
+        Random random = new Random(3);
+        for (int sample = 0; sample < 5_000; sample++) {
+            StringBuilder text = new StringBuilder();
+            for (int length = random.nextInt(16); length > 0; length--) {
+                text.append(pieces[random.nextInt(pieces.length)]);
+            }
+            String expected = field.matcher(text).replaceAll(match -> Matcher.quoteReplacement(
+                    timingName.matcher(match.group(2)).find() ? match.group(1) + "0" : match.group()));
+            assertThat(timings.mask(text.toString())).as(text.toString()).isEqualTo(expected);
+        }
     }
 }

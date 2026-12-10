@@ -7,7 +7,9 @@ import java.util.function.BooleanSupplier;
 @FunctionalInterface
 public interface ScanInstrumentation {
 
-    ScanInstrumentation NONE = (http, scanId, requestSent, cancelled) -> new UninstrumentedScan(http);
+    ScanInstrumentation NONE = (http, scanId, requestSent, invocationUnanswered, cancelled) ->
+            new UninstrumentedScan(http);
 
-    InstrumentedScan instrument(Http http, long scanId, Runnable requestSent, BooleanSupplier cancelled);
+    InstrumentedScan instrument(Http http, long scanId, Runnable requestSent, Runnable invocationUnanswered,
+                                BooleanSupplier cancelled);
 }

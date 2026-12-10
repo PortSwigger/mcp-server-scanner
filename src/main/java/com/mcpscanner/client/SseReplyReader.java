@@ -16,7 +16,7 @@ import java.util.concurrent.TimeoutException;
 
 final class SseReplyReader implements AutoCloseable {
     private static final SseFrameReader.Limits EVENT_LIMITS = SseFrameReader.Limits.perFrame(
-            BoundedBodyReader.MAX_RESPONSE_BYTES, "SSE event exceeded response bound");
+            BoundedBodyReader.MAX_RESPONSE_BYTES, BoundedBodyReader.OVERSIZED_REPLY);
     private final InputStream stream;
     private final SseFrameReader frames;
     private final ThreadPoolExecutor executor;

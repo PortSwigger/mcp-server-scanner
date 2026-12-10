@@ -66,4 +66,61 @@ class BurpAuditRunTest {
 
         assertThat(run.isFinished()).isFalse();
     }
+
+    @Test
+    void aProgressReadBurpRefusesKeepsTheLastCountsAndIsReported() {
+        java.util.List<RuntimeException> refused = new java.util.ArrayList<>();
+        BurpAuditRun reporting = new BurpAuditRun(audit, refused::add);
+        when(audit.issues()).thenReturn(java.util.List.of());
+        UnsupportedOperationException refusal = new UnsupportedOperationException();
+        when(audit.requestCount()).thenReturn(4).thenThrow(refusal);
+
+        assertThat(reporting.activity()).isEqualTo(ScanActivity.burpAudit(4, 0));
+        assertThat(reporting.activity()).isEqualTo(ScanActivity.burpAudit(4, 0));
+        assertThat(refused).containsExactly(refusal);
+    }
+
+    @Test
+    void anAuditWhoseFirstProgressReadIsRefusedShowsAsARunningAuditWithNoCountsYet() {
+        BurpAuditRun reporting = new BurpAuditRun(audit, refusal -> { });
+        when(audit.statusMessage()).thenThrow(new UnsupportedOperationException());
+
+        assertThat(reporting.activity()).isEqualTo(ScanActivity.burpAudit(0, 0));
+    }
+
+    @Test
+    void anIssueReadBurpAlwaysRefusesStillLetsTheRequestCountUpdateWithNoIssueCount() {
+        BurpAuditRun reporting = new BurpAuditRun(audit, refusal -> { });
+        when(audit.issues()).thenThrow(new UnsupportedOperationException("Currently unsupported."));
+        when(audit.requestCount()).thenReturn(5).thenReturn(9);
+
+        assertThat(reporting.activity()).isEqualTo(ScanActivity.burpAuditWithoutIssueCount(5));
+        assertThat(reporting.activity()).isEqualTo(ScanActivity.burpAuditWithoutIssueCount(9));
+    }
+
+    @Test
+    void aRefusalRepeatedOnEveryReadIsReportedOncePerAudit() {
+        java.util.List<RuntimeException> refused = new java.util.ArrayList<>();
+        BurpAuditRun reporting = new BurpAuditRun(audit, refused::add);
+        when(audit.issues()).thenThrow(new UnsupportedOperationException("Currently unsupported."));
+        when(audit.statusMessage()).thenThrow(new UnsupportedOperationException("Currently unsupported."));
+
+        reporting.activity();
+        reporting.activity();
+        reporting.activity();
+
+        assertThat(refused).hasSize(1);
+    }
+
+    @Test
+    void anIssueCountBurpOnceGaveIsKeptWhenALaterIssueReadIsRefused() {
+        BurpAuditRun reporting = new BurpAuditRun(audit, refusal -> { });
+        when(audit.issues()).thenReturn(java.util.List.of(mock(burp.api.montoya.scanner.audit.issues.AuditIssue.class)))
+                .thenThrow(new UnsupportedOperationException());
+        when(audit.requestCount()).thenReturn(2).thenReturn(6);
+
+        reporting.activity();
+
+        assertThat(reporting.activity()).isEqualTo(ScanActivity.burpAudit(6, 1));
+    }
 }

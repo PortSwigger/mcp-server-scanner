@@ -13,8 +13,11 @@ class UiReadsTest {
 
     private final ManualReadScheduler scheduler = new ManualReadScheduler();
     private final List<Runnable> edt = new ArrayList<>();
-    private final UiReads reads = new UiReads(scheduler, edt::add,
-            (message, failure) -> scheduler.failures.add(failure));
+    private final List<String> messages = new ArrayList<>();
+    private final UiReads reads = new UiReads(scheduler, edt::add, (message, failure) -> {
+        messages.add(message);
+        scheduler.failures.add(failure);
+    });
     private final AtomicInteger computed = new AtomicInteger();
     private final List<Integer> applied = new ArrayList<>();
 
@@ -41,5 +44,18 @@ class UiReadsTest {
 
         assertThat(edt).isEmpty();
         assertThat(scheduler.failures).singleElement().isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    void aFailureIsLoggedWithItsClassMessageAndOrigin() {
+        reads.run(() -> {
+            throw new UnsupportedOperationException("not yet");
+        });
+
+        scheduler.runNext();
+
+        assertThat(messages).singleElement().asString()
+                .startsWith("UI background work failed: UnsupportedOperationException: not yet, thrown at "
+                        + "com.mcpscanner.ui.widgets.UiReadsTest.");
     }
 }

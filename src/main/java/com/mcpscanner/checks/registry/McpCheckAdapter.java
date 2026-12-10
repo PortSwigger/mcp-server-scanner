@@ -2,6 +2,7 @@ package com.mcpscanner.checks.registry;
 
 import burp.api.montoya.http.Http;
 import burp.api.montoya.http.message.HttpRequestResponse;
+import burp.api.montoya.http.message.requests.HttpRequest;
 import burp.api.montoya.scanner.AuditResult;
 import burp.api.montoya.scanner.ConsolidationAction;
 import burp.api.montoya.scanner.audit.insertionpoint.AuditInsertionPoint;
@@ -50,8 +51,12 @@ public abstract class McpCheckAdapter<C extends McpCheck> implements ActiveScanC
     private static final SkipReason FOREIGN_ORIGIN = SkipReason.notApplicable("the request is not on the connected"
             + " server's origin, and the extension sends the connected server's and compared users' credentials only"
             + " to that origin");
-    private static final String RESENT_OUTSIDE_BURP = "Burp refused a streamed reply, so probes were sent again outside"
-            + " Burp; a probe Burp had already put on the wire reached the server twice";
+    private static final String RESENT_READ_ONLY = "Burp refused streamed replies, so read-only probes Burp had"
+            + " already sent were sent again outside Burp and reached the server twice. Each check's resends are"
+            + " logged at DEBUG.";
+    private static final SkipReason WITHHELD_AFTER_REFUSAL = SkipReason.streamedReply("Burp refused the streamed"
+            + " reply after the server had received the probe, and a probe that may write is never sent again, so it"
+            + " went unanswered; later probes on this route go outside Burp");
     private static final SkipReason CANCELLED_MID_RUN = new SkipReason(SkipReason.Kind.SCAN_CANCELLED,
             "no probe was sent after the scan was cancelled");
     private static final String MISSING_REPLY = "Burp gave the extension no reply: it withholds streamed replies,"
@@ -187,14 +192,17 @@ public abstract class McpCheckAdapter<C extends McpCheck> implements ActiveScanC
 
     private AuditResult run(HttpRequestResponse baseRequestResponse, AuditInsertionPoint insertionPoint,
                             StreamingRefusalWatch watch) {
-        CancellableHttp cancellable = new CancellableHttp(watch, scanCancelled(CurrentScan.get()));
+        UnansweredProbes unanswered = new UnansweredProbes(watch);
+        CancellableHttp cancellable = new CancellableHttp(unanswered, scanCancelled(CurrentScan.get()));
         try (ExchangeLease lease = upstreamEvidence.retaining()) {
             lease.hold(baseRequestResponse);
             List<AuditIssue> issues = CurrentInvocation.holding(lease, () ->
                     reportable(runUnderLease(baseRequestResponse, insertionPoint, cancellable, lease)));
             instrumentation.reported(descriptor().id(), issues);
             warnIfProbesWereResent(watch);
+            noteProbesWithheld(baseRequestResponse, watch);
             noteStoppedByCancel(baseRequestResponse, cancellable);
+            countIfUnanswered(baseRequestResponse, unanswered);
             return AuditResult.auditResult(issuesToReturnToBurp(issues, watch));
         }
     }
@@ -215,6 +223,12 @@ public abstract class McpCheckAdapter<C extends McpCheck> implements ActiveScanC
         }
     }
 
+    private static void countIfUnanswered(HttpRequestResponse baseRequestResponse, UnansweredProbes unanswered) {
+        if (unanswered.any() || UnansweredProbes.markedUnanswered(baseRequestResponse)) {
+            CurrentScan.get().ifPresent(ScanContext::invocationUnanswered);
+        }
+    }
+
     private void noteStoppedByCancel(HttpRequestResponse baseRequestResponse, CancellableHttp cancellable) {
         if (cancellable.refusedAfterCancel()) {
             log.notRun(SkipSubject.of(baseRequestResponse), CANCELLED_MID_RUN);
@@ -227,8 +241,20 @@ public abstract class McpCheckAdapter<C extends McpCheck> implements ActiveScanC
     }
 
     private void warnIfProbesWereResent(StreamingRefusalWatch watch) {
-        if (watch.sawRefusal() && CurrentScan.firstNotice(CheckLog.prefix(descriptor().id()) + RESENT_OUTSIDE_BURP)) {
-            log.warn(RESENT_OUTSIDE_BURP);
+        List<HttpRequest> resent = watch.resent();
+        if (resent.isEmpty()) {
+            return;
+        }
+        log.debug(Counted.of(resent.size(), "read-only probe") + " Burp had already sent "
+                + (resent.size() == 1 ? "was" : "were") + " sent again outside Burp after Burp refused a streamed reply");
+        if (CurrentScan.firstNotice(RESENT_READ_ONLY) && eventLog != null) {
+            eventLog.warn(RESENT_READ_ONLY);
+        }
+    }
+
+    private void noteProbesWithheld(HttpRequestResponse baseRequestResponse, StreamingRefusalWatch watch) {
+        if (!watch.withheld().isEmpty()) {
+            log.notRun(SkipSubject.of(baseRequestResponse), WITHHELD_AFTER_REFUSAL);
         }
     }
 

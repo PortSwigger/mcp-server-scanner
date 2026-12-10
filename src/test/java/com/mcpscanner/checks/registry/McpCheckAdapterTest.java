@@ -323,7 +323,29 @@ class McpCheckAdapterTest {
         adapterFor(DESCRIPTOR, List.of(issue), true).doCheck(base, null, http);
 
         assertThat(eventLog.snapshot()).extracting(McpEventLog.LogEntry::message)
-                .anyMatch(message -> message.contains("still shows the proxy hop for 1 exchange"));
+                .anyMatch(message -> message.contains("1 exchange in this check's issue evidence shows the reply as the "
+                        + "extension's proxy passed it to Burp, not the server's raw reply")
+                        && message.contains("The finding is unaffected. To see the raw reply, send the issue's "
+                        + "request to Repeater."));
+    }
+
+    @Test
+    void evidenceStillShowingTheProxyHopIsWarnedAboutOncePerScanAndThenAtDebug() {
+        HttpRequestResponse leaking = HttpRequestResponse.httpRequestResponse(
+                HttpRequest.httpRequestFromUrl("https://mcp.example.test/mcp"),
+                HttpResponse.httpResponse("HTTP/1.1 200 OK\r\n"
+                        + com.mcpscanner.mcp.ScannerSentinels.EXCHANGE_HEADER + ": gone\r\n\r\n{}"));
+        AuditIssue issue = AuditIssue.auditIssue("Name", "Detail", "Fix", "https://mcp.example.test/mcp",
+                AuditIssueSeverity.HIGH, AuditIssueConfidence.FIRM, "Background", "Fix background",
+                AuditIssueSeverity.HIGH, List.of(leaking));
+        RequestCheckAdapter adapter = adapterFor(DESCRIPTOR, List.of(issue), true);
+
+        adapter.doCheck(base, null, http);
+        adapter.doCheck(base, null, http);
+
+        assertThat(eventLog.snapshot()).filteredOn(entry -> entry.message().contains("issue evidence shows"))
+                .extracting(McpEventLog.LogEntry::level)
+                .containsExactly(McpEventLog.Level.WARN, McpEventLog.Level.DEBUG);
     }
 
     private static HttpRequestResponse exchange(String url) {

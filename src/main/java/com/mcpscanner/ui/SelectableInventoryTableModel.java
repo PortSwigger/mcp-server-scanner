@@ -2,7 +2,9 @@ package com.mcpscanner.ui;
 
 import javax.swing.table.AbstractTableModel;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 public abstract class SelectableInventoryTableModel<T>
         extends AbstractTableModel
@@ -13,12 +15,17 @@ public abstract class SelectableInventoryTableModel<T>
     private static final String SELECT_COLUMN_NAME = "Scan";
 
     private final List<SelectableRow<T>> rows = new ArrayList<>();
+    private final Map<Object, Boolean> chosenTicks = new HashMap<>();
 
     protected abstract String[] extraColumnNames();
 
     protected abstract Object extraValueAt(T item, int extraColumnIndex);
 
     protected abstract String filterText(T item);
+
+    protected Object tickKey(T item) {
+        return item;
+    }
 
     final String filterTextAt(int row) {
         T item = rows.get(row).item;
@@ -70,7 +77,9 @@ public abstract class SelectableInventoryTableModel<T>
     @Override
     public final void setValueAt(Object value, int row, int column) {
         if (column == SELECT_COLUMN_INDEX && value instanceof Boolean checked && isTickable(row)) {
-            rows.get(row).selected = checked;
+            SelectableRow<T> entry = rows.get(row);
+            entry.selected = checked;
+            chosenTicks.put(tickKey(entry.item), checked);
             fireTableCellUpdated(row, column);
         }
     }
@@ -79,9 +88,14 @@ public abstract class SelectableInventoryTableModel<T>
     public final void populate(List<T> items) {
         rows.clear();
         for (T item : items) {
-            rows.add(new SelectableRow<>(item, !MalformedRows.isMalformed(item)));
+            boolean tickable = !MalformedRows.isMalformed(item);
+            rows.add(new SelectableRow<>(item, tickable && chosenTicks.getOrDefault(tickKey(item), true)));
         }
         fireTableDataChanged();
+    }
+
+    final void forgetTicks() {
+        chosenTicks.clear();
     }
 
     @Override

@@ -90,7 +90,8 @@ public final class RedirectPolicy {
 
     private void warnIfCrossOrigin(String outcome, URI source, URI target) {
         if (!HttpOrigin.sameOrigin(source, target)) {
-            eventLog.warn("Cross-origin redirect " + outcome + ": " + origin(source) + " -> " + origin(target));
+            String line = "Cross-origin redirect " + outcome + ": " + origin(source) + " -> " + origin(target);
+            eventLog.warnOncePerScan(line, line);
         }
     }
 

@@ -1,6 +1,7 @@
 package com.mcpscanner.proxy;
 
 import burp.api.montoya.http.message.responses.HttpResponse;
+import com.mcpscanner.http.ContentEncodings;
 import com.mcpscanner.mcp.RawSseFrame;
 import com.mcpscanner.mcp.SseFrame;
 import com.mcpscanner.mcp.SseFrameReader;
@@ -33,7 +34,7 @@ final class RawEventStreamReply {
 
     private static Optional<byte[]> identityBody(HttpResponse upstream) {
         try {
-            return Optional.of(ContentEncodings.decoded(upstream.body().getBytes(),
+            return Optional.of(IdentityBodies.decoded(upstream.body().getBytes(),
                     upstream.headerValue(ContentEncodings.HEADER)));
         } catch (IOException undecodable) {
             return Optional.empty();

@@ -1,5 +1,6 @@
 package com.mcpscanner.ui.access;
 
+import com.mcpscanner.logging.Counted;
 import com.mcpscanner.access.mining.AccessMining;
 import com.mcpscanner.access.mining.MiningBlocker;
 import com.mcpscanner.access.mining.MiningListener;
@@ -238,7 +239,7 @@ final class MineIdsControl extends JPanel {
         @Override
         public void progressed(String user, MiningStep step) {
             Edt.run(() -> progress.setText("Collecting as " + user + ": pass " + step.pass() + ", "
-                    + step.requestsSent() + " requests"));
+                    + Counted.of(step.requestsSent(), "request")));
         }
 
         @Override

@@ -57,6 +57,29 @@ class SelectableInventoryTableModelTest {
     }
 
     @Test
+    void repopulatingKeepsTheTicksOfItemsThatStillExistAndTicksNewOnes() {
+        model.populate(List.of("a", "b", "c"));
+        model.setValueAt(false, 1, 0);
+        model.setValueAt(false, 2, 0);
+        model.populate(List.of());
+
+        model.populate(List.of("a", "b", "d"));
+
+        assertThat(model.selectedItems()).containsExactly("a", "d");
+    }
+
+    @Test
+    void forgettingTicksReturnsEveryItemToItsDefault() {
+        model.populate(List.of("a", "b"));
+        model.setValueAt(false, 1, 0);
+
+        model.forgetTicks();
+        model.populate(List.of("a", "b"));
+
+        assertThat(model.selectedItems()).containsExactly("a", "b");
+    }
+
+    @Test
     void rowAtReturnsUnderlyingItem() {
         model.populate(List.of("x", "y"));
 

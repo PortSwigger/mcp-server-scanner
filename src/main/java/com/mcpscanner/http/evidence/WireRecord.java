@@ -10,6 +10,7 @@ import burp.api.montoya.http.message.responses.HttpResponse;
 import java.net.URI;
 import java.util.Arrays;
 import java.util.function.Supplier;
+import java.util.function.UnaryOperator;
 
 public final class WireRecord {
 
@@ -17,15 +18,22 @@ public final class WireRecord {
     private final byte[] request;
     private final byte[] responseHead;
     private final byte[] responseBody;
+    private final UnaryOperator<ReplyParts> unpacking;
     private final boolean bodyFollows;
     private final boolean truncated;
 
     private WireRecord(Supplier<HttpService> service, byte[] request, byte[] responseHead, byte[] responseBody,
                        boolean bodyFollows, boolean truncated) {
+        this(service, request, responseHead, responseBody, UnaryOperator.identity(), bodyFollows, truncated);
+    }
+
+    private WireRecord(Supplier<HttpService> service, byte[] request, byte[] responseHead, byte[] responseBody,
+                       UnaryOperator<ReplyParts> unpacking, boolean bodyFollows, boolean truncated) {
         this.service = service;
         this.request = request;
         this.responseHead = responseHead;
         this.responseBody = responseBody;
+        this.unpacking = unpacking;
         this.bodyFollows = bodyFollows;
         this.truncated = truncated;
     }
@@ -43,11 +51,11 @@ public final class WireRecord {
     public static WireRecord ofJdk(java.net.http.HttpRequest request, byte[] requestBody,
                                    java.net.http.HttpResponse<?> head) {
         return new WireRecord(() -> serviceOf(request.uri()), JdkWire.request(request, requestBody),
-                JdkWire.responseHead(head), new byte[0], true, false);
+                JdkWire.responseHead(head), new byte[0], BurpShapedReply.of(head), true, false);
     }
 
     static WireRecord streamEvent(java.net.http.HttpResponse<?> stream, byte[] event) {
-        return ofJdk(stream.request(), new byte[0], stream).withBody(event, false);
+        return ofJdk(stream.request(), new byte[0], stream).withBodyAsRead(event, false);
     }
 
     public static WireRecord ofSocket(HttpService service, byte[] written, byte[] read, boolean truncatedByCap) {
@@ -67,7 +75,14 @@ public final class WireRecord {
     }
 
     public WireRecord withBodyAsRead(byte[] bodyAsRead, boolean truncatedByCap) {
-        return bodyFollows ? withBody(bodyAsRead, truncatedByCap) : this;
+        if (!bodyFollows) {
+            return this;
+        }
+        if (truncatedByCap) {
+            return withBody(bodyAsRead, true);
+        }
+        ReplyParts unpacked = unpacking.apply(new ReplyParts(responseHead, bodyAsRead.clone()));
+        return new WireRecord(service, request, unpacked.head(), unpacked.body(), false, false);
     }
 
     public WireRecord withBody(byte[] body, boolean truncatedByCap) {

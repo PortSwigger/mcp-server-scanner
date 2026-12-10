@@ -7,8 +7,12 @@ import java.io.IOException;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 final class SseSessionPool {
+
+    static final String OPENING_SESSIONS = "Opening legacy SSE scan sessions: a request that cannot share the "
+            + "scanner's event stream opens one of its own. Each session's connect and disconnect are logged at DEBUG.";
 
     record Lease(SseScanSession session, Map<String, String> headers) {}
 
@@ -21,6 +25,7 @@ final class SseSessionPool {
     private Map<String, String> managedHeaders;
     private RedirectMode managedRedirectMode;
     private boolean stopped;
+    private final AtomicBoolean openingAnnounced = new AtomicBoolean();
 
     SseSessionPool(McpScannerSession scannerSession, ProvenanceGuard guard,
                    SseScanSessionFactory managedSessionFactory, SseSessionContext context) {
@@ -38,6 +43,7 @@ final class SseSessionPool {
             closeManaged();
         }
         if (managed == null) {
+            announceOpening();
             managed = managedSessionFactory.create(connection.sseUrl(), headers, context);
         }
         managedHeaders = headers;
@@ -53,6 +59,10 @@ final class SseSessionPool {
         } finally {
             releaseIsolated(isolated);
         }
+    }
+
+    void scanStarting() {
+        openingAnnounced.set(false);
     }
 
     synchronized void retire(SseScanSession expected) {
@@ -73,6 +83,7 @@ final class SseSessionPool {
     private synchronized SseScanSession openIsolated(ProxyConnection connection, Map<String, String> headers) {
         requireRunning();
         guard.requireLive(connection);
+        announceOpening();
         SseScanSession isolated = new SseScanSession(connection.sseUrl(), headers, context);
         isolatedSessions.add(isolated);
         return isolated;
@@ -80,6 +91,12 @@ final class SseSessionPool {
 
     private synchronized void releaseIsolated(SseScanSession isolated) {
         isolatedSessions.remove(isolated);
+    }
+
+    private void announceOpening() {
+        if (openingAnnounced.compareAndSet(false, true)) {
+            context.eventLog().info(OPENING_SESSIONS);
+        }
     }
 
     private boolean isStale(Map<String, String> headers, RedirectMode currentMode) {

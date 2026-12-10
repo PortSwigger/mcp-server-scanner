@@ -78,15 +78,27 @@ class StreamingResponseReaderTest {
     }
 
     @Test
-    void sseEventExceedingCapFailsWithBoundedProxyError() {
+    void aLargeResultInOneDataLineWithinTheBodyCapIsRead() throws IOException {
+        String reply = "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"text\":\"" + "a".repeat(2 * 1024 * 1024) + "\"}}";
+        InputStream stream = new ByteArrayInputStream(("event: message\ndata: " + reply + "\n\n")
+                .getBytes(StandardCharsets.UTF_8));
+
+        UnstreamedReply result = READER.read(200, "text/event-stream", stream, REQUEST, ServerPingAnswerer.ignoring());
+
+        assertThat(result.body()).isEqualTo(reply);
+    }
+
+    @Test
+    void sseEventExceedingTheBodyCapFailsNamingTheLimitAndTheReplySize() {
         StringBuilder huge = new StringBuilder("event: message\ndata: {\"jsonrpc\":\"2.0\",\"id\":1,\"big\":\"");
-        huge.append("a".repeat(2 * 1024 * 1024));
+        huge.append("a".repeat(BoundedBodyReader.MAX_RESPONSE_BYTES));
         huge.append("\"}\n\n");
         InputStream stream = new ByteArrayInputStream(huge.toString().getBytes(StandardCharsets.UTF_8));
 
         org.assertj.core.api.Assertions.assertThatThrownBy(
                 () -> READER.read(200, "text/event-stream", stream, REQUEST, ServerPingAnswerer.ignoring()))
-                .isInstanceOf(IOException.class);
+                .isInstanceOf(IOException.class)
+                .hasMessage("Reply is larger than the 8388608-byte reply limit");
     }
 
     @Test

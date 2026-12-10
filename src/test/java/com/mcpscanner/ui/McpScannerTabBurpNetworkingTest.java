@@ -67,6 +67,30 @@ class McpScannerTabBurpNetworkingTest {
     }
 
     @Test
+    void aSuccessfulConnectWithdrawsThePrompt() throws Exception {
+        answerPrompt(false);
+        when(fixture.clientManager.connect(any())).thenThrow(burpRefusedStream()).thenReturn(emptyInventory());
+        McpScannerTab tab = clickConnect();
+        await().atMost(ofSeconds(5)).until(() -> prompts.get() == 1);
+        awaitConnectLabel(tab, "Connect");
+        int beforeSuccess = fixture.burpNetworkingWithdrawals.get();
+
+        onEdt(() -> click(connectButton(tab)));
+
+        awaitConnectLabel(tab, "Disconnect");
+        assertThat(fixture.burpNetworkingWithdrawals.get()).isGreaterThan(beforeSuccess);
+    }
+
+    @Test
+    void unloadWithdrawsThePrompt() throws Exception {
+        McpScannerTab tab = fromEdt(fixture::newTab);
+
+        onEdt(tab::shutdown);
+
+        assertThat(fixture.burpNetworkingWithdrawals).hasPositiveValue();
+    }
+
+    @Test
     void otherConnectFailuresDoNotPrompt() throws Exception {
         answerPrompt(true);
         when(fixture.clientManager.connect(any())).thenThrow(new IllegalStateException("refused"));
@@ -77,8 +101,25 @@ class McpScannerTabBurpNetworkingTest {
         assertThat(prompts).hasValue(0);
     }
 
+    @Test
+    void anUntrustedCertificateLeavesTheRawConnectionFailureAtDebugBesideTheSessionsHint() throws Exception {
+        javax.net.ssl.SSLHandshakeException handshake = new javax.net.ssl.SSLHandshakeException(
+                "PKIX path building failed");
+        handshake.initCause(new java.security.cert.CertPathBuilderException(
+                "unable to find valid certification path to requested target"));
+        when(fixture.clientManager.connect(any()))
+                .thenThrow(new IllegalStateException("Failed to establish scanner session", handshake));
+
+        McpScannerTab tab = clickConnect();
+
+        awaitConnectLabel(tab, "Connect");
+        await().atMost(ofSeconds(5)).until(() -> fixture.eventLog.snapshot().stream().anyMatch(entry ->
+                entry.level() == McpEventLog.Level.DEBUG && entry.message().startsWith("Connection failed: ")));
+        assertThat(loggedErrors()).noneMatch(message -> message.startsWith("Connection failed: "));
+    }
+
     private void answerPrompt(boolean turnOff) {
-        fixture.burpNetworkingPrompt = parent -> {
+        fixture.burpNetworkingAnswer = parent -> {
             prompts.incrementAndGet();
             return turnOff;
         };

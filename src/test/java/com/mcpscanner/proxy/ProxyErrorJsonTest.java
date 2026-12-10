@@ -2,6 +2,7 @@ package com.mcpscanner.proxy;
 
 import burp.api.montoya.logging.Logging;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.mcpscanner.client.BurpStreamingResponseException;
 import com.mcpscanner.client.McpScannerSession;
 import com.mcpscanner.client.TransportType;
 import com.mcpscanner.logging.McpEventLog;
@@ -91,6 +92,69 @@ class ProxyErrorJsonTest {
     }
 
     @Test
+    void marksAForwardTheServerNeverAnsweredSoTheCheckCanCountIt() throws Exception {
+        when(scannerSession.resolvedEndpoint()).thenReturn("http://upstream/mcp");
+        when(scannerSession.transportType()).thenReturn(TransportType.STREAMABLE_HTTP);
+        SseProxyServer proxy = TestSseProxies.builder(scannerSession)
+                .upstreamTransport((request, timeout) -> {
+                    throw new IOException("No response from http://upstream/mcp through Burp");
+                }).build();
+        try {
+            NanoHTTPD.Response response = proxy.serve(request("/mcp", ScannerSentinels.stripAuthOnly()));
+
+            assertThat(response.getStatus().getRequestStatus()).isEqualTo(502);
+            assertThat(response.getHeader(ScannerSentinels.NO_UPSTREAM_REPLY_HEADER))
+                    .isEqualTo(ScannerSentinels.SENTINEL_VALUE);
+        } finally {
+            proxy.stop();
+        }
+    }
+
+    @Test
+    void leavesUnmarkedAStreamedReplyBurpRefused() throws Exception {
+        when(scannerSession.resolvedEndpoint()).thenReturn("http://upstream/mcp");
+        when(scannerSession.transportType()).thenReturn(TransportType.STREAMABLE_HTTP);
+        SseProxyServer proxy = TestSseProxies.builder(scannerSession)
+                .upstreamTransport((request, timeout) -> {
+                    throw new BurpStreamingResponseException(request.uri());
+                }).build();
+        try {
+            NanoHTTPD.Response response = proxy.serve(request("/mcp", ScannerSentinels.stripAuthOnly()));
+
+            assertThat(response.getHeader(ScannerSentinels.NO_UPSTREAM_REPLY_HEADER)).isNull();
+        } finally {
+            proxy.stop();
+        }
+    }
+
+    @Test
+    void aStreamedReplyBurpRefusedIsNeitherCountedAsAForwardFailureNorWarnedAbout() throws Exception {
+        McpEventLog eventLog = new McpEventLog(logging);
+        when(scannerSession.eventLog()).thenReturn(eventLog);
+        when(scannerSession.resolvedEndpoint()).thenReturn("http://upstream/mcp");
+        when(scannerSession.transportType()).thenReturn(TransportType.STREAMABLE_HTTP);
+        java.util.concurrent.atomic.AtomicInteger pings = new java.util.concurrent.atomic.AtomicInteger();
+        SseProxyServer proxy = TestSseProxies.builder(scannerSession)
+                .upstreamTransport((request, timeout) -> {
+                    throw new BurpStreamingResponseException(request.uri());
+                })
+                .connectionLossWatch(new com.mcpscanner.client.ConnectionLossWatch(1,
+                        java.time.Duration.ofSeconds(60), java.time.Clock.systemUTC(), () -> {
+                            pings.incrementAndGet();
+                            return com.mcpscanner.client.PingOutcome.INCONCLUSIVE;
+                        }, 1, () -> { }, Runnable::run, () -> { })).build();
+        try {
+            NanoHTTPD.Response response = proxy.serve(request("/mcp", ScannerSentinels.stripAuthOnly()));
+
+            assertThat(response.getStatus().getRequestStatus()).isEqualTo(502);
+            assertThat(pings.get()).isZero();
+            assertThat(eventLog.snapshot()).noneMatch(entry -> entry.level() == McpEventLog.Level.WARN);
+        } finally {
+            proxy.stop();
+        }
+    }
+
+    @Test
     void sseForwardFailureMessageIsEscapedIntoValidJson() throws Exception {
         SseScanSession managed = mock(SseScanSession.class);
         when(managed.forwardRequest(anyString(), anyMap())).thenThrow(new IOException(HOSTILE_MESSAGE));
@@ -102,6 +166,38 @@ class ProxyErrorJsonTest {
 
             assertThat(response.getStatus().getRequestStatus()).isEqualTo(502);
             assertThat(errorField(response)).isEqualTo("SSE proxy error: " + HOSTILE_MESSAGE);
+        } finally {
+            proxy.stop();
+        }
+    }
+
+    @Test
+    void aProbeTheProxyCannotBuildFromBurpsFuzzedHeadersIsLoggedAtDebugAndIsNoConnectionLoss() throws Exception {
+        McpEventLog eventLog = new McpEventLog(logging);
+        when(scannerSession.eventLog()).thenReturn(eventLog);
+        SseScanSession managed = mock(SseScanSession.class);
+        when(managed.forwardRequest(anyString(), anyMap()))
+                .thenThrow(new IllegalArgumentException("invalid header value: \"..\\..\\windows\""));
+        when(scannerSession.resolvedEndpoint()).thenReturn("http://upstream/sse");
+        when(scannerSession.transportType()).thenReturn(TransportType.SSE);
+        java.util.concurrent.atomic.AtomicInteger losses = new java.util.concurrent.atomic.AtomicInteger();
+        SseProxyServer proxy = TestSseProxies.builder(scannerSession).managedSessions(managed)
+                .connectionLossWatch(new com.mcpscanner.client.ConnectionLossWatch(2,
+                        java.time.Duration.ofSeconds(60), java.time.Clock.systemUTC(),
+                        () -> com.mcpscanner.client.PingOutcome.SESSION_REFUSED, 1, () -> { }, Runnable::run,
+                        losses::incrementAndGet)).build();
+        try {
+            proxy.serve(request("/sse", proxy.auditHeaders(Map.of())));
+            NanoHTTPD.Response response = proxy.serve(request("/sse", proxy.auditHeaders(Map.of())));
+
+            assertThat(response.getStatus().getRequestStatus()).isEqualTo(502);
+            assertThat(errorField(response)).startsWith("SSE proxy error: invalid header value");
+            assertThat(eventLog.snapshot()).extracting(McpEventLog.LogEntry::level)
+                    .doesNotContain(McpEventLog.Level.WARN, McpEventLog.Level.ERROR);
+            assertThat(eventLog.snapshot()).filteredOn(entry -> entry.level() == McpEventLog.Level.DEBUG)
+                    .extracting(McpEventLog.LogEntry::message).hasSize(2)
+                    .allMatch(message -> message.startsWith("SSE proxy refused a probe: invalid header value"));
+            assertThat(losses.get()).isZero();
         } finally {
             proxy.stop();
         }

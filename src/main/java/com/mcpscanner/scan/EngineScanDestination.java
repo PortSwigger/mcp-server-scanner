@@ -21,8 +21,10 @@ final class EngineScanDestination implements ScanDestination {
 
     @Override
     public EngineRun start(List<HttpRequest> requests) {
-        return new EngineRun(scans.start(requests.stream()
-                .map(request -> HttpRequestResponse.httpRequestResponse(request, null))
-                .toList()));
+        return new EngineRun(scans.start(requests.stream().map(EngineScanDestination::unanswered).toList()));
+    }
+
+    static HttpRequestResponse unanswered(HttpRequest request) {
+        return HttpRequestResponse.httpRequestResponse(request, null);
     }
 }

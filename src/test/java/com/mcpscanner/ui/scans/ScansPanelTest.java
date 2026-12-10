@@ -86,7 +86,7 @@ class ScansPanelTest {
     void theHeaderNamesTheScanItsStatusConnectionAndTimes() {
         publish(ScanSnapshots.finished(1));
 
-        assertThat(label(card(1), ScanCard.NAME).getText()).isEqualTo("Scan 14 requests");
+        assertThat(label(card(1), ScanCard.NAME).getText()).isEqualTo("Scan of 14 MCP requests");
         assertThat(Find.all(card(1), Chip.class)).singleElement().extracting(JLabel::getText).isEqualTo("Finished");
         assertThat(label(card(1), ScanCard.DETAILS).getText())
                 .isEqualTo("mcp.example · Streamable HTTP · as User 1 · 10:00:00 – 10:01:05");

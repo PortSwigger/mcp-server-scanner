@@ -8,6 +8,7 @@ import com.mcpscanner.checks.api.HostTrial;
 import com.mcpscanner.checks.api.RetryingHostCheck;
 import com.mcpscanner.checks.shared.random.RandomHex;
 import com.mcpscanner.checks.shared.session.ProbeSessions;
+import com.mcpscanner.checks.shared.session.StreamingFallbacks;
 import com.mcpscanner.logging.McpEventLog;
 
 import java.time.Duration;
@@ -25,14 +26,26 @@ public final class CrossClientResponseLeakCheck implements RetryingHostCheck {
 
     public CrossClientResponseLeakCheck(McpEventLog eventLog, Supplier<AuthStrategy> authStrategy,
                                         Supplier<Optional<HttpService>> sseProbeService) {
-        this(eventLog, authStrategy, sseProbeService, RACE_REPLY_TIMEOUT);
+        this(eventLog, authStrategy, sseProbeService, StreamingFallbacks.standalone());
+    }
+
+    public CrossClientResponseLeakCheck(McpEventLog eventLog, Supplier<AuthStrategy> authStrategy,
+                                        Supplier<Optional<HttpService>> sseProbeService,
+                                        StreamingFallbacks streamingFallbacks) {
+        this(eventLog, authStrategy, sseProbeService, RACE_REPLY_TIMEOUT, streamingFallbacks);
     }
 
     CrossClientResponseLeakCheck(McpEventLog eventLog, Supplier<AuthStrategy> authStrategy,
                                  Supplier<Optional<HttpService>> sseProbeService, Duration raceReplyTimeout) {
+        this(eventLog, authStrategy, sseProbeService, raceReplyTimeout, StreamingFallbacks.standalone());
+    }
+
+    private CrossClientResponseLeakCheck(McpEventLog eventLog, Supplier<AuthStrategy> authStrategy,
+                                         Supplier<Optional<HttpService>> sseProbeService, Duration raceReplyTimeout,
+                                         StreamingFallbacks streamingFallbacks) {
         CheckLog log = new CheckLog(eventLog, CrossClientResponseLeakDescriptor.DESCRIPTOR.id());
         Supplier<String> markers = () -> MARKER_PREFIX + RandomHex.of(MARKER_RANDOM_BYTES);
-        LeakTrial leakTrial = new LeakTrial(new ProbeClients(new ProbeSessions(authStrategy, raceReplyTimeout), log),
+        LeakTrial leakTrial = new LeakTrial(new ProbeClients(new ProbeSessions(authStrategy, raceReplyTimeout, streamingFallbacks), log),
                 markers, new ConcurrentRound(markers, raceReplyTimeout));
         this.trials = List.of(new LeakHostTrial(log, sseProbeService, leakTrial,
                 new CrossClientResponseLeakIssues(CrossClientResponseLeakDescriptor.DESCRIPTOR)));
@@ -46,5 +59,10 @@ public final class CrossClientResponseLeakCheck implements RetryingHostCheck {
     @Override
     public List<HostTrial> trials() {
         return trials;
+    }
+
+    @Override
+    public int seedCallsPerRun() {
+        return 20;
     }
 }

@@ -46,6 +46,16 @@ public abstract class ForwardingHttp implements Http, OutsideBurpSends {
     }
 
     @Override
+    public void resentAfterRefusal(HttpRequest probe) {
+        OutsideBurpSends.reportResent(delegate, probe);
+    }
+
+    @Override
+    public void withheldAfterRefusal(HttpRequest probe) {
+        OutsideBurpSends.reportWithheld(delegate, probe);
+    }
+
+    @Override
     public HttpRequestResponse sendRequest(HttpRequest request) {
         return incoming(delegate.sendRequest(outgoing(request)));
     }

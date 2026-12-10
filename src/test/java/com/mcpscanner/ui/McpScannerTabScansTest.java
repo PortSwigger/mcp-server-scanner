@@ -31,7 +31,7 @@ import static org.mockito.Mockito.when;
 class McpScannerTabScansTest {
 
     private static final ScanSnapshot RUNNING = new ScanSnapshot(1,
-            new ScanLabel("Scan 2 requests", "mcp.example", "SSE", "User 1", "http://mcp.example"), ScanStatus.RUNNING,
+            new ScanLabel("Scan of 2 MCP requests", "mcp.example", "SSE", "User 1", "http://mcp.example"), ScanStatus.RUNNING,
             Instant.parse("2026-11-11T10:00:00Z"), Optional.empty(), new ScanProgress(4, 1, 0, 0, false), 2,
             new ScanErrors(List.of(), 0), List.of(), new ScanFindings(List.of(), 0, Map.of()));
 

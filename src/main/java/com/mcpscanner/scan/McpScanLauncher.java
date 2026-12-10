@@ -15,7 +15,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.function.Supplier;
 
 public class McpScanLauncher {
@@ -24,8 +23,7 @@ public class McpScanLauncher {
     private final ScanMessageRenderer requestRenderer;
     private final Supplier<ScanConnection> connectionFactory;
     private final TemplateExpansionRegistry templateExpansions;
-    private final AddedArgumentRegistry addedArguments;
-    private final MetaEnvelopeCarriers metaEnvelopeCarriers;
+    private final ScanFieldHolds fieldHolds;
     private final ScanDestinations destinations;
     private final RunningScans runningScans;
     private final PreComparisonDiscovery discovery;
@@ -69,8 +67,7 @@ public class McpScanLauncher {
                            ScanDestinations destinations, RunningScans runningScans,
                            PreComparisonDiscovery discovery, LaunchedSelections selections) {
         this.selections = Objects.requireNonNull(selections);
-        this.addedArguments = Objects.requireNonNull(addedArguments);
-        this.metaEnvelopeCarriers = Objects.requireNonNull(metaEnvelopeCarriers);
+        this.fieldHolds = new ScanFieldHolds(addedArguments, metaEnvelopeCarriers);
         this.discovery = Objects.requireNonNull(discovery);
         this.logging = Objects.requireNonNull(logging);
         this.requestRenderer = Objects.requireNonNull(requestRenderer);
@@ -78,6 +75,10 @@ public class McpScanLauncher {
         this.templateExpansions = Objects.requireNonNull(templateExpansions);
         this.destinations = Objects.requireNonNull(destinations);
         this.runningScans = Objects.requireNonNull(runningScans);
+    }
+
+    public void beginScan() {
+        selections.beginScan();
     }
 
     public ScanConnection captureConnection() {
@@ -96,13 +97,11 @@ public class McpScanLauncher {
     public RunningScan launchScan(ScanMode mode, String endpoint, GeneratedScan scan, Map<String, String> headers) {
         ScanDestination destination = destinations.forMode(mode);
         List<HttpRequest> requests = render(destination, endpoint, scan, headers);
-        List<String> heldBodies = new ArrayList<>();
-        List<Runnable> releases = new ArrayList<>(List.of(() -> releaseHolds(heldBodies)));
+        List<Runnable> releases = new ArrayList<>();
         boolean started = false;
         try {
-            recordHolds(scan.messages(), requests, heldBodies);
+            releases.add(fieldHolds.hold(scan.messages(), requests));
             releases.add(selections.remember(requests.stream().map(HttpRequest::bodyToString).toList()));
-            releases.add(metaEnvelopeCarriers.hold(scan.messages(), requests));
             RunningScan running = runningScans.track(destination.start(requests));
             running.whenEnded(() -> releaseAll(releases));
             started = true;
@@ -116,21 +115,6 @@ public class McpScanLauncher {
 
     private static void releaseAll(List<Runnable> releases) {
         releases.forEach(Runnable::run);
-    }
-
-    private void recordHolds(List<ScanMessage> messages, List<HttpRequest> requests, List<String> heldBodies) {
-        for (int i = 0; i < messages.size(); i++) {
-            String body = requests.get(i).bodyToString();
-            Optional<ArgumentPath> added = messages.get(i).addedArgument();
-            if (added.isPresent()) {
-                addedArguments.record(body, added.get());
-                heldBodies.add(body);
-            }
-        }
-    }
-
-    private void releaseHolds(List<String> heldBodies) {
-        heldBodies.forEach(addedArguments::release);
     }
 
     public boolean waitsForPausedTasks(ScanMode mode) {

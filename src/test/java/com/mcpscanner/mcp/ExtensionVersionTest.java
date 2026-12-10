@@ -8,7 +8,7 @@ class ExtensionVersionTest {
 
     @Test
     void thePackagedVersionIsUsedWhenPresent() {
-        assertThat(ExtensionVersion.resolve("2.3.0")).isEqualTo("2.3.0");
+        assertThat(ExtensionVersion.resolve("2.3.1")).isEqualTo("2.3.1");
     }
 
     @Test

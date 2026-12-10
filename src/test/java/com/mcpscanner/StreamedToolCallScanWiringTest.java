@@ -1,8 +1,10 @@
 package com.mcpscanner;
 
 import com.mcpscanner.auth.BearerTokenAuthStrategy;
+import com.mcpscanner.auth.NoAuthStrategy;
 import com.mcpscanner.client.McpServerConfig;
 import com.mcpscanner.client.TransportType;
+import com.mcpscanner.logging.McpEventLog;
 import com.mcpscanner.mcp.McpToolDefinition;
 import com.mcpscanner.testutil.MontoyaTestFactory;
 import com.mcpscanner.testutil.StreamingCampaignServer;
@@ -38,6 +40,45 @@ class StreamedToolCallScanWiringTest {
         assertThat(streamed.errors()).noneMatch(message -> message.startsWith("Proxy error"))
                 .filteredOn(message -> message.contains("bypass Burp")).singleElement().asString()
                 .contains("tools/call");
+    }
+
+    @Test
+    void scanThroughBurpOfAServerStreamingOnlyToolCallsWarnsOnceAndSendsOnlyTheFirstRefusedReadTwice()
+            throws Exception {
+        try (StreamingCampaignServer server = StreamingCampaignServer.streamingOnlyToolCalls();
+             WiredExtension extension = WiredExtension.sendingThroughBurp()) {
+            extension.scanTool(connect(extension, server).get(0));
+            extension.everyLogLineOnceTheScanFinished();
+
+            List<String> bodies = server.toolCallBodies();
+            assertThat(bodies.size() - bodies.stream().distinct().count()).isEqualTo(1);
+            assertThat(extension.logEntries()).filteredOn(entry -> entry.level() == McpEventLog.Level.WARN)
+                    .extracting(McpEventLog.LogEntry::message)
+                    .noneMatch(message -> message.contains("No response") || message.startsWith("Proxy error")
+                            || message.startsWith("Repeated forward failures"))
+                    .filteredOn(message -> message.contains("bypass Burp")).hasSize(1);
+        }
+    }
+
+    @Test
+    void whenBurpLeavesEveryRequestButTheStreamedToolCallsUnansweredOnlyIsolatedSessionSetupLogsNoResponse()
+            throws Exception {
+        try (StreamingCampaignServer server = StreamingCampaignServer.streamingOnlyToolCalls();
+             WiredExtension extension = WiredExtension.sendingThroughBurp()) {
+            McpToolDefinition tool = extension.connection().clientManager().connect(new McpServerConfig(
+                    server.endpoint(), TransportType.STREAMABLE_HTTP, new NoAuthStrategy())).tools().get(0);
+            extension.leaveUnansweredByBurp(request -> request.httpService().port() != extension.connection()
+                    .sseProxy().port() && !request.bodyToString().contains("\"tools/call\""));
+            extension.scanTool(tool);
+            extension.everyLogLineOnceTheScanFinished();
+
+            List<String> bodies = server.toolCallBodies();
+            assertThat(bodies.size() - bodies.stream().distinct().count()).isEqualTo(1);
+            assertThat(extension.logged()).filteredOn(message -> message.contains("No response from"))
+                    .isNotEmpty()
+                    .allMatch(message -> message.startsWith("Proxy error: No response from " + server.endpoint()
+                            + " through Burp") && message.contains("within 30 s"));
+        }
     }
 
     @Test

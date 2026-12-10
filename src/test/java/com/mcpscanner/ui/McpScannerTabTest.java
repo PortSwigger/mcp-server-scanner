@@ -401,6 +401,20 @@ class McpScannerTabTest {
     }
 
     @Test
+    void aScanClickBeginsTheScanBeforeAnyCollectIdsFirstRunAndLaunchesUnderIt() throws Exception {
+        McpScannerTab tab = fixture.connected(inventory(List.of(readOnlyTool("echo"))));
+
+        onEdt(() -> click(scanButton(tab)));
+
+        await().atMost(ofSeconds(5)).untilAsserted(() ->
+                verify(fixture.scanLauncher).launchScan(any(ScanMode.class), anyString(), any(GeneratedScan.class), anyMap()));
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(fixture.scanLauncher);
+        order.verify(fixture.scanLauncher).beginScan();
+        order.verify(fixture.scanLauncher).captureConnection();
+        verify(fixture.scanLauncher, times(1)).beginScan();
+    }
+
+    @Test
     void expiredOAuthHeadersAreAcquiredOffTheEventDispatchThread() throws Exception {
         var scanning = new AtomicBoolean();
         McpScannerTab tab = fixture.connectedWithAuth(() -> {

@@ -1,5 +1,6 @@
 package com.mcpscanner.checks.catalog.oauthauthorizationconsent;
 
+import com.mcpscanner.logging.Counted;
 import com.mcpscanner.checks.shared.oauth.UnattendedAuthorization;
 
 import java.net.URI;
@@ -19,8 +20,8 @@ final class AuthorizationFacts {
 
     static String issued(UnattendedAuthorization authorization) {
         return "An authorization request sent with no session cookie or credential reached the probe client's "
-                + "callback with an authorization code after " + authorization.redirectsFollowed()
-                + " same-origin redirect(s), with no login form or consent page on the way.";
+                + "callback with an authorization code after "
+                + Counted.of(authorization.redirectsFollowed(), "same-origin redirect") + ", with no login form or consent page on the way.";
     }
 
     static String sessionCreatedBy(URI page) {

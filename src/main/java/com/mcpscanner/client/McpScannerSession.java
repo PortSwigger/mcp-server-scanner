@@ -231,10 +231,13 @@ public class McpScannerSession implements ConnectedEndpoint, McpOperationFraming
         try {
             openTransport(config);
         } catch (RuntimeException failure) {
+            boolean fallsBackToSse = canFallBackToSse(config, failure);
             if (config.transport() == TransportType.SSE) {
                 logIfTlsSuspected(config.endpoint(), failure, sseTlsHint());
+            } else if (!fallsBackToSse && UntrustedServerCertificate.caused(failure)) {
+                eventLog.error(UntrustedServerCertificate.HINT);
             }
-            if (canFallBackToSse(config, failure) && openedSseFallback(config.endpoint(), failure)) {
+            if (fallsBackToSse && openedSseFallback(config.endpoint(), failure)) {
                 return;
             }
             disconnect();
@@ -276,7 +279,9 @@ public class McpScannerSession implements ConnectedEndpoint, McpOperationFraming
     }
 
     private void logIfTlsSuspected(String sseEndpoint, RuntimeException sseFailure, String hint) {
-        if (SseTlsFailureSuspicion.suspected(sseEndpoint, sseFailure)) {
+        if (UntrustedServerCertificate.caused(sseFailure)) {
+            eventLog.error(UntrustedServerCertificate.HINT);
+        } else if (SseTlsFailureSuspicion.suspected(sseEndpoint, sseFailure)) {
             eventLog.error(hint);
         }
     }
@@ -571,15 +576,15 @@ public class McpScannerSession implements ConnectedEndpoint, McpOperationFraming
         if (!isCurrentAuth(auth, generation) || !auth.supportsRefresh() || auth.isTerminallyFailed()) {
             return false;
         }
-        eventLog.info("Auth refresh attempted after 401");
+        eventLog.infoOncePerScan("auth refresh attempted", "Auth refresh attempted after 401");
         if (!auth.refresh()) {
-            eventLog.warn("Auth refresh failed");
+            eventLog.warnOncePerScan("auth refresh failed", "Auth refresh failed");
             return false;
         }
         if (!applyRefreshedHeaders(auth, generation, AuthHeaders.of(auth))) {
             return false;
         }
-        eventLog.info("Auth refresh succeeded");
+        eventLog.infoOncePerScan("auth refresh succeeded", "Auth refresh succeeded");
         return true;
     }
 

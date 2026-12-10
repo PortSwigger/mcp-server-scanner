@@ -12,6 +12,8 @@ public final class OutsideBurpRecorder extends ForwardingHttp {
 
     private final List<HttpRequestResponse> reported = new CopyOnWriteArrayList<>();
     private final java.util.concurrent.atomic.AtomicInteger refusals = new java.util.concurrent.atomic.AtomicInteger();
+    private final List<HttpRequest> resent = new CopyOnWriteArrayList<>();
+    private final List<HttpRequest> withheld = new CopyOnWriteArrayList<>();
 
     public OutsideBurpRecorder(Http delegate) {
         super(delegate);
@@ -23,6 +25,26 @@ public final class OutsideBurpRecorder extends ForwardingHttp {
 
     public int refusals() {
         return refusals.get();
+    }
+
+    public List<HttpRequest> resent() {
+        return List.copyOf(resent);
+    }
+
+    public List<HttpRequest> withheld() {
+        return List.copyOf(withheld);
+    }
+
+    @Override
+    public void withheldAfterRefusal(HttpRequest probe) {
+        withheld.add(probe);
+        super.withheldAfterRefusal(probe);
+    }
+
+    @Override
+    public void resentAfterRefusal(HttpRequest probe) {
+        resent.add(probe);
+        super.resentAfterRefusal(probe);
     }
 
     @Override

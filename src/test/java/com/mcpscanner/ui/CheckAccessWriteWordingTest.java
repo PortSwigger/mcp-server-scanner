@@ -3,6 +3,7 @@ package com.mcpscanner.ui;
 import com.mcpscanner.checks.api.Principal;
 import com.mcpscanner.mcp.McpToolDefinition;
 import com.mcpscanner.scan.MinedArguments;
+import com.mcpscanner.scan.ToolCallEstimate;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
@@ -26,7 +27,7 @@ class CheckAccessWriteWordingTest {
         ArgumentCaptor<DestructiveScanConfirmation.Lines> lines =
                 ArgumentCaptor.forClass(DestructiveScanConfirmation.Lines.class);
 
-        wording.ask(prompt, null, WRITES);
+        wording.ask(prompt, null, WRITES, ToolCallEstimate.NONE);
 
         verify(prompt).askLines(any(), lines.capture());
         assertThat(lines.getValue().sentence()).isEqualTo("Check access will repeat the owner's calls to 1 write "
@@ -37,7 +38,7 @@ class CheckAccessWriteWordingTest {
 
     @Test
     void theCollectedValuesConfirmationNamesEveryPrincipalAWriteIsReplayedAs() {
-        DestructiveScanConfirmation.Lines lines = wording.minedLines(WRITES, MinedArguments.NONE);
+        DestructiveScanConfirmation.Lines lines = wording.minedLines(WRITES, MinedArguments.NONE, ToolCallEstimate.NONE);
 
         assertThat(lines.sentence()).contains("every compared user", Principal.ANONYMOUS_NAME,
                 Principal.FAKE_TOKEN_NAME, "with the arguments below");

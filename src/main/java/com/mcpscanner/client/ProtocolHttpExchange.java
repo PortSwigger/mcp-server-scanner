@@ -73,7 +73,7 @@ final class ProtocolHttpExchange {
             Thread.currentThread().interrupt();
             throw new IllegalStateException("MCP request interrupted", e);
         } catch (IOException e) {
-            throw new IllegalStateException("MCP request failed: " + failureReason(e), e);
+            throw new IllegalStateException(failureMessage(e), e);
         }
     }
 
@@ -104,6 +104,11 @@ final class ProtocolHttpExchange {
             headers.put("Content-Type", "application/json");
         }
         return headers;
+    }
+
+    private String failureMessage(IOException failure) {
+        String reason = failureReason(failure);
+        return BoundedBodyReader.OVERSIZED_REPLY.equals(reason) ? reason : "MCP request failed: " + reason;
     }
 
     private String failureReason(IOException failure) {

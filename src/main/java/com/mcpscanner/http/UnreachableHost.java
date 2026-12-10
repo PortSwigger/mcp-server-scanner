@@ -16,9 +16,17 @@ public final class UnreachableHost {
     }
 
     public static boolean is(Throwable failure) {
+        return causedBy(failure, CAUSES);
+    }
+
+    public static boolean unknownHost(Throwable failure) {
+        return causedBy(failure, List.of(UnknownHostException.class));
+    }
+
+    private static boolean causedBy(Throwable failure, List<Class<? extends Exception>> causes) {
         Throwable current = failure;
         for (int depth = 0; current != null && depth < MAX_DEPTH; depth++) {
-            if (named(current)) {
+            if (named(current, causes)) {
                 return true;
             }
             current = current.getCause();
@@ -26,8 +34,8 @@ public final class UnreachableHost {
         return false;
     }
 
-    private static boolean named(Throwable failure) {
+    private static boolean named(Throwable failure, List<Class<? extends Exception>> causes) {
         String message = String.valueOf(failure.getMessage());
-        return CAUSES.stream().anyMatch(cause -> cause.isInstance(failure) || message.startsWith(cause.getName()));
+        return causes.stream().anyMatch(cause -> cause.isInstance(failure) || message.startsWith(cause.getName()));
     }
 }

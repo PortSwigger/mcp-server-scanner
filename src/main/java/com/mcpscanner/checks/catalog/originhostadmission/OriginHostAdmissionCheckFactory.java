@@ -12,10 +12,10 @@ public final class OriginHostAdmissionCheckFactory implements CheckFactory {
 
     @Override
     public McpCheck create(CheckServices services) {
-        ProbeSessions probeSessions = new ProbeSessions(services.authStrategy());
+        ProbeSessions probeSessions = new ProbeSessions(services.authStrategy(), services.streamingFallbacks());
         JdkStreamOpener streamOpener = new JdkStreamOpener(services.eventLog());
         return new OriginHostAdmissionCheck(services.eventLog(), new CredentialHeaders(services.authStrategy()),
                 services.probeService(), new FreshSessionStreams(probeSessions, streamOpener), probeSessions,
-                services.sseProbeStreams(), streamOpener);
+                services.sseProbeStreams(), streamOpener, services.streamingFallbacks().outsideBurp());
     }
 }

@@ -1,5 +1,6 @@
 package com.mcpscanner.access.comparison;
 
+import com.mcpscanner.logging.Counted;
 import com.mcpscanner.checks.api.AccessOutcome;
 import com.mcpscanner.checks.api.Principal;
 import com.mcpscanner.checks.api.crossidentity.AnonymousReply;
@@ -40,7 +41,7 @@ final class ItemComparison {
     List<Finding> compare(OperationReply ownerReply) {
         List<Finding> findings = findings(ownerReply);
         List<Finding> filed = findings.stream().filter(Finding::filed).toList();
-        log.summarize(outcomes.summary() + "; " + filed.size() + " issue(s)" + possible(findings.size() - filed.size()));
+        log.summarize(outcomes.summary() + "; " + Counted.of(filed.size(), "issue") + possible(findings.size() - filed.size()));
         boolean writeItem = !context.ports().replays().replaysReadOnly(seed.item());
         findings.forEach(finding -> outcomes.recordFinding(finding.principal(),
                 finding.accessFinding(owner, writeItem)));

@@ -157,7 +157,7 @@ class SseScanSessionTest {
                 });
         try (SseScanSession session = newSession(Map.of())) {
             assertThatThrownBy(() -> session.forwardRequest(REQUEST_BODY, Map.of()))
-                    .isInstanceOf(IOException.class).hasMessageContaining("exceeded");
+                    .isInstanceOf(IOException.class).hasMessage("Reply is larger than the 8388608-byte reply limit");
             assertThat(cancelled).isTrue();
             assertThat(consumed.get()).isLessThanOrEqualTo(
                     com.mcpscanner.mcp.BoundedBodyReader.MAX_RESPONSE_BYTES + 8192);
@@ -333,14 +333,20 @@ class SseScanSessionTest {
     }
 
     @Test
-    void connectionEstablishedIsRoutedToBurpLogging() throws Exception {
+    void connectionEstablishedIsLoggedAtDebugOnly() throws Exception {
         String sseStream = SSE_PRELUDE + RESPONSE_EVENT;
         stubHttpClient(mockSseResponse(sseStream), mockPostResponse());
+        McpEventLog eventLog = new McpEventLog(logging);
 
-        try (SseScanSession session = newSession(Map.of())) {
+        try (SseScanSession session = TestSseSessions.builder(SSE_URL, httpClient).headers(Map.of())
+                .requestIds(fixedHandshakeIdAllocator()).eventLog(eventLog).build()) {
             session.forwardRequest(REQUEST_BODY, Map.of());
 
-            verify(logging, atLeastOnce()).logToOutput(contains("SSE scan session connected"));
+            assertThat(eventLog.snapshot()).anySatisfy(entry -> {
+                assertThat(entry.level()).isEqualTo(McpEventLog.Level.DEBUG);
+                assertThat(entry.message()).startsWith("SSE scan session connected");
+            });
+            verify(logging, never()).logToOutput(contains("SSE scan session"));
         }
     }
 
@@ -348,11 +354,14 @@ class SseScanSessionTest {
     void connectionLogRedactsTheSessionIdInTheMessageEndpoint() throws Exception {
         stubHttpClient(mockSseResponse(SSE_PRELUDE + RESPONSE_EVENT), mockPostResponse());
 
-        try (SseScanSession session = newSession(Map.of())) {
+        McpEventLog eventLog = new McpEventLog(logging);
+        try (SseScanSession session = TestSseSessions.builder(SSE_URL, httpClient).headers(Map.of())
+                .requestIds(fixedHandshakeIdAllocator()).eventLog(eventLog).build()) {
             session.forwardRequest(REQUEST_BODY, Map.of());
 
-            verify(logging, atLeastOnce()).logToOutput(contains("/message?<redacted>"));
-            verify(logging, never()).logToOutput(contains("test-session"));
+            assertThat(eventLog.snapshot()).extracting(McpEventLog.LogEntry::message)
+                    .anyMatch(message -> message.contains("/message?<redacted>"))
+                    .noneMatch(message -> message.contains("test-session"));
         }
     }
 

@@ -84,4 +84,9 @@ public final class FileTraversalCheck implements InsertionPointCheck {
                 .map(finding -> issues.issueFor(finding, baseRequestResponse.request(), fieldName))
                 .toList();
     }
+
+    @Override
+    public int seedCallsPerRun() {
+        return 39;
+    }
 }

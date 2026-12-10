@@ -14,6 +14,7 @@ import com.mcpscanner.ui.sendto.SendAllMenu;
 import com.mcpscanner.ui.sendto.SendToBinding;
 import com.mcpscanner.ui.sendto.SendToMenu;
 import com.mcpscanner.ui.sendto.SendToRequest;
+import com.mcpscanner.ui.widgets.EndpointScope;
 
 import javax.swing.JTable;
 import javax.swing.event.TableModelEvent;
@@ -30,6 +31,7 @@ final class InventoryPanels {
     private final PromptTablePanel prompts;
     private final ServerInfoPanel serverInfo = new ServerInfoPanel();
     private final List<AbstractInventoryTablePanel<?, ?>> all;
+    private final EndpointScope ticksScope = new EndpointScope();
     private ServerCapabilities serverCapabilities = ServerCapabilities.none();
     private AdvertisedAuthorizationServer authorizationServer = AdvertisedAuthorizationServer.none();
     private DetailSession session = DetailSession.none();
@@ -122,6 +124,12 @@ final class InventoryPanels {
                 listener.run();
             }
         }));
+    }
+
+    void connectedTo(String endpoint) {
+        if (ticksScope.changesTo(endpoint)) {
+            all.forEach(panel -> panel.getTableModel().forgetTicks());
+        }
     }
 
     void populate(ConnectResult result) {

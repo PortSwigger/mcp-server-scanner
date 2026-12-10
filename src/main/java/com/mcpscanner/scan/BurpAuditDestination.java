@@ -5,6 +5,7 @@ import burp.api.montoya.scanner.AuditConfiguration;
 import burp.api.montoya.scanner.BuiltInAuditConfiguration;
 import burp.api.montoya.scanner.Scanner;
 import burp.api.montoya.scanner.audit.Audit;
+import com.mcpscanner.logging.FailureOrigin;
 import com.mcpscanner.logging.McpEventLog;
 
 import java.util.List;
@@ -38,7 +39,8 @@ final class BurpAuditDestination implements ScanDestination {
         eventLog.info("Audit started — " + requestCount(requests.size()));
         addAllOrDelete(audit, requests);
         warnIfPaused();
-        return new BurpAuditRun(audit);
+        return new BurpAuditRun(audit, refused -> eventLog.debug(
+                "Burp audit refused a progress read: " + FailureOrigin.describe(refused)));
     }
 
     @Override

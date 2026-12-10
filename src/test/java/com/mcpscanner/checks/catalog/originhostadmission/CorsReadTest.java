@@ -1,5 +1,6 @@
 package com.mcpscanner.checks.catalog.originhostadmission;
 
+import com.mcpscanner.checks.shared.session.StreamingFallbacks;
 import burp.api.montoya.http.HttpService;
 import burp.api.montoya.http.message.HttpRequestResponse;
 import burp.api.montoya.http.message.requests.HttpRequest;
@@ -180,6 +181,6 @@ class CorsReadTest {
                 new ProbeSessions(NoAuthStrategy::new),
                 () -> Optional.of(SseProbeStreams.at(SSE_STREAM_URL, headers -> {
                     throw new UnsupportedOperationException();
-                })), opener);
+                })), opener, StreamingFallbacks.standalone().outsideBurp());
     }
 }

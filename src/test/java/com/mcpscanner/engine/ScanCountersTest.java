@@ -39,7 +39,7 @@ class ScanCountersTest {
 
     private static final String URL = "https://mcp.example/mcp";
     private static final Instant NOW = Instant.parse("2026-11-11T10:00:00Z");
-    private static final ScanInstrumentation COUNTING = (http, scanId, requestSent, cancelled) -> new InstrumentedScan() {
+    private static final ScanInstrumentation COUNTING = (http, scanId, requestSent, invocationUnanswered, cancelled) -> new InstrumentedScan() {
         private final Http counted = new RequestCountingHttp(http, requestSent);
 
         @Override

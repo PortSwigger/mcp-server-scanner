@@ -21,6 +21,7 @@ import com.mcpscanner.checks.shared.probe.ControlRefusal;
 import com.mcpscanner.checks.shared.probe.IndependentSessionSender;
 import com.mcpscanner.checks.shared.probe.ProbeChannel;
 import com.mcpscanner.checks.shared.session.StreamingFallback;
+import com.mcpscanner.checks.shared.session.StreamingFallbacks;
 import com.mcpscanner.logging.McpEventLog;
 
 import java.util.List;
@@ -40,15 +41,28 @@ public final class SiblingRouteAuthParityCheck implements HostCheck {
     private final BaselineEquivalenceOracle oracle = new BaselineEquivalenceOracle(new SameCatalogItems());
     private final SiblingRouteAuthParityIssues issues =
             new SiblingRouteAuthParityIssues(SiblingRouteAuthParityDescriptor.DESCRIPTOR);
-    private final StreamingFallback streamedReplies = StreamingFallback.outsideBurp();
+    private final StreamingFallback streamedReplies;
 
     public SiblingRouteAuthParityCheck(McpEventLog eventLog, Supplier<AuthStrategy> authStrategy,
                                        Supplier<Optional<HttpService>> sseProbeService) {
-        this(eventLog, authStrategy, sseProbeService, REQUEST_BUDGET);
+        this(eventLog, authStrategy, sseProbeService, StreamingFallbacks.standalone().outsideBurp());
+    }
+
+    public SiblingRouteAuthParityCheck(McpEventLog eventLog, Supplier<AuthStrategy> authStrategy,
+                                       Supplier<Optional<HttpService>> sseProbeService,
+                                       StreamingFallback streamedReplies) {
+        this(eventLog, authStrategy, sseProbeService, REQUEST_BUDGET, streamedReplies);
     }
 
     SiblingRouteAuthParityCheck(McpEventLog eventLog, Supplier<AuthStrategy> authStrategy,
                                 Supplier<Optional<HttpService>> sseProbeService, int requestBudget) {
+        this(eventLog, authStrategy, sseProbeService, requestBudget, StreamingFallbacks.standalone().outsideBurp());
+    }
+
+    private SiblingRouteAuthParityCheck(McpEventLog eventLog, Supplier<AuthStrategy> authStrategy,
+                                        Supplier<Optional<HttpService>> sseProbeService, int requestBudget,
+                                        StreamingFallback streamedReplies) {
+        this.streamedReplies = streamedReplies;
         this.log = new CheckLog(eventLog, SiblingRouteAuthParityDescriptor.DESCRIPTOR.id());
         this.requestBudget = requestBudget;
         this.suite = new AuthVariantSuite(authStrategy, UUID.randomUUID().toString().substring(0, 12));
@@ -96,5 +110,10 @@ public final class SiblingRouteAuthParityCheck implements HostCheck {
         return new SiblingRouteAudit(suite.noCredentialControl(), routes, sender,
                 new ControlRefusal(channel, oracle),
                 new BaselineAcquisition(authenticatedBaseline, channel, sender, oracle), oracle, stops);
+    }
+
+    @Override
+    public int seedCallsPerRun() {
+        return 0;
     }
 }

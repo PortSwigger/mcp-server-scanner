@@ -3,6 +3,7 @@ package com.mcpscanner.proxy;
 import com.mcpscanner.client.ProtocolHttpRequest;
 import com.mcpscanner.client.ProtocolHttpResponse;
 import com.mcpscanner.client.ProtocolHttpTransport;
+import com.mcpscanner.http.ContentEncodings;
 import com.mcpscanner.mcp.McpHeaders;
 
 import java.io.IOException;

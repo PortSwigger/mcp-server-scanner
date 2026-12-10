@@ -88,4 +88,9 @@ public final class OAuthTokenAudienceCheck implements HostCheck, NeedsHeldCreden
     private Optional<HeldBearer> held(HttpService service) {
         return HeldBearer.of(authStrategy.get(), service);
     }
+
+    @Override
+    public int seedCallsPerRun() {
+        return 0;
+    }
 }

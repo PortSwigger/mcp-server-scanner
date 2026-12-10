@@ -83,7 +83,8 @@ public final class ImmutableHttpRequest implements InvocationHandler {
             case "body" -> ByteArray.byteArray(body.getBytes(StandardCharsets.UTF_8));
             case "withPath" -> copy(method, (String) args[0], headers, body);
             case "withMethod" -> copy((String) args[0], target, headers, body);
-            case "withBody" -> copy(method, target, headers, (String) args[0]);
+            case "withBody" -> copy(method, target, headers, args[0] instanceof ByteArray bytes
+                    ? new String(bytes.getBytes(), StandardCharsets.UTF_8) : (String) args[0]);
             case "withService" -> new ImmutableHttpRequest(method, target, headers, body, (HttpService) args[0]).proxy();
             case "withHeader", "withUpdatedHeader" ->
                     copy(method, target, replaced((String) args[0], (String) args[1]), body);

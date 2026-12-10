@@ -8,6 +8,7 @@ import com.mcpscanner.mcp.McpPromptDefinition;
 import com.mcpscanner.mcp.McpResourceDefinition;
 import com.mcpscanner.mcp.McpResourceTemplateDefinition;
 import com.mcpscanner.mcp.McpToolDefinition;
+import com.mcpscanner.ui.widgets.EndpointScope;
 
 import java.util.List;
 import java.util.Map;
@@ -20,6 +21,7 @@ final class AccessTicks implements MiningSelection {
 
     private final Map<AccessItemKey, Boolean> chosen = new ConcurrentHashMap<>();
     private final List<Runnable> listeners = new CopyOnWriteArrayList<>();
+    private final EndpointScope scope = new EndpointScope();
 
     boolean ticked(AccessItem item) {
         return chosen.getOrDefault(item.key(), item.tickedByDefault());
@@ -28,6 +30,13 @@ final class AccessTicks implements MiningSelection {
     void tick(AccessItem item, boolean ticked) {
         chosen.put(item.key(), ticked);
         listeners.forEach(Runnable::run);
+    }
+
+    void connectedTo(String endpoint) {
+        if (scope.changesTo(endpoint)) {
+            chosen.clear();
+            listeners.forEach(Runnable::run);
+        }
     }
 
     void addListener(Runnable listener) {

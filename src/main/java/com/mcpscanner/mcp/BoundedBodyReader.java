@@ -8,6 +8,7 @@ import java.nio.charset.StandardCharsets;
 public final class BoundedBodyReader {
 
     public static final int MAX_RESPONSE_BYTES = 8 * 1024 * 1024;
+    public static final String OVERSIZED_REPLY = "Reply is larger than the " + MAX_RESPONSE_BYTES + "-byte reply limit";
     private static final int READ_CHUNK_BYTES = 8 * 1024;
 
     private BoundedBodyReader() {
@@ -33,6 +34,6 @@ public final class BoundedBodyReader {
     }
 
     public static IOException oversizedResponse() {
-        return new IOException("Upstream response exceeded " + MAX_RESPONSE_BYTES + " bytes");
+        return new IOException(OVERSIZED_REPLY);
     }
 }

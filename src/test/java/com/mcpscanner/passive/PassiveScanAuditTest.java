@@ -1,6 +1,8 @@
 package com.mcpscanner.passive;
 
+import burp.api.montoya.core.ByteArray;
 import burp.api.montoya.http.message.HttpRequestResponse;
+import burp.api.montoya.http.message.responses.HttpResponse;
 import burp.api.montoya.scanner.audit.Audit;
 import com.mcpscanner.logging.McpEventLog;
 import com.mcpscanner.testutil.MontoyaTestFactory;
@@ -25,10 +27,12 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 class PassiveScanAuditTest {
 
     private static final Duration BOUND = Duration.ofSeconds(5);
+    private static final int MB = 1024 * 1024;
 
     private final McpEventLog eventLog = mock(McpEventLog.class);
     private final RecordingAudit audit = new RecordingAudit();
@@ -77,7 +81,8 @@ class PassiveScanAuditTest {
     }
 
     @Test
-    void aFullQueueDropsWithoutBlockingTheCallerAndWarnsOnce() throws InterruptedException {
+    void aFullQueueDropsWithoutBlockingTheCallerAndWarnsOnceWithTheNumberLeftOutWhenTheBacklogDrains()
+            throws InterruptedException {
         audit.blockUntilReleased();
         passive = passiveScanAudit(1);
         passive.received(exchange());
@@ -90,9 +95,153 @@ class PassiveScanAuditTest {
             }
         });
 
-        verify(eventLog, times(1)).warn(anyString());
+        verify(eventLog, never()).warn(anyString());
         audit.release();
         await().atMost(BOUND).untilAsserted(() -> assertThat(audit.added).hasSize(2));
+        await().atMost(BOUND).untilAsserted(() -> verify(eventLog, times(1))
+                .warn(PassiveScanAudit.leftOutWarning(50, 1, PassiveScanAudit.DEFAULT_BACKLOG_BYTES)));
+    }
+
+    @Test
+    void aNormalScanBurstOfSmallRepliesWaitsForASlowBurpAndIsHandedOverWhole() throws InterruptedException {
+        audit.blockUntilReleased();
+        passive = passiveScanAudit(PassiveScanAudit.DEFAULT_CAPACITY);
+        passive.received(exchangeOf(4 * 1024));
+        assertThat(audit.entered.await(BOUND.toSeconds(), TimeUnit.SECONDS)).isTrue();
+
+        for (int reply = 1; reply < 2_800; reply++) {
+            passive.received(exchangeOf(4 * 1024));
+        }
+        audit.release();
+
+        await().atMost(BOUND).untilAsserted(() -> assertThat(audit.added).hasSize(2_800));
+        verify(eventLog, never()).warn(anyString());
+    }
+
+    @Test
+    void theBacklogKeepsNoMoreReplyBytesThanItsBudgetHowEverManyLargeRepliesArrive() throws InterruptedException {
+        audit.blockUntilReleased();
+        passive = passiveScanAudit(1_000, 10 * MB);
+        passive.received(exchangeOf(3 * MB));
+        assertThat(audit.entered.await(BOUND.toSeconds(), TimeUnit.SECONDS)).isTrue();
+
+        for (int reply = 0; reply < 1_000; reply++) {
+            passive.received(exchangeOf(3 * MB));
+        }
+
+        assertThat(passive.backlogBytes()).isLessThanOrEqualTo(10 * MB);
+        audit.release();
+        await().atMost(BOUND).untilAsserted(() -> assertThat(audit.added).hasSize(3));
+        await().atMost(BOUND).untilAsserted(() -> assertThat(passive.backlogBytes()).isZero());
+    }
+
+    @Test
+    void repliesLeftOutOfAFullBacklogAreCountedInOneWarningOnceTheBacklogDrains() throws InterruptedException {
+        audit.blockUntilReleased();
+        passive = passiveScanAudit(1_000, 10 * MB);
+        passive.scanStarting();
+        passive.received(exchangeOf(3 * MB));
+        assertThat(audit.entered.await(BOUND.toSeconds(), TimeUnit.SECONDS)).isTrue();
+        for (int reply = 0; reply < 50; reply++) {
+            passive.received(exchangeOf(3 * MB));
+        }
+        verify(eventLog, never()).warn(anyString());
+
+        audit.release();
+
+        await().atMost(BOUND).untilAsserted(() -> assertThat(passive.backlogBytes()).isZero());
+        await().atMost(BOUND).untilAsserted(() -> verify(eventLog, times(1))
+                .warn(PassiveScanAudit.leftOutWarning(48, 1_000, 10 * MB)));
+        verify(eventLog, times(1)).warn(anyString());
+    }
+
+    @Test
+    void nothingLeftOutMeansNoFallingBehindWarning() {
+        passive = passiveScanAudit(10);
+        for (int reply = 0; reply < 5; reply++) {
+            passive.received(exchangeOf(1024));
+        }
+
+        await().atMost(BOUND).untilAsserted(() -> assertThat(audit.added).hasSize(5));
+        verify(eventLog, never()).warn(anyString());
+    }
+
+    @Test
+    void aReplyLargerThanTheWholeBudgetIsLeftOutWhileSmallerOnesStillGetThrough() {
+        passive = passiveScanAudit(1_000, 10 * MB);
+        HttpRequestResponse small = exchangeOf(MB);
+
+        passive.received(exchangeOf(11 * MB));
+        passive.received(small);
+
+        await().atMost(BOUND).untilAsserted(() -> assertThat(audit.added).containsExactly(small));
+    }
+
+    @Test
+    void anExchangeLargerThanTheExchangeLimitIsNeverHandedToBurpWhileSmallerOnesAre() {
+        passive = passiveScanAudit(new HandOverLimits(1_000, 64 * MB, MB));
+        HttpRequestResponse withinLimit = exchangeOf(MB);
+
+        passive.received(exchangeOf(MB + 1));
+        passive.received(withinLimit);
+
+        await().atMost(BOUND).untilAsserted(() -> assertThat(audit.added).containsExactly(withinLimit));
+    }
+
+    @Test
+    void byDefaultAThreeMegabyteReplyIsKeptOutOfBurpAndANormalSizedOneIsHandedOver() {
+        passive = passiveScanAudit(PassiveScanAudit.DEFAULT_CAPACITY);
+        HttpRequestResponse normal = exchangeOf(100 * 1024);
+
+        passive.received(exchangeOf(3_000_000));
+        passive.received(normal);
+
+        await().atMost(BOUND).untilAsserted(() -> assertThat(audit.added).containsExactly(normal));
+        assertThat(PassiveScanAudit.DEFAULT_EXCHANGE_BYTES).isEqualTo(256L * 1024);
+        assertThat(PassiveScanAudit.DEFAULT_BACKLOG_BYTES).isEqualTo(64L * MB);
+    }
+
+    @Test
+    void anExchangeRepeatingOneAlreadyHandedToBurpIsNotHandedOverAgainEvenInALaterScan() {
+        passive = passiveScanAudit(10);
+        HttpRequestResponse first = HandedOverExchangesTest.call(1, "/mcp", "s-1", "No note matches probe");
+        HttpRequestResponse other = HandedOverExchangesTest.call(2, "/mcp", "s-1", "Contact admin@example.com");
+
+        passive.received(first);
+        passive.received(HandedOverExchangesTest.call(3, "/mcp", "s-2", "No note matches probe"));
+        passive.scanStarting();
+        passive.received(HandedOverExchangesTest.call(4, "/mcp", "s-3", "No note matches probe"));
+        passive.received(other);
+
+        await().atMost(BOUND).untilAsserted(() -> assertThat(audit.added).containsExactly(first, other));
+    }
+
+    @Test
+    void theFallingBehindWarningSaysWhyBurpSlowsAndWhatTheUserCanDo() {
+        assertThat(PassiveScanAudit.leftOutWarning(48, 20_000, 64 * MB))
+                .contains("48 received exchanges were not passively scanned")
+                .contains("Extension driven passive audit")
+                .contains("until Burp closes")
+                .contains("restart Burp")
+                .contains("Passively scan responses the extension receives");
+    }
+
+    @Test
+    void exchangesOverTheLimitAreWarnedOnceWithTheReasonForEachScan() {
+        passive = passiveScanAudit(new HandOverLimits(1_000, 64 * MB, MB));
+        passive.scanStarting();
+        for (int reply = 0; reply < 50; reply++) {
+            passive.received(exchangeOf(3 * MB));
+        }
+        verify(eventLog, times(1)).warn(PassiveScanAudit.oversizedWarning(MB));
+
+        passive.scanStarting();
+        for (int reply = 0; reply < 50; reply++) {
+            passive.received(exchangeOf(3 * MB));
+        }
+
+        verify(eventLog, times(2)).warn(PassiveScanAudit.oversizedWarning(MB));
+        verify(eventLog, never()).warn(org.mockito.ArgumentMatchers.contains("fell behind"));
     }
 
     @Test
@@ -229,6 +378,18 @@ class PassiveScanAuditTest {
         return new PassiveScanAudit(enabled::get, audits, eventLog, capacity);
     }
 
+    private PassiveScanAudit passiveScanAudit(int capacity, long backlogBytes) {
+        return passiveScanAudit(new HandOverLimits(capacity, backlogBytes, 16 * MB));
+    }
+
+    private PassiveScanAudit passiveScanAudit(HandOverLimits limits) {
+        Supplier<Audit> audits = () -> {
+            auditsStarted.incrementAndGet();
+            return audit.mock;
+        };
+        return new PassiveScanAudit(enabled::get, audits, eventLog, limits, Duration.ofSeconds(5));
+    }
+
     private PassiveScanAudit passiveScanAudit(int capacity, RecordingAudit... inStartOrder) {
         Supplier<Audit> audits = () -> inStartOrder[Math.min(auditsStarted.getAndIncrement(), inStartOrder.length - 1)]
                 .mock;
@@ -251,6 +412,16 @@ class PassiveScanAuditTest {
 
     private static HttpRequestResponse exchange() {
         return mock(HttpRequestResponse.class);
+    }
+
+    private static HttpRequestResponse exchangeOf(int replyBytes) {
+        ByteArray bytes = mock(ByteArray.class);
+        when(bytes.length()).thenReturn(replyBytes);
+        HttpResponse response = mock(HttpResponse.class);
+        when(response.toByteArray()).thenReturn(bytes);
+        HttpRequestResponse exchange = mock(HttpRequestResponse.class);
+        when(exchange.response()).thenReturn(response);
+        return exchange;
     }
 
     private static final class RecordingAudit {

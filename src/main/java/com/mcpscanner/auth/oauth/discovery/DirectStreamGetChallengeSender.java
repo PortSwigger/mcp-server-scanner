@@ -1,6 +1,9 @@
 package com.mcpscanner.auth.oauth.discovery;
 
+import com.mcpscanner.http.UnreachableHost;
+
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -29,7 +32,10 @@ final class DirectStreamGetChallengeSender implements ChallengeSender {
             response.body().close();
             return Optional.of(new ChallengeResponse(response.statusCode(),
                     response.headers().firstValue("WWW-Authenticate")));
-        } catch (IOException unreachable) {
+        } catch (IOException failure) {
+            if (UnreachableHost.is(failure)) {
+                throw new UncheckedIOException(failure.getMessage(), failure);
+            }
             return Optional.empty();
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();

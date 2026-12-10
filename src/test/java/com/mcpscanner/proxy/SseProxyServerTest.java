@@ -149,6 +149,60 @@ class SseProxyServerTest {
     }
 
     @Test
+    @SuppressWarnings("unchecked")
+    void legacySseSessionsPerRequestLogOneInfoLinePerScanAndTheirOwnLinesAtDebug() throws Exception {
+        HttpClient httpClient = mock(HttpClient.class);
+        when(scannerSession.resolvedEndpoint()).thenReturn("http://upstream/message");
+        when(scannerSession.sseUrl()).thenReturn("http://upstream/sse");
+        when(scannerSession.transportType()).thenReturn(TransportType.SSE);
+        AtomicLong ids = new AtomicLong(100);
+        when(scannerSession.nextRequestId()).thenAnswer(invocation -> ids.getAndIncrement());
+        List<SseScanSessionTest.QueueInputStream> streams = new java.util.concurrent.CopyOnWriteArrayList<>();
+        when(httpClient.send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class)))
+                .thenAnswer(invocation -> {
+                    HttpRequest request = invocation.getArgument(0);
+                    if (request.method().equals("GET")) {
+                        SseScanSessionTest.QueueInputStream stream = new SseScanSessionTest.QueueInputStream();
+                        stream.push("event: endpoint\ndata: /message\n\n");
+                        streams.add(stream);
+                        HttpResponse<InputStream> opened = mockStreamResponse(200, "text/event-stream", "");
+                        when(opened.body()).thenReturn(stream);
+                        return opened;
+                    }
+                    var body = com.mcpscanner.mcp.McpObjectMapper.INSTANCE.readTree(extractBody(request));
+                    if (body.has("id")) {
+                        streams.get(streams.size() - 1).push("event: message\ndata: {\"jsonrpc\":\"2.0\",\"id\":"
+                                + body.get("id") + ",\"result\":{}}\n\n");
+                    }
+                    HttpResponse<String> response = mock(HttpResponse.class);
+                    when(response.statusCode()).thenReturn(202);
+                    when(response.body()).thenReturn("");
+                    return response;
+                });
+        SseProxyServer proxy = TestSseProxies.builder(scannerSession).httpClient(httpClient).build();
+        String toolsList = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}";
+        try {
+            proxy.serve(mockIHttpSession(toolsList));
+            proxy.serve(mockIHttpSession(toolsList));
+            proxy.scanStarting();
+            proxy.serve(mockIHttpSession(toolsList));
+
+            assertThat(eventLog.snapshot()).filteredOn(entry -> entry.level() != McpEventLog.Level.DEBUG)
+                    .extracting(McpEventLog.LogEntry::message)
+                    .noneMatch(message -> message.startsWith("SSE scan session"))
+                    .filteredOn(message -> message.contains("legacy SSE scan sessions"))
+                    .hasSize(2);
+            assertThat(eventLog.snapshot()).filteredOn(entry -> entry.level() == McpEventLog.Level.DEBUG)
+                    .extracting(McpEventLog.LogEntry::message)
+                    .filteredOn(message -> message.startsWith("SSE scan session connected"))
+                    .hasSize(3);
+        } finally {
+            proxy.stop();
+            for (SseScanSessionTest.QueueInputStream stream : streams) stream.close();
+        }
+    }
+
+    @Test
     void startsAndStopsWithoutError() throws Exception {
         SseProxyServer proxy = TestSseProxies.builder(scannerSession).build();
         proxy.start();
@@ -1023,8 +1077,8 @@ class SseProxyServerTest {
             verify(firstSession, times(1)).close();
             verify(secondSession, times(1)).forwardRequest(anyString(), anyMap());
             ArgumentCaptor<String> outputMessage = ArgumentCaptor.forClass(String.class);
-            verify(logging).logToOutput(outputMessage.capture());
-            assertThat(outputMessage.getValue()).doesNotContain("OAuth");
+            verify(logging, atLeastOnce()).logToOutput(outputMessage.capture());
+            assertThat(outputMessage.getAllValues()).noneMatch(message -> message.contains("OAuth"));
             assertThat(eventLog.snapshot())
                     .anyMatch(entry -> entry.level() == McpEventLog.Level.INFO
                             && entry.message().contains("Authentication recovery after 401, retrying"));

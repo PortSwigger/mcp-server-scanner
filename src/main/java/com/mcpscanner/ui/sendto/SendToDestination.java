@@ -10,7 +10,18 @@ public interface SendToDestination {
 
     void send(HttpRequest request, String title);
 
+    boolean keepsEveryItem();
+
     static SendToDestination of(String name, BiConsumer<HttpRequest, String> sender) {
+        return create(name, sender, true);
+    }
+
+    static SendToDestination singleSlot(String name, BiConsumer<HttpRequest, String> sender) {
+        return create(name, sender, false);
+    }
+
+    private static SendToDestination create(String name, BiConsumer<HttpRequest, String> sender,
+                                            boolean keepsEveryItem) {
         return new SendToDestination() {
             @Override
             public String name() {
@@ -20,6 +31,11 @@ public interface SendToDestination {
             @Override
             public void send(HttpRequest request, String title) {
                 sender.accept(request, title);
+            }
+
+            @Override
+            public boolean keepsEveryItem() {
+                return keepsEveryItem;
             }
         };
     }

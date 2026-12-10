@@ -490,6 +490,57 @@ class HttpIdentitySessionTest {
         }
     }
 
+    @org.junit.jupiter.api.Test
+    void anOversizedReplyOnAnIsolatedSessionIsOneProxyErrorLineNamingTheLimitWithoutAnExceptionClass()
+            throws Exception {
+        try (SessionServer server = new SessionServer("2025-06-18")) {
+            HttpClient http = HttpClient.newHttpClient();
+            McpEventLog eventLog = new McpEventLog(null);
+            McpScannerSession managed = new McpScannerSession(http, eventLog);
+            managed.connect(new McpServerConfig(server.endpoint(), TransportType.STREAMABLE_HTTP,
+                    new BearerTokenAuthStrategy("A")));
+            server.operationAnswer = "event: message\ndata: {\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"text\":\""
+                    + "x".repeat(com.mcpscanner.mcp.BoundedBodyReader.MAX_RESPONSE_BYTES) + "\"}}\n\n";
+            SseProxyServer proxy = TestSseProxies.builder(managed).httpClient(http).build();
+            try {
+                proxy.serve(request(ScannerSentinels.stripAuthOnly()));
+
+                assertThat(eventLog.snapshot()).filteredOn(entry -> entry.level() != McpEventLog.Level.DEBUG)
+                        .extracting(McpEventLog.LogEntry::message)
+                        .filteredOn(message -> message.contains("reply limit"))
+                        .containsExactly("Proxy error: " + com.mcpscanner.mcp.BoundedBodyReader.OVERSIZED_REPLY);
+            } finally {
+                proxy.stop();
+                managed.disconnect();
+            }
+        }
+    }
+
+    @org.junit.jupiter.api.Test
+    void anOversizedReplyOnTheScannerSessionIsOneProxyErrorLine() throws Exception {
+        try (SessionServer server = new SessionServer("2025-06-18")) {
+            HttpClient http = HttpClient.newHttpClient();
+            McpEventLog eventLog = new McpEventLog(null);
+            McpScannerSession managed = new McpScannerSession(http, eventLog);
+            managed.connect(new McpServerConfig(server.endpoint(), TransportType.STREAMABLE_HTTP,
+                    new BearerTokenAuthStrategy("A")));
+            server.everyOperationAnswer = "event: message\ndata: {\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"text\":\""
+                    + "x".repeat(com.mcpscanner.mcp.BoundedBodyReader.MAX_RESPONSE_BYTES) + "\"}}\n\n";
+            SseProxyServer proxy = TestSseProxies.builder(managed).httpClient(http).build();
+            try {
+                proxy.serve(request(proxy.auditHeaders(Map.of())));
+
+                assertThat(eventLog.snapshot()).filteredOn(entry -> entry.level() != McpEventLog.Level.DEBUG)
+                        .extracting(McpEventLog.LogEntry::message)
+                        .filteredOn(message -> message.contains("reply limit"))
+                        .containsExactly("Proxy error: " + com.mcpscanner.mcp.BoundedBodyReader.OVERSIZED_REPLY);
+            } finally {
+                proxy.stop();
+                managed.disconnect();
+            }
+        }
+    }
+
     private static final String STREAMED_REFUSAL = "event: message\ndata: {\"jsonrpc\":\"2.0\",\"id\":1,"
             + "\"error\":{\"code\":-32001,\"message\":\"Unauthorized: authentication required\"}}\n\n";
 
@@ -673,7 +724,7 @@ class HttpIdentitySessionTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"reply", "events", "bytes"})
+    @ValueSource(strings = {"reply", "long-line", "events", "bytes"})
     void manualModernHttpCorrelatesSseRepliesWithinResponseLimits(String mode) throws Exception {
         try (SessionServer server = new SessionServer("2026-07-28")) {
             HttpClient http = HttpClient.newHttpClient();
@@ -683,12 +734,16 @@ class HttpIdentitySessionTest {
                     new BearerTokenAuthStrategy("A")));
             server.sseReplies = true;
             if (mode.equals("events")) server.sseNoise = "event: message\ndata: {\"id\":77,\"method\":\"ping\"}\n\n".repeat(4097);
-            if (mode.equals("bytes")) server.sseNoise = ":" + "x".repeat(1024 * 1024 + 1) + "\n\n";
+            if (mode.equals("long-line")) server.sseNoise = ":" + "x".repeat(1024 * 1024 + 1) + "\n\n";
+            if (mode.equals("bytes")) {
+                server.sseNoise = ":" + "x".repeat(com.mcpscanner.mcp.BoundedBodyReader.MAX_RESPONSE_BYTES) + "\n\n";
+            }
             SseProxyServer proxy = TestSseProxies.builder(managed).httpClient(http).build();
             try {
                 var response = proxy.serve(request(Map.of("Authorization", "Bearer B")));
-                assertThat(response.getStatus().getRequestStatus()).isEqualTo(mode.equals("reply") ? 200 : 502);
-                if (mode.equals("reply")) {
+                boolean answered = mode.equals("reply") || mode.equals("long-line");
+                assertThat(response.getStatus().getRequestStatus()).isEqualTo(answered ? 200 : 502);
+                if (answered) {
                     JsonNode body = new ObjectMapper().readTree(response.getData());
                     assertThat(body.path("result").has("tools")).isTrue();
                     assertThat(body.has("method")).isFalse();
@@ -738,6 +793,7 @@ class HttpIdentitySessionTest {
         private int deniedStatus;
         private String initializeAnswer;
         private String operationAnswer;
+        private String everyOperationAnswer;
 
         private SessionServer(String version) throws IOException {
             this.version = version;
@@ -825,6 +881,9 @@ class HttpIdentitySessionTest {
                     expireNextOperation = false;
                     sessions.remove(session);
                     reply(exchange, 404, "expired session"); return;
+                }
+                if (everyOperationAnswer != null) {
+                    stream(exchange, everyOperationAnswer.replace("\"id\":1,", "\"id\":" + request.path("id") + ",")); return;
                 }
                 if (identity.equals("anonymous") && operationAnswer != null) {
                     stream(exchange, operationAnswer.replace("\"id\":1,", "\"id\":" + request.path("id") + ",")); return;

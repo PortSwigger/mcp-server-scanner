@@ -11,6 +11,7 @@ import com.mcpscanner.auth.oauth.safety.SuspiciousDestinationGate.Reason;
 import com.mcpscanner.mcp.McpToolDefinition;
 import com.mcpscanner.mcp.ToolAnnotations;
 import com.mcpscanner.scan.MinedArguments;
+import com.mcpscanner.scan.ToolCallEstimate;
 import com.mcpscanner.testutil.MontoyaTestFactory;
 import com.mcpscanner.testutil.OffscreenRender;
 import com.mcpscanner.ui.access.AccessDialogScenes;
@@ -95,10 +96,11 @@ class DialogRenders {
         scenes.put("write-tools-check-access", () -> DestructiveScanConfirmation.shell(
                 CheckAccessWriteWording.lines(WRITES)));
         scenes.put("write-tools-scan", () -> DestructiveScanConfirmation.shell(
-                ScanWriteWording.lines(WRITES, "The extension's checks")));
+                ScanWriteWording.lines(WRITES, "The extension's checks",
+                        new ToolCallEstimate(Map.of("delete_note", 358)))));
         scenes.put("write-tools-scan-collected", () -> DestructiveScanConfirmation.shell(
                 new ScanWriteWording(() -> "The extension's checks").minedLines(List.of(DELETE_NOTE),
-                        new MinedArguments(Map.of("delete_note", Set.of("note_id"))))));
+                        new MinedArguments(Map.of("delete_note", Set.of("note_id"))), ToolCallEstimate.NONE)));
         scenes.put("collect-writes", () -> DestructiveScanConfirmation.shell(MiningWriteLines.of(collectBatch())));
         scenes.putAll(AccessDialogScenes.scenes());
         scenes.putAll(CompletionDialogScenes.scenes());

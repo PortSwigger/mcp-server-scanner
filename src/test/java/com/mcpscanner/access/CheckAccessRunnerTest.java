@@ -324,6 +324,21 @@ class CheckAccessRunnerTest {
     }
 
     @Test
+    void aRunOfOneItemWithOneIssueCountsThemInTheSingular() throws Exception {
+        List<AccessRow> rows = rows(List.of(readOnlyTool("search")), List.of());
+        McpEventLog eventLog = new McpEventLog(null);
+
+        new CheckAccessRunner(check, http, ownerRequests(), siteMap::add, writeReplays(), runs, eventLog,
+                CheckAccessOptions.DEFAULTS.withListingAudit(List::of))
+                .start(rows, NEVER_ASKED, listener).orElseThrow();
+
+        assertThat(awaitFinished().issues()).isEqualTo(1);
+        org.awaitility.Awaitility.await().atMost(java.time.Duration.ofSeconds(5)).untilAsserted(() ->
+                assertThat(eventLog.snapshot()).extracting(McpEventLog.LogEntry::message)
+                        .contains("Check access started for 1 item", "Check access finished: 1 of 1 item, 1 issue"));
+    }
+
+    @Test
     void aFailingRunEndComparisonIsLoggedAndTheRunStillAuditsListingsAndFinishes() throws Exception {
         List<AccessRow> rows = rows(List.of(readOnlyTool("search")), List.of());
         McpEventLog eventLog = new McpEventLog(null);

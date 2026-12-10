@@ -1,5 +1,6 @@
 package com.mcpscanner.identity.discovery;
 
+import com.mcpscanner.logging.Counted;
 import burp.api.montoya.http.message.HttpRequestResponse;
 import com.mcpscanner.auth.AuthStrategy;
 import com.mcpscanner.auth.CustomHeaderAuthStrategy;
@@ -216,8 +217,8 @@ public final class IdentityDiscoveryService implements ComparedDiscovery, PreCom
         try {
             RecordedCatalog recorded = recordedAs(credential, connection);
             IdentityListing listing = IdentityListing.of(recorded.catalog());
-            eventLog.info("Identity \"" + name + "\" lists " + listing.toolNames().size() + " tools and "
-                    + listing.resourceUris().size() + " resources");
+            eventLog.info("Identity \"" + name + "\" lists " + Counted.of(listing.toolNames().size(), "tool") + " and "
+                    + Counted.of(listing.resourceUris().size(), "resource"));
             return new DiscoveryOutcome.Listed(listing, recorded.toolsList());
         } catch (RuntimeException failure) {
             DiscoveryFailure failed = DiscoveryFailure.of(failure);

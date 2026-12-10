@@ -28,24 +28,25 @@ final class KeptAliveConnections {
         this.clock = clock;
     }
 
-    Optional<Lease> take(SendPath path, HttpService service) {
+    Optional<Lease> take(SendPath path, HttpService service, boolean mayRevive) {
         long takenIn = generation.get();
         String origin = OriginConnections.originOf(service);
         OriginPool pool = poolOf(origin);
         synchronized (pool) {
             Deque<IdleConnection> idle = pool.idleOn(path);
-            IdleConnection newest = idle.pollFirst();
-            if (newest != null && newest.freshAt(clock.instant())) {
-                return Optional.of(new Lease(newest.connectionId(), takenIn));
+            IdleConnection newest = idle.peekFirst();
+            boolean fresh = newest != null && newest.freshAt(clock.instant());
+            if (fresh || newest != null && mayRevive) {
+                idle.pollFirst();
+                return Optional.of(new Lease(newest.connectionId(), takenIn, newest.answeredAt(), !fresh));
             }
-            idle.clear();
             if (pool.opened == MAX_CONNECTIONS_PER_ORIGIN) {
                 return Optional.empty();
             }
             pool.opened++;
         }
         return Optional.of(new Lease(ConnectionReuse.CONNECTION_ID + "-" + origin + "-" + opened.incrementAndGet(),
-                takenIn));
+                takenIn, null, false));
     }
 
     void putBack(SendPath path, HttpService service, Lease lease) {
@@ -57,6 +58,20 @@ final class KeptAliveConnections {
         }
     }
 
+    void closedByServer(HttpService service, Lease lease) {
+        OriginPool pool = poolOf(OriginConnections.originOf(service));
+        synchronized (pool) {
+            if (lease.generation() == generation.get()) {
+                pool.opened--;
+            }
+        }
+    }
+
+    boolean idledPastTheLimit(Lease lease) {
+        return lease.answeredAt() != null
+                && Duration.between(lease.answeredAt(), clock.instant()).compareTo(IDLE_LIMIT) > 0;
+    }
+
     void forget() {
         generation.incrementAndGet();
         poolByOrigin.clear();
@@ -66,7 +81,7 @@ final class KeptAliveConnections {
         return poolByOrigin.computeIfAbsent(origin, key -> new OriginPool());
     }
 
-    record Lease(String connectionId, long generation) {
+    record Lease(String connectionId, long generation, Instant answeredAt, boolean revived) {
     }
 
     private static final class OriginPool {

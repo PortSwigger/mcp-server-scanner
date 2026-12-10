@@ -111,16 +111,25 @@ public final class SseEndpointDiscoverer {
             return endpointResolutionFailure(execution.getCause());
         }
         request.cancel(true);
-        eventLog.warn("SSE endpoint discovery failed: " + FailureDescription.of(failure));
+        logDiscoveryFailure(failure);
         return new IllegalStateException("SSE endpoint discovery failed", failure);
     }
 
     private RuntimeException endpointResolutionFailure(Throwable cause) {
-        eventLog.warn("SSE endpoint discovery failed: " + FailureDescription.of(cause));
+        logDiscoveryFailure(cause);
         if (cause instanceof IllegalStateException failure) {
             return failure;
         }
         return new IllegalStateException("SSE endpoint discovery failed", cause);
+    }
+
+    private void logDiscoveryFailure(Throwable failure) {
+        String message = "SSE endpoint discovery failed: " + FailureDescription.of(failure);
+        if (UntrustedServerCertificate.caused(failure)) {
+            eventLog.debug(message);
+        } else {
+            eventLog.warn(message);
+        }
     }
 
     private DiscoveryResult resolveDiscoveredEndpoint(URI sseEndpoint, HttpResponse<InputStream> response) {

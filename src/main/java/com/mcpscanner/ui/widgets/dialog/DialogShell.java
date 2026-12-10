@@ -35,6 +35,7 @@ public final class DialogShell<A> {
     private JComponent footerStart;
     private DialogAction<A> enter;
     private JComponent firstFocus;
+    private Optional<JDialog> open = Optional.empty();
 
     private DialogShell(String title, A dismissed) {
         this.title = Objects.requireNonNull(title, "title");
@@ -119,8 +120,17 @@ public final class DialogShell<A> {
         focusOnOpen(dialog);
         dialog.pack();
         dialog.setLocationRelativeTo(owner);
-        dialog.setVisible(true);
+        open = Optional.of(dialog);
+        try {
+            dialog.setVisible(true);
+        } finally {
+            open = Optional.empty();
+        }
         return answer.get();
+    }
+
+    public void withdraw() {
+        open.ifPresent(JDialog::dispose);
     }
 
     private void focusOnOpen(JDialog dialog) {

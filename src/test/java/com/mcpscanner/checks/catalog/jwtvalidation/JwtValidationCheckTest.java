@@ -71,10 +71,15 @@ class JwtValidationCheckTest {
     @Nested
     class UnreachableIssuer {
 
-        private static final String INTERNAL_HOST = "ticino.identity.local-cluster.local-dc.fabric.dog";
+        private static final String INTERNAL_HOST = "identity.internal.example.com";
         private final String token = TestTokens.token("{\"alg\":\"RS256\",\"typ\":\"JWT\",\"kid\":\"live-key\"}",
                 "{\"iss\":\"https://" + INTERNAL_HOST + "\",\"aud\":\"https://mcp.example/mcp\",\"sub\":\"alice\","
                         + "\"exp\":4102444800}");
+
+        @Test
+        void theUnreachableIssuerIsAReservedExampleNameNotSomeonesRealHost() {
+            assertThat(INTERNAL_HOST).endsWith(".example.com");
+        }
 
         @Test
         void stillRunsAndReportsTheForgeriesThatNeedNoPublishedKey() {

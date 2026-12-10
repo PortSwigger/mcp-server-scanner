@@ -166,11 +166,19 @@ public final class UpstreamExchangeStore implements UpstreamExchanges {
             Retention oldest = retentions.iterator().next();
             oldest.release();
             if (oldest == newest) {
-                eventLog.warn("Retained exchanges of one invocation exceed the retention budget ("
-                        + maxRetainedBytes + " bytes, " + maxRetainedExchanges
-                        + " exchanges); released at once, so their evidence is no longer available");
+                eventLog.warnOncePerScan("retained exchanges dropped",
+                        "The server's exchanges that one check run kept for issues it reports later exceed "
+                        + sizeOf(maxRetainedBytes) + " or " + maxRetainedExchanges + " exchanges, so they were"
+                        + " dropped: its issues still fire, but their evidence shows the reply as the extension's"
+                        + " proxy passed it to Burp, not the server's raw reply. To see the raw reply, send the"
+                        + " issue's request to Repeater.");
             }
         }
+    }
+
+    private static String sizeOf(long bytes) {
+        long megabyte = 1024L * 1024;
+        return bytes % megabyte == 0 ? bytes / megabyte + " MB" : bytes + " bytes";
     }
 
     private final class Retention implements ExchangeRetention {

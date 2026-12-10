@@ -39,4 +39,16 @@ class BoundReceivedExchangesTest {
 
         verify(sink).unbuilt(unreadable);
     }
+
+    @Test
+    void takesTheSizeLimitAndOversizedReportsFromTheBoundSink() {
+        ReceivedExchanges sink = mock(ReceivedExchanges.class);
+        when(sink.exchangeLimit()).thenReturn(262_144L);
+        bound.bindTo(sink);
+
+        bound.oversized();
+
+        assertThat(bound.exchangeLimit()).isEqualTo(262_144L);
+        verify(sink).oversized();
+    }
 }

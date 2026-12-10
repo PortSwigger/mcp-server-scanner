@@ -133,7 +133,7 @@ final class IsolatedHttpForwarder {
                 response.firstHeader(McpHeaders.SESSION_ID).ifPresent(session -> sessions.put(session, version));
                 return flowResponse(request, response, framed.body());
             } catch (IOException failure) {
-                throw new UncheckedIOException(failure);
+                throw new UncheckedIOException(failure.getMessage(), failure);
             } catch (InterruptedException failure) {
                 Thread.currentThread().interrupt();
                 throw new IllegalStateException("Isolated HTTP request interrupted", failure);

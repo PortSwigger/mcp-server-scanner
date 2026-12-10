@@ -34,6 +34,10 @@ final class HeadlessBurpSession implements BurpSession {
         return automation;
     }
 
+    long pid() {
+        return process.pid();
+    }
+
     boolean automationAnswers() {
         return automation.answers();
     }

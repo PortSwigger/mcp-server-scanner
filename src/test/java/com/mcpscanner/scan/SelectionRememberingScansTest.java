@@ -49,4 +49,19 @@ class SelectionRememberingScansTest {
         scan.completion().complete(scan.snapshot().progress());
         assertThat(selections.toolCallsScannedWith(CALL)).isEmpty();
     }
+
+    @Test
+    void anMcpOnlyScanBeginsItsOwnOncePerScanLines() {
+        java.util.concurrent.atomic.AtomicInteger begun = new java.util.concurrent.atomic.AtomicInteger();
+        selections.whenLaunched(begun::incrementAndGet);
+        when(engine.scan(anyList(), any())).thenReturn(new EngineScan(1,
+                new ScanLabel("Scan 1 request", "", "", "", ""), Clock.systemUTC(), () -> { }, () -> 0));
+        HttpRequestResponse base = HttpRequestResponse.httpRequestResponse(
+                HttpRequest.httpRequestFromUrl("http://target.test/mcp").withMethod("POST").withBody(CALL), null);
+
+        new SelectionRememberingScans(new EngineScans(engine,
+                new ScanLabels(FixedConnectionFacts.NONE, new McpRequestNames())), selections).accept(List.of(base));
+
+        assertThat(begun).hasValue(1);
+    }
 }

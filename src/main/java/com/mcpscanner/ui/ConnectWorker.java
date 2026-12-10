@@ -1,6 +1,7 @@
 package com.mcpscanner.ui;
 
 import com.mcpscanner.client.BurpStreamingResponseException;
+import com.mcpscanner.client.UntrustedServerCertificate;
 import com.mcpscanner.identity.credentials.CredentialNeed;
 import com.mcpscanner.ui.connect.ConnectCoordinator;
 import com.mcpscanner.ui.connect.ConnectRefusal;
@@ -26,6 +27,8 @@ final class ConnectWorker extends SwingWorker<ConnectionAttemptResult, UiAction.
         void credentialsNeeded(String reason, CredentialNeed need);
 
         void burpRefusedStreamedReply(String reason);
+
+        void untrustedCertificate(String reason);
     }
 
     private final ConnectCoordinator coordinator;
@@ -76,6 +79,8 @@ final class ConnectWorker extends SwingWorker<ConnectionAttemptResult, UiAction.
     private void reportFailure(Exception failure) {
         if (BurpStreamingResponseException.caused(failure)) {
             host.burpRefusedStreamedReply(Failures.reason(failure));
+        } else if (UntrustedServerCertificate.caused(failure)) {
+            host.untrustedCertificate(Failures.reason(failure));
         } else {
             String reason = Failures.reason(failure);
             ConnectRefusal.need(failure).ifPresentOrElse(need -> host.credentialsNeeded(reason, need),
