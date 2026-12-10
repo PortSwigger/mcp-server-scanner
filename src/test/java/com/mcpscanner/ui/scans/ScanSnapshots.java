@@ -19,7 +19,7 @@ import java.util.Optional;
 final class ScanSnapshots {
 
     static final Instant START = Instant.parse("2026-11-11T10:00:00Z");
-    static final ScanLabel LABEL = new ScanLabel("Scan 14 requests", "mcp.example", "Streamable HTTP", "User 1", "http://mcp.example");
+    static final ScanLabel LABEL = new ScanLabel("Scan of 14 MCP requests", "mcp.example", "Streamable HTTP", "User 1", "http://mcp.example");
 
     private ScanSnapshots() {
     }
@@ -42,6 +42,11 @@ final class ScanSnapshots {
         return new ScanSnapshot(id, LABEL, ScanStatus.RUNNING, START, Optional.empty(),
                 new ScanProgress(10, 4, 0, issues.size(), false, 0), 0, new ScanErrors(List.of(), 0), List.of(),
                 new ScanFindings(issues, issues.size(), Map.of()));
+    }
+
+    static ScanSnapshot withFindings(long id, ScanFindings findings, ScanProgress progress) {
+        return new ScanSnapshot(id, LABEL, ScanStatus.FINISHED, START, Optional.of(START), progress, 0,
+                new ScanErrors(List.of(), 0), List.of(), findings);
     }
 
     static ScanSnapshot withFindings(long id, ScanFindings findings) {

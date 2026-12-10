@@ -7,30 +7,25 @@ import burp.api.montoya.http.message.requests.HttpRequest;
 import com.mcpscanner.http.OutsideBurpSends;
 import com.mcpscanner.mcp.BurpStreamingRefusal;
 
-import java.time.Duration;
 import java.util.Optional;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 public final class StreamingFallback {
 
-    private static final Duration DEFAULT_RESPONSE_TIMEOUT = Duration.ofSeconds(30);
+    private static final Predicate<HttpRequest> NEVER_RESENT = probe -> false;
 
+    private final StreamingRoutes streamingRoutes;
+    private final Predicate<HttpRequest> resendable;
     private final OutsideBurpClient unstreamingClient;
     private final OutsideBurpClient foreignHostClient;
-    private final StreamingRoutes streamingRoutes = new StreamingRoutes();
 
-    StreamingFallback(OutsideBurpClient unstreamingClient, OutsideBurpClient foreignHostClient) {
+    StreamingFallback(StreamingRoutes streamingRoutes, Predicate<HttpRequest> resendable,
+                      OutsideBurpClient unstreamingClient, OutsideBurpClient foreignHostClient) {
+        this.streamingRoutes = streamingRoutes;
+        this.resendable = resendable;
         this.unstreamingClient = unstreamingClient;
         this.foreignHostClient = foreignHostClient;
-    }
-
-    public static StreamingFallback outsideBurp() {
-        return outsideBurp(DEFAULT_RESPONSE_TIMEOUT);
-    }
-
-    static StreamingFallback outsideBurp(Duration responseTimeout) {
-        return new StreamingFallback(new UnstreamingProbeClient(responseTimeout),
-                new RawSocketProbeClient(responseTimeout));
     }
 
     public Http around(Http http) {
@@ -41,15 +36,20 @@ public final class StreamingFallback {
         return streamingRoutes.bypassBurp(probe);
     }
 
-    public void forgetStreamedRoutes() {
-        streamingRoutes.forget();
-    }
-
     HttpRequestResponse send(Http http, HttpRequest probe, RequestOptions options) {
         return send(http, probe, () -> http.sendRequest(probe, options));
     }
 
     HttpRequestResponse send(Http http, HttpRequest probe, Supplier<HttpRequestResponse> throughBurp) {
+        return send(http, probe, throughBurp, resendable);
+    }
+
+    HttpRequestResponse sendOnce(Http http, HttpRequest probe, RequestOptions options) {
+        return send(http, probe, () -> http.sendRequest(probe, options), NEVER_RESENT);
+    }
+
+    private HttpRequestResponse send(Http http, HttpRequest probe, Supplier<HttpRequestResponse> throughBurp,
+                                     Predicate<HttpRequest> resentAfterRefusal) {
         if (sendsOutsideBurp(probe)) {
             return refusedByBurp(http, probe);
         }
@@ -60,24 +60,19 @@ public final class StreamingFallback {
                 throw failure;
             }
             streamingRoutes.streamed(probe);
-            return refusedByBurp(http, probe);
+            return resentAfterRefusal.test(probe) ? resent(http, probe) : withheld(http, probe);
         }
     }
 
-    HttpRequestResponse sendOnce(Http http, HttpRequest probe, RequestOptions options) {
-        if (sendsOutsideBurp(probe)) {
-            return refusedByBurp(http, probe);
-        }
-        try {
-            return http.sendRequest(probe, options);
-        } catch (RuntimeException failure) {
-            if (!BurpStreamingRefusal.refused(failure)) {
-                throw failure;
-            }
-            streamingRoutes.streamed(probe);
-            OutsideBurpSends.reportRefusal(http);
-            return HttpRequestResponse.httpRequestResponse(ScannerSentinelRemoval.from(probe), null);
-        }
+    private HttpRequestResponse resent(Http http, HttpRequest probe) {
+        OutsideBurpSends.reportResent(http, probe);
+        return refusedByBurp(http, probe);
+    }
+
+    private static HttpRequestResponse withheld(Http http, HttpRequest probe) {
+        OutsideBurpSends.reportRefusal(http);
+        OutsideBurpSends.reportWithheld(http, probe);
+        return HttpRequestResponse.httpRequestResponse(ScannerSentinelRemoval.from(probe), null);
     }
 
     private HttpRequestResponse refusedByBurp(Http http, HttpRequest probe) {

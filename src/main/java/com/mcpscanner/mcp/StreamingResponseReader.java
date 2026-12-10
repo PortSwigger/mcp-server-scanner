@@ -101,7 +101,7 @@ public final class StreamingResponseReader {
 
         private void record(int count) throws IOException {
             consumed += count;
-            if (consumed > BoundedBodyReader.MAX_RESPONSE_BYTES) throw new IOException("HTTP response exceeded byte limit");
+            if (consumed > BoundedBodyReader.MAX_RESPONSE_BYTES) throw BoundedBodyReader.oversizedResponse();
         }
     }
 }

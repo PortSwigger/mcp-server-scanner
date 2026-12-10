@@ -8,12 +8,16 @@ import burp.api.montoya.http.message.requests.HttpRequest;
 import com.mcpscanner.http.ForwardingHttp;
 import com.mcpscanner.mcp.BurpStreamingRefusal;
 
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Supplier;
 
 final class StreamingRefusalWatch extends ForwardingHttp {
 
     private final AtomicBoolean refused = new AtomicBoolean();
+    private final List<HttpRequest> resent = new CopyOnWriteArrayList<>();
+    private final List<HttpRequest> withheld = new CopyOnWriteArrayList<>();
 
     StreamingRefusalWatch(Http delegate) {
         super(delegate);
@@ -21,6 +25,26 @@ final class StreamingRefusalWatch extends ForwardingHttp {
 
     boolean sawRefusal() {
         return refused.get();
+    }
+
+    List<HttpRequest> resent() {
+        return List.copyOf(resent);
+    }
+
+    @Override
+    public void resentAfterRefusal(HttpRequest probe) {
+        resent.add(probe);
+        super.resentAfterRefusal(probe);
+    }
+
+    List<HttpRequest> withheld() {
+        return List.copyOf(withheld);
+    }
+
+    @Override
+    public void withheldAfterRefusal(HttpRequest probe) {
+        withheld.add(probe);
+        super.withheldAfterRefusal(probe);
     }
 
     @Override

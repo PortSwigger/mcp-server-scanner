@@ -19,6 +19,7 @@ public final class SelectionRememberingScans implements Consumer<List<HttpReques
 
     @Override
     public void accept(List<HttpRequestResponse> bases) {
+        selections.beginScan();
         Runnable forget = selections.remember(bases.stream().map(base -> base.request().bodyToString()).toList());
         try {
             scans.start(bases).completion().whenComplete((progress, failure) -> forget.run());

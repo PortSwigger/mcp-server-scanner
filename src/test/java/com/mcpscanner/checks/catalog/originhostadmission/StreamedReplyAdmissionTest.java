@@ -1,5 +1,7 @@
 package com.mcpscanner.checks.catalog.originhostadmission;
 
+import com.mcpscanner.checks.shared.stream.JdkStreamOpener;
+import com.mcpscanner.checks.shared.session.StreamingFallbacks;
 import burp.api.montoya.http.Http;
 import burp.api.montoya.http.message.HttpRequestResponse;
 import burp.api.montoya.http.message.requests.HttpRequest;
@@ -39,6 +41,7 @@ class StreamedReplyAdmissionTest {
     private static final String OUTSIDE_BURP = "with its own HTTP client, outside Burp";
 
     private final McpEventLog eventLog = new McpEventLog(null);
+    private final StreamingFallbacks fallbacks = StreamingFallbacks.standalone();
 
     @BeforeEach
     void setUp() {
@@ -202,7 +205,7 @@ class StreamedReplyAdmissionTest {
             doAnswer(invocation -> HttpRequestResponse.httpRequestResponse(invocation.getArgument(0), ok(TOOLS_RESULT)))
                     .when(server.burp).sendRequest(any(HttpRequest.class));
 
-            check.clearConnectionState();
+            fallbacks.forget();
             check.audit(base, server.burp);
 
             assertThat(server.receivedOrigins).hasSize(7);
@@ -236,6 +239,7 @@ class StreamedReplyAdmissionTest {
 
     private OriginHostAdmissionCheck check() {
         return new OriginHostAdmissionCheck(eventLog, new CredentialHeaders(NoAuthStrategy::new), Optional::empty,
-                ScriptedEventStreams.none(), new ProbeSessions(NoAuthStrategy::new));
+                ScriptedEventStreams.none(), new ProbeSessions(NoAuthStrategy::new, fallbacks), Optional::empty,
+                new JdkStreamOpener(eventLog), fallbacks.outsideBurp());
     }
 }

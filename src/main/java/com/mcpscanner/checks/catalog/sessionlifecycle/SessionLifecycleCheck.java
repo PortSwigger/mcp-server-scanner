@@ -37,4 +37,9 @@ public final class SessionLifecycleCheck implements HostCheck {
     public List<AuditIssue> audit(HttpRequestResponse hostBaseRequestResponse, Http http) {
         return audit.run(hostBaseRequestResponse, http);
     }
+
+    @Override
+    public int seedCallsPerRun() {
+        return 0;
+    }
 }

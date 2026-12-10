@@ -19,6 +19,7 @@ import com.mcpscanner.checks.shared.collaborator.CollaboratorWatch;
 import com.mcpscanner.logging.McpEventLog;
 import com.mcpscanner.mcp.BurpNativeJsonRpcFields;
 
+import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Supplier;
@@ -99,12 +100,15 @@ public final class SsrfFilterBypassCheck implements InsertionPointCheck, Connect
         }
         return rateLimited.run(subject, http, sends -> {
             FieldProbe probe = new FieldProbe(base, insertionPoint, field.get(), sends, subject);
-            for (String scheme : selectedSchemes.schemes()) {
-                if (scheme.equals("http") && collaborator.isEmpty()) {
+            boolean filterShown = true;
+            for (String scheme : serverSchemeFirst(selectedSchemes, base)) {
+                if (!filterShown) {
+                    log.notRun(subject, noFilterOnAnotherScheme(scheme));
+                } else if (scheme.equals("http") && collaborator.isEmpty()) {
                     notRunWithoutCollaborator(subject);
-                    continue;
+                } else {
+                    filterShown = probe(probe, collaborator, scheme);
                 }
-                probe(probe, collaborator, scheme);
             }
             return List.of();
         });
@@ -121,23 +125,34 @@ public final class SsrfFilterBypassCheck implements InsertionPointCheck, Connect
         trials.set(new TrialsPerTool());
     }
 
-    private void probe(FieldProbe probe, Optional<Ipv4Literal> collaborator, String scheme) {
+    private static List<String> serverSchemeFirst(SsrfProbeSchemes selected, HttpRequestResponse base) {
+        String serverScheme = base.httpService().secure() ? "https" : "http";
+        return selected.schemes().stream().sorted(Comparator.comparing(scheme -> !scheme.equals(serverScheme)))
+                .toList();
+    }
+
+    private static SkipReason noFilterOnAnotherScheme(String scheme) {
+        return SkipReason.notApplicable(scheme + " probes skipped: loopback URLs over another scheme were not "
+                + "refused alike on two ports, and an address filter does not depend on the scheme");
+    }
+
+    private boolean probe(FieldProbe probe, Optional<Ipv4Literal> collaborator, String scheme) {
         FieldSender confirmer = probe.confirmer();
         LeadSearch search = new LeadFinder(probe.prober(), confirmer, probe.targetPort(), scheme).search();
         if (search.stopped().isPresent()) {
             log.notRun(probe.subject(), search.stopped().get());
-            return;
+            return !search.stopped().get().equals(LeadFinder.NO_FILTER);
         }
         if (search.leads().isEmpty()) {
             log.debug("every loopback spelling and name was refused for " + probe.subject());
-            return;
+            return true;
         }
         if (scheme.equals("https") && reportShownPage(probe, search)) {
-            return;
+            return true;
         }
         if (collaborator.isEmpty()) {
             notRunWithoutCollaborator(probe.subject());
-            return;
+            return true;
         }
         List<ControlledLead> controlled = watch.probing(payloads ->
                 ControlledLead.send(confirmer, collaborator.get(), search.leads(), payloads, scheme));
@@ -145,6 +160,7 @@ public final class SsrfFilterBypassCheck implements InsertionPointCheck, Connect
             log.notRun(probe.subject(), NO_PAYLOAD);
         }
         watchControls(probe, search.refusal().orElseThrow(), controlled);
+        return true;
     }
 
     private boolean reportShownPage(FieldProbe probe, LeadSearch search) {
@@ -214,5 +230,10 @@ public final class SsrfFilterBypassCheck implements InsertionPointCheck, Connect
             log.info("reported " + SsrfFilterBypassIssues.NAME + " for " + finding.field().subject());
             lateIssues.report(this, List.of(issues.issue(finding)));
         }
+    }
+
+    @Override
+    public int seedCallsPerRun() {
+        return 0;
     }
 }

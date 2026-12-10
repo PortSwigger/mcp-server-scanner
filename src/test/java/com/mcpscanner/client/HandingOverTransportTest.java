@@ -112,6 +112,58 @@ class HandingOverTransportTest {
         assertThat(handedOver).isEmpty();
     }
 
+    @Test
+    void aReplyOverThePassiveLimitIsNeitherCompletedNorHandedOverButReportedOversized() throws Exception {
+        byte[] large = new byte[3 * 1024 * 1024];
+        WireRecord wire = mock(WireRecord.class);
+        List<String> oversized = new CopyOnWriteArrayList<>();
+        HandingOverTransport transport = new HandingOverTransport((request, timeout) -> new ProtocolHttpResponse(
+                200, Map.of(), new ByteArrayInputStream(large), TARGET, Optional.of(wire)),
+                limitedTo(256 * 1024, oversized));
+
+        try (ProtocolHttpResponse response = transport.send(post(), Duration.ofSeconds(1))) {
+            assertThat(response.body().readAllBytes()).hasSize(large.length);
+        }
+
+        assertThat(handedOver).isEmpty();
+        assertThat(oversized).hasSize(1);
+        verifyNoInteractions(wire);
+    }
+
+    @Test
+    void aReplyWithinThePassiveLimitIsStillHandedOver() throws Exception {
+        List<String> oversized = new CopyOnWriteArrayList<>();
+        HandingOverTransport transport = new HandingOverTransport(
+                (request, timeout) -> streamedReply(Optional.of(jdkWire())),
+                limitedTo(STREAMED.length(), oversized));
+
+        try (ProtocolHttpResponse response = transport.send(post(), Duration.ofSeconds(1))) {
+            response.body().readAllBytes();
+        }
+
+        assertThat(handedOver).hasSize(1);
+        assertThat(oversized).isEmpty();
+    }
+
+    private ReceivedExchanges limitedTo(long limit, List<String> oversized) {
+        return new ReceivedExchanges() {
+            @Override
+            public void received(HttpRequestResponse exchange) {
+                handedOver.add(exchange);
+            }
+
+            @Override
+            public long exchangeLimit() {
+                return limit;
+            }
+
+            @Override
+            public void oversized() {
+                oversized.add("oversized");
+            }
+        };
+    }
+
     private ReceivedExchanges notAccepting() {
         return new ReceivedExchanges() {
             @Override

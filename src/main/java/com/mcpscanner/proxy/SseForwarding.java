@@ -92,12 +92,12 @@ final class SseForwarding implements ForwardingStrategy {
             throw new ConnectionAuthException(result);
         }
         if (result != RecoveryResult.RETRY) {
-            scannerSession.eventLog().warn("Authentication recovery stopped; returning "
-                    + challenge.statusCode() + " to Burp (SSE)");
+            scannerSession.eventLog().warnOncePerScan("authentication recovery stopped",
+                    "Authentication recovery stopped; returning " + challenge.statusCode() + " to Burp (SSE)");
             return false;
         }
-        scannerSession.eventLog().info("Authentication recovery after " + challenge.statusCode()
-                + ", retrying SSE request");
+        scannerSession.eventLog().infoOncePerScan("authentication recovery",
+                "Authentication recovery after " + challenge.statusCode() + ", retrying SSE request");
         return true;
     }
 

@@ -9,14 +9,16 @@ import com.mcpscanner.mcp.McpToolDefinition;
 import com.mcpscanner.mcp.ServerMetadata;
 import com.mcpscanner.ui.sendto.SendToDestination;
 import com.mcpscanner.core.protocol.McpRequests;
+import com.mcpscanner.testutil.Polling;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import javax.swing.JMenuItem;
 import javax.swing.JPopupMenu;
-import java.util.ArrayList;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 import static com.mcpscanner.ui.McpScannerTabFixture.onEdt;
 import static com.mcpscanner.ui.McpScannerTabFixture.prompts;
@@ -34,8 +36,10 @@ import static org.mockito.Mockito.when;
 class McpScannerTabSendToTest {
 
     private McpScannerTabFixture fixture;
-    private final List<String> sentTitles = new ArrayList<>();
-    private final List<HttpRequest> sentRequests = new ArrayList<>();
+    private static final Duration BACKGROUND_SEND = Duration.ofSeconds(5);
+
+    private final List<String> sentTitles = new CopyOnWriteArrayList<>();
+    private final List<HttpRequest> sentRequests = new CopyOnWriteArrayList<>();
 
     @BeforeEach
     void setUp() {
@@ -106,7 +110,8 @@ class McpScannerTabSendToTest {
             click(tools.sendAllMenu().orElseThrow());
         });
 
-        assertThat(sentTitles).containsExactly("Tool: echo", "Tool: echo_twice");
+        Polling.within(BACKGROUND_SEND).untilAsserted(() ->
+                assertThat(sentTitles).containsExactly("Tool: echo", "Tool: echo_twice"));
         verify(fixture.session, never()).call(anyString(), anyString());
         verify(fixture.session, never()).sendHttpOperation(any());
         verify(fixture.scanLauncher, never()).launchScan(any(), any(), any(), any());
@@ -118,7 +123,8 @@ class McpScannerTabSendToTest {
         onEdt(() -> List.of(tools(tab), resources(tab), templates(tab), prompts(tab))
                 .forEach(panel -> click(panel.sendAllMenu().orElseThrow())));
 
-        assertThat(sentTitles).containsExactly("Tool: echo", "Resource: a", "Template: files", "Prompt: summary");
+        Polling.within(BACKGROUND_SEND).untilAsserted(() -> assertThat(sentTitles)
+                .containsExactlyInAnyOrder("Tool: echo", "Resource: a", "Template: files", "Prompt: summary"));
     }
 
     private McpScannerTab connectedTab() throws Exception {

@@ -10,6 +10,10 @@ final class ScanCounters {
     private final AtomicInteger completed = new AtomicInteger();
     private final AtomicInteger skipped = new AtomicInteger();
     private final AtomicInteger requests = new AtomicInteger();
+    private final AtomicInteger unanswered = new AtomicInteger();
+    private final AtomicInteger alreadyReported = new AtomicInteger();
+    private final AtomicInteger issuesAfterFinish = new AtomicInteger();
+    private final AtomicInteger alreadyReportedAfterFinish = new AtomicInteger();
     private final Map<RegisteredCheck, AtomicInteger> skippedByCheck = new ConcurrentHashMap<>();
 
     void plan(int invocations) {
@@ -29,6 +33,22 @@ final class ScanCounters {
         skippedByCheck.forEach((check, count) -> check.skips().skipped(count.get(), cause));
     }
 
+    void alreadyReported(int issues) {
+        alreadyReported.addAndGet(issues);
+    }
+
+    void issuesAfterFinish(int issues) {
+        issuesAfterFinish.addAndGet(issues);
+    }
+
+    void alreadyReportedAfterFinish(int issues) {
+        alreadyReportedAfterFinish.addAndGet(issues);
+    }
+
+    void unanswered() {
+        unanswered.incrementAndGet();
+    }
+
     void requestSent() {
         requests.incrementAndGet();
     }
@@ -38,6 +58,9 @@ final class ScanCounters {
     }
 
     ScanProgress progress(int issues, boolean cancelled, int watchedPayloads) {
-        return new ScanProgress(planned.get(), completed.get(), skipped.get(), issues, cancelled, watchedPayloads);
+        int late = issuesAfterFinish.get();
+        return new ScanProgress(planned.get(), completed.get(), skipped.get(), issues - late, cancelled,
+                watchedPayloads, alreadyReported.get(), new AfterFinish(late, alreadyReportedAfterFinish.get()),
+                unanswered.get());
     }
 }

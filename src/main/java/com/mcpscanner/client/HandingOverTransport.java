@@ -29,7 +29,19 @@ public final class HandingOverTransport implements ProtocolHttpTransport {
     }
 
     private ProtocolHttpResponse handedOverOnClose(ProtocolHttpResponse response, WireRecord wire) {
-        return response.withBody(new BodyCapture(response.body(), BoundedBodyReader.MAX_RESPONSE_BYTES,
-                body -> receivedExchanges.received(() -> List.of(body.completing(wire).evidence()))));
+        return response.withBody(new BodyCapture(response.body(), captureLimit(),
+                body -> handOver(body, wire)));
+    }
+
+    private int captureLimit() {
+        return (int) Math.min(BoundedBodyReader.MAX_RESPONSE_BYTES, receivedExchanges.exchangeLimit());
+    }
+
+    private void handOver(BodyCapture body, WireRecord wire) {
+        if (body.truncated() && captureLimit() < BoundedBodyReader.MAX_RESPONSE_BYTES) {
+            receivedExchanges.oversized();
+        } else {
+            receivedExchanges.received(() -> List.of(body.completing(wire).evidence()));
+        }
     }
 }

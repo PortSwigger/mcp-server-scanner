@@ -38,6 +38,8 @@ public final class ScannerSentinels {
 
     public static final String RAW_REPLY_HEADER = "X-Mcp-Scanner-Raw-Reply";
 
+    public static final String NO_UPSTREAM_REPLY_HEADER = "X-Mcp-Scanner-No-Upstream-Reply";
+
     public static final String SENTINEL_VALUE = "1";
 
     public static final Set<String> ROUTES_TO_PROXY = McpHeaders.caseInsensitive(
@@ -48,7 +50,7 @@ public final class ScannerSentinels {
             ROUTED_HEADER, FRAMED_OPERATION_HEADER, RAW_REPLY_HEADER);
 
     public static final Set<String> ALL = withStrippedBeforeUpstream(
-            DIRECT_DELIVERY_HEADER, GENERATED_REGISTRATION_HEADER, EXCHANGE_HEADER);
+            DIRECT_DELIVERY_HEADER, GENERATED_REGISTRATION_HEADER, EXCHANGE_HEADER, NO_UPSTREAM_REPLY_HEADER);
 
     private ScannerSentinels() {}
 

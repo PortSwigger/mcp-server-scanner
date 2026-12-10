@@ -36,6 +36,22 @@ class ScanCheckLoggingTest {
     }
 
     @Test
+    void a_finish_line_with_issues_is_kept_once_per_scan_per_check_and_then_logged_at_debug() {
+        AuditResult found = AuditResult.auditResult(List.of(org.mockito.Mockito.mock(
+                burp.api.montoya.scanner.audit.issues.AuditIssue.class)));
+
+        com.mcpscanner.checks.shared.scancontext.CurrentScan.noticing(
+                new com.mcpscanner.checks.shared.scancontext.ScanNotices(), () -> {
+                    ScanCheckLogging.runAndLog(eventLog, "demo-check", tally -> found);
+                    ScanCheckLogging.runAndLog(eventLog, "demo-check", tally -> found);
+                    return null;
+                });
+
+        assertThat(lines(McpEventLog.Level.INFO)).singleElement().asString().endsWith("1 issue");
+        assertThat(lines(McpEventLog.Level.DEBUG)).filteredOn(line -> line.endsWith("1 issue")).hasSize(1);
+    }
+
+    @Test
     void finish_line_counts_the_requests_the_invocation_sent() {
         ScanCheckLogging.runAndLog(eventLog, "demo-check", tally -> {
             tally.record();

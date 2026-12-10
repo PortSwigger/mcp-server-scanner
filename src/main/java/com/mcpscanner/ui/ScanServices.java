@@ -7,6 +7,7 @@ import com.mcpscanner.scan.McpScanLauncher;
 import com.mcpscanner.scan.OwnerArgumentSource;
 import com.mcpscanner.scan.ScanGenerationSettings;
 import com.mcpscanner.scan.ScanModeSetting;
+import com.mcpscanner.scan.ToolCallEstimator;
 
 import java.util.Objects;
 
@@ -17,7 +18,8 @@ public record ScanServices(McpScanLauncher scanLauncher,
                            ScanModeSetting scanModeSetting,
                            DestructiveScanPrompt destructiveScanPrompt,
                            OwnerArgumentSource scanOwnerArguments,
-                           SignedInConsentSetting signedInConsent) {
+                           SignedInConsentSetting signedInConsent,
+                           ToolCallEstimator toolCalls) {
 
     public ScanServices {
         Objects.requireNonNull(scanLauncher, "scanLauncher must not be null");
@@ -28,5 +30,6 @@ public record ScanServices(McpScanLauncher scanLauncher,
         Objects.requireNonNull(destructiveScanPrompt, "destructiveScanPrompt must not be null");
         Objects.requireNonNull(scanOwnerArguments, "scanOwnerArguments must not be null");
         Objects.requireNonNull(signedInConsent, "signedInConsent must not be null");
+        Objects.requireNonNull(toolCalls, "toolCalls must not be null");
     }
 }

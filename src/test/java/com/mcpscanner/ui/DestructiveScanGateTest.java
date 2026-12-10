@@ -3,6 +3,7 @@ package com.mcpscanner.ui;
 import com.mcpscanner.config.ExtensionConfigStore;
 import com.mcpscanner.mcp.McpToolDefinition;
 import com.mcpscanner.scan.MinedArguments;
+import com.mcpscanner.scan.ToolCallEstimate;
 import com.mcpscanner.testutil.InMemoryPersistedObject;
 import org.junit.jupiter.api.Test;
 
@@ -24,6 +25,7 @@ class DestructiveScanGateTest {
     private final ExtensionConfigStore config = InMemoryPersistedObject.configStore();
     private final List<List<McpToolDefinition>> toolPrompts = new ArrayList<>();
     private final List<DestructiveScanConfirmation.Lines> linePrompts = new ArrayList<>();
+    private final List<ToolCallEstimate> estimates = new ArrayList<>();
     private DestructiveScanConfirmation.Result answer = new DestructiveScanConfirmation.Result(true, true);
 
     @Test
@@ -95,6 +97,15 @@ class DestructiveScanGateTest {
     }
 
     @Test
+    void theScanPromptIsToldHowManyTimesEachWriteToolWillBeCalled() {
+        ToolCallEstimate estimate = new ToolCallEstimate(Map.of("delete_invoice", 358));
+
+        gate().confirm(null, List.of(DELETE_INVOICE), ENDPOINT, MinedArguments.NONE, estimate);
+
+        assertThat(estimates).containsExactly(estimate);
+    }
+
+    @Test
     void scanAsksAboutWriteToolsAndCountsThemOnItsButton() {
         assertThat(DestructiveScanConfirmation.Purpose.SCAN.title()).isEqualTo("Scan write tools?");
         assertThat(DestructiveScanConfirmation.Purpose.SCAN.proceedLabel(3)).isEqualTo("Scan with 3 write tools");
@@ -115,6 +126,13 @@ class DestructiveScanGateTest {
                                                           String invoker) {
                 toolPrompts.add(nonReadOnly);
                 return answer;
+            }
+
+            @Override
+            public DestructiveScanConfirmation.Result ask(Component parent, List<McpToolDefinition> nonReadOnly,
+                                                          String invoker, ToolCallEstimate calls) {
+                estimates.add(calls);
+                return ask(parent, nonReadOnly, invoker);
             }
 
             @Override

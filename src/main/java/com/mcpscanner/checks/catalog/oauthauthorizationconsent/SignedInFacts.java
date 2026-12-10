@@ -1,5 +1,6 @@
 package com.mcpscanner.checks.catalog.oauthauthorizationconsent;
 
+import com.mcpscanner.logging.Counted;
 import com.mcpscanner.checks.api.BrowserConsentObservation;
 import com.mcpscanner.checks.shared.oauth.UnattendedAuthorization;
 
@@ -22,8 +23,8 @@ final class SignedInFacts {
 
     static String issued(UnattendedAuthorization authorization, String sessionSource) {
         return "An authorization request carrying the signed-in session's cookies from " + sessionSource
-                + " reached that redirect URI with an authorization code after " + authorization.redirectsFollowed()
-                + " same-origin redirect(s), with no consent page on the way.";
+                + " reached that redirect URI with an authorization code after "
+                + Counted.of(authorization.redirectsFollowed(), "same-origin redirect") + ", with no consent page on the way.";
     }
 
     static String scopeControl(String clientId, String granted, String sessionSource) {

@@ -2,6 +2,7 @@ package com.mcpscanner.checks.registry;
 
 import burp.api.montoya.scanner.AuditResult;
 import com.mcpscanner.checks.api.CheckLog;
+import com.mcpscanner.checks.shared.scancontext.CurrentScan;
 import com.mcpscanner.http.RequestTally;
 import com.mcpscanner.logging.Counted;
 import com.mcpscanner.logging.McpEventLog;
@@ -9,6 +10,8 @@ import com.mcpscanner.logging.McpEventLog;
 import java.util.function.Function;
 
 public final class ScanCheckLogging {
+
+    private static final String FINISHED_WITH_ISSUES = "finished with issues";
 
     private ScanCheckLogging() {
     }
@@ -62,7 +65,7 @@ public final class ScanCheckLogging {
         }
         String message = CheckLog.prefix(checkId) + "finished in " + durationMs + "ms, "
                 + Counted.of(requestCount, "request") + ", " + Counted.of(issueCount, "issue");
-        if (issueCount > 0) {
+        if (issueCount > 0 && CurrentScan.firstNotice(CheckLog.prefix(checkId) + FINISHED_WITH_ISSUES)) {
             eventLog.kept(message);
         } else {
             eventLog.debug(message);

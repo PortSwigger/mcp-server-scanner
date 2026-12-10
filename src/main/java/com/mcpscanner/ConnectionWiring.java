@@ -2,6 +2,7 @@ package com.mcpscanner;
 
 import burp.api.montoya.MontoyaApi;
 import burp.api.montoya.http.Http;
+import com.mcpscanner.checks.shared.session.StreamingFallbacks;
 import com.mcpscanner.client.IsolatedCatalogDiscovery;
 import com.mcpscanner.client.McpClientManager;
 import com.mcpscanner.client.McpHttpClients;
@@ -20,6 +21,7 @@ import com.mcpscanner.http.ReceivedExchanges;
 import com.mcpscanner.http.evidence.AdmittedExchanges;
 import com.mcpscanner.http.evidence.ReportedEvidence;
 import com.mcpscanner.http.UpstreamExchanges;
+import com.mcpscanner.mcp.BurpStreamingRefusal;
 import com.mcpscanner.mcp.LaunchedBases;
 import com.mcpscanner.logging.McpEventLog;
 import com.mcpscanner.mcp.McpOperationFraming;
@@ -58,12 +60,13 @@ final class ConnectionWiring {
     private final McpOperationFraming.Framer operationFramer;
     private final ProxyRouting routing;
     private final BoundReceivedExchanges receivedExchanges;
+    private final StreamingFallbacks streamingFallbacks;
 
     private ConnectionWiring(MontoyaApi api, ExtensionFoundation foundation, McpClientManager clientManager, SseProxyServer sseProxy,
                              SharedUpstreamTransport upstreamTransport, UpstreamRecording recording,
                              ConnectionReuse connectionReuse, ProxyDroppedChanges proxyDroppedChanges, Http burpHttp,
                              McpOperationFraming.Framer operationFramer, ProxyRouting routing,
-                             BoundReceivedExchanges receivedExchanges) {
+                             BoundReceivedExchanges receivedExchanges, StreamingFallbacks streamingFallbacks) {
         this.api = api;
         this.foundation = foundation;
         this.clientManager = clientManager;
@@ -76,6 +79,7 @@ final class ConnectionWiring {
         this.operationFramer = operationFramer;
         this.routing = routing;
         this.receivedExchanges = receivedExchanges;
+        this.streamingFallbacks = streamingFallbacks;
     }
 
     static ConnectionWiring create(MontoyaApi api, ExtensionFoundation foundation) {
@@ -83,19 +87,22 @@ final class ConnectionWiring {
         BoundEndpoint scannerEndpoint = new BoundEndpoint();
         ResendableBurpRequests resendableBurpRequests = new ResendableBurpRequests();
         ProxyRouting routing = new ProxyRouting(scannerEndpoint);
-        ConnectionReuse connectionReuse = new ConnectionReuse(routing::answersLocally, resendableBurpRequests);
+        ConnectionReuse connectionReuse = new ConnectionReuse(routing::answersLocally, resendableBurpRequests,
+                BurpStreamingRefusal::refused);
         BoundReceivedExchanges receivedExchanges = new BoundReceivedExchanges();
         Http burpHttp = ConnectionReusingHttp.around(new HandingOverHttp(api.http(), receivedExchanges),
                 connectionReuse);
+        StreamingFallbacks streamingFallbacks = new StreamingFallbacks(connectionReuse::resendable);
         SharedUpstreamTransport upstreamTransport = SharedUpstreamTransport.over(burpHttp,
                 foundation.configStore()::useBurpNetworking, resendableBurpRequests::resendable,
                 foundation.eventLog(), recording.captures(),
-                receivedExchanges);
+                receivedExchanges, route -> streamingFallbacks.streamsDirectly(route.toString()));
         McpClientManager clientManager = clientManager(foundation, upstreamTransport.transport(), receivedExchanges);
         clientManager.scannerSession().observeLegacySseRoutesWith(recording.legacySseRoutes());
         scannerEndpoint.bindTo(clientManager.scannerSession());
         clientManager.addDisconnectListener(connectionReuse::forgetOrigins);
         clientManager.addDisconnectListener(upstreamTransport::forgetStreamingRoutes);
+        clientManager.addDisconnectListener(streamingFallbacks::forget);
         McpOperationFraming.Framer operationFramer = operationFramer(clientManager, foundation.eventLog());
         ResendableRequests resendableRequests = resendableRequests(clientManager);
         resendableBurpRequests.bindTo(resendableRequests);
@@ -104,7 +111,7 @@ final class ConnectionWiring {
                         operationFramer, resendableRequests, receivedExchanges),
                 upstreamTransport, recording, connectionReuse, new ProxyDroppedChanges(scannerEndpoint,
                         clientManager.scannerSession()::isIssuedSessionId), burpHttp,
-                operationFramer, routing, receivedExchanges);
+                operationFramer, routing, receivedExchanges, streamingFallbacks);
     }
 
     private static McpOperationFraming.Framer operationFramer(McpClientManager clientManager, McpEventLog eventLog) {
@@ -190,6 +197,10 @@ final class ConnectionWiring {
 
     Http burpHttp() {
         return burpHttp;
+    }
+
+    StreamingFallbacks streamingFallbacks() {
+        return streamingFallbacks;
     }
 
     ReceivedExchanges receivedExchanges() {

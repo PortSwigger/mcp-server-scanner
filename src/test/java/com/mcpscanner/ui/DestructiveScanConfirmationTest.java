@@ -6,6 +6,7 @@ import com.mcpscanner.access.mining.WriteBatch;
 import com.mcpscanner.mcp.McpToolDefinition;
 import com.mcpscanner.mcp.ToolAnnotations;
 import com.mcpscanner.scan.MinedArguments;
+import com.mcpscanner.scan.ToolCallEstimate;
 import com.mcpscanner.ui.widgets.dialog.ShellProbe;
 import org.junit.jupiter.api.Test;
 
@@ -72,10 +73,34 @@ class DestructiveScanConfirmationTest {
     }
 
     @Test
+    void scanSaysAboutHowManyTimesItWillCallEachWriteTool() throws Exception {
+        ShellProbe<DestructiveScanConfirmation.Result> probe = ShellProbe.of(() -> DestructiveScanConfirmation.shell(
+                ScanWriteWording.lines(WRITES, "The extension's checks",
+                        new ToolCallEstimate(Map.of("delete_note", 1358)))));
+
+        assertThat(probe.text()).contains("The extension's checks will call 2 write tools with "
+                + "attacker-controlled inputs, each about as many times as shown.");
+        assertThat(probe.tableRows()).containsExactly(List.of("Tool", "Server says", "Calls"),
+                List.of("delete_note", "Destructive", "about 1,358"),
+                List.of("delete_project", "Not marked read-only", "Unknown"));
+    }
+
+    @Test
+    void collectedValuesAlsoSayHowManyTimesEachWriteToolIsCalled() throws Exception {
+        ShellProbe<DestructiveScanConfirmation.Result> probe = ShellProbe.of(() -> DestructiveScanConfirmation.shell(
+                new ScanWriteWording(() -> "The extension's checks").minedLines(List.of(DELETE_NOTE),
+                        new MinedArguments(Map.of("delete_note", Set.of("note_id"))),
+                        new ToolCallEstimate(Map.of("delete_note", 358)))));
+
+        assertThat(probe.tableRows()).containsExactly(List.of("Tool", "Server says", "Arguments", "Calls"),
+                List.of("delete_note", "Destructive", "note_id=n-1 (collected)", "about 358"));
+    }
+
+    @Test
     void collectedValuesShowEveryArgumentSentAndOfferNoDontAskAgain() throws Exception {
         ShellProbe<DestructiveScanConfirmation.Result> probe = ShellProbe.of(() -> DestructiveScanConfirmation.shell(
                 new ScanWriteWording(() -> "The extension's checks").minedLines(List.of(DELETE_NOTE),
-                        new MinedArguments(Map.of("delete_note", Set.of("note_id"))))));
+                        new MinedArguments(Map.of("delete_note", Set.of("note_id"))), ToolCallEstimate.NONE)));
 
         assertThat(probe.tableRows()).containsExactly(List.of("Tool", "Server says", "Arguments"),
                 List.of("delete_note", "Destructive", "note_id=n-1 (collected)"));

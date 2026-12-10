@@ -3,6 +3,7 @@ package com.mcpscanner.ui;
 import com.mcpscanner.checks.api.crossidentity.SyntheticLabel;
 import com.mcpscanner.mcp.McpToolDefinition;
 import com.mcpscanner.scan.MinedArguments;
+import com.mcpscanner.scan.ToolCallEstimate;
 
 import java.awt.Component;
 import java.util.List;
@@ -11,7 +12,7 @@ final class CheckAccessWriteWording implements WriteToolWording {
 
     @Override
     public DestructiveScanConfirmation.Result ask(DestructiveScanPrompt prompt, Component parent,
-                                                  List<McpToolDefinition> writes) {
+                                                  List<McpToolDefinition> writes, ToolCallEstimate calls) {
         return prompt.askLines(parent, lines(writes));
     }
 
@@ -21,7 +22,8 @@ final class CheckAccessWriteWording implements WriteToolWording {
     }
 
     @Override
-    public DestructiveScanConfirmation.Lines minedLines(List<McpToolDefinition> writes, MinedArguments mined) {
+    public DestructiveScanConfirmation.Lines minedLines(List<McpToolDefinition> writes, MinedArguments mined,
+                                                        ToolCallEstimate calls) {
         return new DestructiveScanConfirmation.Lines(replay(writes.size()) + ", with the arguments below. "
                 + WriteToolRows.MINED_VALUES, WriteToolRows.ARGUMENT_COLUMNS,
                 WriteToolRows.withArguments(writes, mined),

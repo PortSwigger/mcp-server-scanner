@@ -12,6 +12,7 @@ import com.mcpscanner.scan.ScanMode;
 import com.mcpscanner.scan.ScanOutcome;
 import com.mcpscanner.scan.ScanPlanner;
 import com.mcpscanner.scan.ScanTarget;
+import com.mcpscanner.scan.ToolCallEstimate;
 import com.mcpscanner.scan.request.GeneratedScan;
 import com.mcpscanner.ui.access.LaunchGate;
 import com.mcpscanner.ui.state.ConnectionStatus;
@@ -54,6 +55,7 @@ final class ScanLaunchPresenter {
     private LaunchGate launchGate = LaunchGate.DIRECT;
     private boolean inFlight;
     private RunningScan latest;
+    private ScanStartWorker queued;
 
     ScanLaunchPresenter(McpScannerTabDependencies deps, ScanServices scanning, ScanPlanner planner, Component parent,
                         Host host) {
@@ -87,6 +89,14 @@ final class ScanLaunchPresenter {
         return inFlight;
     }
 
+    void refreshQueuedStatus() {
+        if (queued != null && !scanning.scanLauncher().waitsForPausedTasks(queued.mode)) {
+            ScanStartWorker resumed = queued;
+            queued = null;
+            resumed.showStartedIfStillCurrent();
+        }
+    }
+
     InventoryScanner itemScanner() {
         return new ItemScanner();
     }
@@ -96,6 +106,7 @@ final class ScanLaunchPresenter {
     }
 
     void scanSelection(ScanInventory selection) {
+        scanning.scanLauncher().beginScan();
         launchGate.run(() -> launchSelection(selection));
     }
 
@@ -115,13 +126,14 @@ final class ScanLaunchPresenter {
         String endpoint = deps.clientManager().scannerSession().resolvedEndpoint();
         Supplier<RunningScan> started = scanning.scanLauncher().captureScan(mode, endpoint, scan,
                 CredentialedHeaders.of(deps.clientManager().scannerSession()::scannerHeaders, strategy), connection);
-        if (!confirmDestructiveScan(scan.invokedTools(), endpoint)) {
+        if (!confirmDestructiveScan(scan, endpoint)) {
             return;
         }
         deps.authHolder().set(strategy);
         deps.eventLog().kept(startedMessage(summary, mode));
         GeneratedArgumentNotes.of(scan.invokedTools()).forEach(deps.eventLog()::warn);
         inFlight = true;
+        queued = null;
         host.scanStarting();
         new ScanStartWorker(started, summary, mode, host.state()).execute();
     }
@@ -131,19 +143,28 @@ final class ScanLaunchPresenter {
                 + ScanModeText.of(mode).checksRun(scanning.checkRegistry().enabledActiveCheckCount());
     }
 
-    private boolean confirmDestructiveScan(List<McpToolDefinition> selectedTools, String endpoint) {
+    private boolean confirmDestructiveScan(GeneratedScan scan, String endpoint) {
+        List<McpToolDefinition> selectedTools = scan.invokedTools();
         if (endpoint == null || endpoint.isEmpty()) {
             deps.logging().logToError(
                     "Scan blocked: no resolved endpoint to scope destructive-scan confirmation against");
             return false;
         }
-        if (!destructiveScans.confirm(parent, selectedTools, endpoint, planner.minedArguments(selectedTools))) {
+        if (!destructiveScans.confirm(parent, selectedTools, endpoint, planner.minedArguments(selectedTools),
+                toolCalls(scan, endpoint))) {
             deps.eventLog().kept("Scan cancelled at the unsafe-tool confirmation");
             host.showStatus(ConnectionStatus.scanCancelled());
             return false;
         }
         confirmedWrites.accept(DestructiveScanPolicy.nonReadOnly(selectedTools));
         return true;
+    }
+
+    private ToolCallEstimate toolCalls(GeneratedScan scan, String endpoint) {
+        return DestructiveScanPolicy.nonReadOnly(scan.invokedTools()).isEmpty()
+                ? ToolCallEstimate.NONE
+                : scanning.toolCalls().estimate(endpoint, scan,
+                        deps.clientManager().scannerSession().scannerHeaders());
     }
 
     private final class ItemScanner implements InventoryScanner {
@@ -164,6 +185,7 @@ final class ScanLaunchPresenter {
 
         @Override
         public void scan(ScanTarget target) {
+            scanning.scanLauncher().beginScan();
             launchGate.run(() -> launch(planner.planItem(target), ScanReadiness.describe(target.inventory())));
         }
     }
@@ -224,9 +246,20 @@ final class ScanLaunchPresenter {
 
         private ConnectionStatus startedStatus() {
             if (scanning.scanLauncher().waitsForPausedTasks(mode)) {
+                queued = this;
                 return ConnectionStatus.scanWaitingForPausedTasks(summary);
             }
+            return runningStatus();
+        }
+
+        private ConnectionStatus runningStatus() {
             return ConnectionStatus.scanStarted(summary, ScanModeText.of(mode).resultsLocation());
+        }
+
+        private void showStartedIfStillCurrent() {
+            if (host.state() == startedIn) {
+                host.showStatus(runningStatus());
+            }
         }
     }
 }

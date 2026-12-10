@@ -80,6 +80,37 @@ class ServerPingAnswererTest {
     }
 
     @Test
+    void aLargeReplyIsLeftToTheCallerWithoutCopyingOrParsingIt() {
+        var answerer = new ServerPings(() -> true).answerer(SENT, posted::add);
+        String reply = "{\"jsonrpc\":\"2.0\",\"id\":3,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\""
+                + "A".repeat(3_000_000) + "\",\"method\":\"ping\"}]}}";
+        answerer.consume(reply);
+
+        long allocated = allocatedBy(() -> assertThat(answerer.consume(reply)).isFalse());
+
+        assertThat(allocated).isLessThan(reply.length() / 4);
+        assertThat(posted).isEmpty();
+    }
+
+    @Test
+    void aServerRequestWhoseMethodFollowsALargeFieldIsStillAnswered() {
+        boolean consumed = new ServerPings(() -> true).answerer(SENT, posted::add)
+                .consume("{\"jsonrpc\":\"2.0\",\"params\":{\"pad\":\"" + "x".repeat(100_000)
+                        + "\"},\"id\":\"p-2\",\"method\":\"ping\"}");
+
+        assertThat(consumed).isTrue();
+        assertThat(posted).singleElement()
+                .satisfies(reply -> assertThat(reply.body()).isEqualTo("{\"jsonrpc\":\"2.0\",\"id\":\"p-2\",\"result\":{}}"));
+    }
+
+    private static long allocatedBy(Runnable work) {
+        var threads = (com.sun.management.ThreadMXBean) java.lang.management.ManagementFactory.getThreadMXBean();
+        long before = threads.getCurrentThreadAllocatedBytes();
+        work.run();
+        return threads.getCurrentThreadAllocatedBytes() - before;
+    }
+
+    @Test
     void disabledSettingConsumesPingsWithoutAnswering() {
         assertThat(new ServerPings(() -> false).answerer(SENT, posted::add)
                 .consume("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}")).isTrue();

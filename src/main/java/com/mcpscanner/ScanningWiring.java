@@ -4,6 +4,7 @@ import burp.api.montoya.MontoyaApi;
 import com.mcpscanner.auth.CurrentAuthHolder;
 import com.mcpscanner.auth.OriginBoundAuth;
 import com.mcpscanner.checks.api.CheckCatalog;
+import com.mcpscanner.checks.registry.SeedCallsPerRun;
 import com.mcpscanner.checks.api.CheckServices;
 import com.mcpscanner.checks.api.SignedInConsent;
 import com.mcpscanner.checks.registry.CheckInstrumentation;
@@ -35,6 +36,8 @@ import com.mcpscanner.scan.ScanGenerationSettings;
 import com.mcpscanner.scan.ScanLabels;
 import com.mcpscanner.scan.ScanModeSetting;
 import com.mcpscanner.scan.SelectionRememberingScans;
+import com.mcpscanner.scan.ScanFieldHolds;
+import com.mcpscanner.scan.ToolCallEstimator;
 import com.mcpscanner.scan.SendToConnectionPolicy;
 import com.mcpscanner.scan.request.BaseRememberingRenderer;
 import com.mcpscanner.scan.request.ScanMessageRenderer;
@@ -51,7 +54,8 @@ record ScanningWiring(RequestBuildingWiring requests,
                       IdentityRegistry identities,
                       OwnerArgumentSource scanOwnerArguments,
                       ScanFoundation scan,
-                      SelectionRememberingScans mcpOnlyScans) {
+                      SelectionRememberingScans mcpOnlyScans,
+                      LaunchedSelections launchedSelections) {
 
     static ScanningWiring create(MontoyaApi api, ExtensionFoundation foundation, ConnectionWiring connection,
                                  RequestBuildingWiring requests, AccessWiring access, ScanFoundation scan,
@@ -67,7 +71,8 @@ record ScanningWiring(RequestBuildingWiring requests,
         CheckCatalog catalog = CheckCatalog.discover(
                 checkServices(foundation, scan, connection.scannerSession(), access, lateIssues)
                         .withSignedInConsent(signedInConsent).withScanSelections(selections)
-                        .withSsrfProbeSchemes(foundation.configStore()::ssrfProbeSchemes));
+                        .withSsrfProbeSchemes(foundation.configStore()::ssrfProbeSchemes)
+                        .withStreamingFallbacks(connection.streamingFallbacks()));
         ScanCheckRegistry checkRegistry = new ScanCheckRegistry(catalog, foundation.checkSettings(), foundation.eventLog(),
                 instrumentation, connection.upstreamExchanges(), connection.connectionReuse(), siteMap,
                 new ScannedLeaves(fields.addedArguments(), fields.metaEnvelopes(),
@@ -85,7 +90,7 @@ record ScanningWiring(RequestBuildingWiring requests,
         return new ScanningWiring(requests, catalog, checkRegistry, fields.generationSettings(),
                 new ScanModeSetting(foundation.configStore()), scanLauncher,
                 foundation.identities(), scanOwnerArguments(foundation.identities(), foundation.configStore()),
-                scan, new SelectionRememberingScans(engineScans, selections));
+                scan, new SelectionRememberingScans(engineScans, selections), selections);
     }
 
     CurrentAuthHolder authHolder() {
@@ -102,6 +107,13 @@ record ScanningWiring(RequestBuildingWiring requests,
 
     McpScanEngine engine() {
         return scan.engine();
+    }
+
+    ToolCallEstimator toolCalls() {
+        ScanFieldWiring fields = scan.fields();
+        return new ToolCallEstimator(requests.estimateRenderer(), engine()::plannedInvocationsByCheck,
+                new SeedCallsPerRun(catalog), new ScanFieldHolds(fields.addedArguments(),
+                        metaEnvelopeCarriers(fields, McpEventLog.noop())));
     }
 
     CollaboratorWatch collaboratorWatch() {

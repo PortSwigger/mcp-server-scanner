@@ -207,10 +207,7 @@ class UpstreamExchangeStoreTest {
 
     @Test
     void aSingleRetentionOverBudgetReleasesItselfAtOnceAndSaysSo() {
-        List<String> warnings = new ArrayList<>();
-        McpEventLog eventLog = org.mockito.Mockito.mock(McpEventLog.class);
-        org.mockito.Mockito.doAnswer(call -> warnings.add(call.getArgument(0))).when(eventLog).warn(
-                org.mockito.ArgumentMatchers.anyString());
+        McpEventLog eventLog = new McpEventLog(null);
         UpstreamExchangeStore store = new UpstreamExchangeStore(1_000, Long.MAX_VALUE, Long.MAX_VALUE, 3, eventLog);
         ExchangeLease lease = store.retaining();
         String id = null;
@@ -223,7 +220,55 @@ class UpstreamExchangeStoreTest {
         lease.close();
 
         assertThat(store.retainedExchanges()).isZero();
-        assertThat(warnings).singleElement().asString().contains("released at once");
+        assertThat(warnings(eventLog)).singleElement().asString()
+                .contains("The server's exchanges that one check run kept for issues it reports later exceed")
+                .contains("its issues still fire, but their evidence shows the reply as the extension's proxy "
+                        + "passed it to Burp, not the server's raw reply")
+                .contains("To see the raw reply, send the issue's request to Repeater.");
+    }
+
+    @Test
+    void theOverBudgetWarningNamesTheByteBudgetInMegabytes() {
+        McpEventLog eventLog = new McpEventLog(null);
+        UpstreamExchangeStore store = new UpstreamExchangeStore(1_000, Long.MAX_VALUE,
+                UpstreamExchangeStore.MAX_RETAINED_BYTES, 3, eventLog);
+        ExchangeLease lease = store.retaining();
+        for (int probe = 0; probe < 5; probe++) {
+            lease.hold(proxiedCarrying(store.put(exchange("{}", ""))));
+        }
+
+        lease.retainBeyondClose();
+        lease.close();
+
+        assertThat(warnings(eventLog)).singleElement().asString().contains("8 MB or 3 exchanges");
+    }
+
+    @Test
+    void theOverBudgetWarningIsLoggedOncePerScanAndThenAtDebug() {
+        McpEventLog eventLog = new McpEventLog(null);
+        UpstreamExchangeStore store = new UpstreamExchangeStore(1_000, Long.MAX_VALUE, Long.MAX_VALUE, 3, eventLog);
+
+        overflowOneRetention(store);
+        overflowOneRetention(store);
+        eventLog.scanStarting();
+        overflowOneRetention(store);
+
+        assertThat(eventLog.snapshot()).extracting(McpEventLog.LogEntry::level).containsExactly(
+                McpEventLog.Level.WARN, McpEventLog.Level.DEBUG, McpEventLog.Level.WARN);
+    }
+
+    private void overflowOneRetention(UpstreamExchangeStore store) {
+        ExchangeLease lease = store.retaining();
+        for (int probe = 0; probe < 5; probe++) {
+            lease.hold(proxiedCarrying(store.put(exchange("{}", ""))));
+        }
+        lease.retainBeyondClose();
+        lease.close();
+    }
+
+    private static List<String> warnings(McpEventLog eventLog) {
+        return eventLog.snapshot().stream().filter(entry -> entry.level() == McpEventLog.Level.WARN)
+                .map(McpEventLog.LogEntry::message).toList();
     }
 
     @Test

@@ -8,8 +8,11 @@ import burp.api.montoya.scanner.scancheck.ActiveScanCheck;
 import burp.api.montoya.scanner.scancheck.ScanCheckType;
 import burp.api.montoya.sitemap.SiteMap;
 import com.mcpscanner.http.RequestTally;
+import com.mcpscanner.logging.NewIssues;
 
 import java.util.List;
+import java.util.stream.Collectors;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
@@ -54,11 +57,12 @@ public final class McpScanEngine {
 
     public void addIssues(ActiveScanCheck check, List<AuditIssue> reported, Optional<ScanCredit> credit) {
         List<AuditIssue> added = issues.report(check::consolidateIssues, reported);
+        Optional<EngineScan> scan = credit.flatMap(scanCredit -> history.find(scanCredit.scanId()));
+        scan.ifPresent(credited -> credited.alreadyReported(reported.size() - added.size()));
         if (tally.recorded(added)) {
             return;
         }
-        credit.ifPresent(scanCredit -> history.find(scanCredit.scanId())
-                .ifPresent(scan -> scan.credit(added, scanCredit.testedRequest())));
+        credit.ifPresent(scanCredit -> scan.ifPresent(credited -> credited.credit(added, scanCredit.testedRequest())));
     }
 
     public int addIssuesConsolidatedBy(IssueConsolidation consolidation, List<AuditIssue> reported) {
@@ -82,12 +86,22 @@ public final class McpScanEngine {
         }
         executor.applyWorkerCount();
         List<RegisteredCheck> scanned = List.copyOf(checks);
-        ScanRun run = new ScanRun(scan, instrumentation.instrument(http, scan.id(), scan::requestSent, scan::cancelled));
+        ScanRun run = new ScanRun(scan, instrumentation.instrument(http, scan.id(), scan::requestSent,
+                scan::invocationUnanswered, scan::cancelled));
         running.add(scan);
         log.kept("started — " + count(requests.size(), "request") + ", " + count(scanned.size(), "check"));
         allOf(requests.stream().map(request -> scanBase(run, request, scanned)))
                 .whenComplete((ignored, failure) -> finish(scan));
         return scan;
+    }
+
+    public int plannedInvocations(HttpRequestResponse base) {
+        return planner.plan(base, List.copyOf(checks)).size();
+    }
+
+    public Map<String, Integer> plannedInvocationsByCheck(HttpRequestResponse base) {
+        return planner.plan(base, List.copyOf(checks)).stream()
+                .collect(Collectors.toMap(invocation -> invocation.check().checkName(), invocation -> 1, Integer::sum));
     }
 
     public void shutdown() {
@@ -165,10 +179,16 @@ public final class McpScanEngine {
     private void logFinish(ScanProgress progress) {
         log.kept((progress.cancelled() ? "cancelled" : "finished") + " — " + progress.completed() + " of "
                 + count(progress.planned(), "invocation") + " run, " + progress.skipped() + " skipped, "
-                + count(progress.issuesReported(), "issue") + " reported");
+                + withoutReply(progress.unanswered())
+                + NewIssues.of(progress.issuesReported(), progress.issuesAlreadyReported()) + " reported"
+                + NewIssues.alreadyReported(progress.issuesAlreadyReported()));
         if (progress.watchedPayloads() > 0) {
             log.info(OutOfBandWatchText.of(progress.watchedPayloads()));
         }
+    }
+
+    private static String withoutReply(int invocations) {
+        return invocations == 0 ? "" : invocations + " without a reply from the server, ";
     }
 
     private static CompletableFuture<Void> allOf(Stream<? extends CompletableFuture<?>> futures) {

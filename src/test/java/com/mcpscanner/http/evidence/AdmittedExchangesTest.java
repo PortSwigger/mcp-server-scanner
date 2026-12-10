@@ -9,6 +9,7 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class AdmittedExchangesTest {
@@ -34,5 +35,15 @@ class AdmittedExchangesTest {
         exchanges.unbuilt(unreadable);
 
         assertThat(unadmitted).containsExactly(unreadable);
+    }
+
+    @Test
+    void takesTheSizeLimitAndOversizedReportsFromTheAdmittedSink() {
+        when(admitted.exchangeLimit()).thenReturn(262_144L);
+
+        exchanges.oversized();
+
+        assertThat(exchanges.exchangeLimit()).isEqualTo(262_144L);
+        verify(admitted).oversized();
     }
 }

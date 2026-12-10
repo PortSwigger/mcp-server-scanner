@@ -573,6 +573,21 @@ class McpScanLauncherTest {
     }
 
     @Test
+    void launchingAScanLeavesItsOncePerScanLinesToTheActionThatBeganIt() {
+        LaunchedSelections selections = new LaunchedSelections();
+        java.util.concurrent.atomic.AtomicInteger begun = new java.util.concurrent.atomic.AtomicInteger();
+        selections.whenLaunched(begun::incrementAndGet);
+        McpScanLauncher launcher = launcherRememberingIn(selections);
+        McpMessage read = McpMessage.call(RequestFamily.TOOLS_CALL, "tools/call",
+                MAPPER.createObjectNode().put("name", "read_note"));
+
+        launcher.beginScan();
+        launcher.launchScan(ScanMode.MCP_AND_BURP, ENDPOINT, new GeneratedScan(List.of(read), List.of()), NO_HEADERS);
+
+        assertThat(begun).hasValue(1);
+    }
+
+    @Test
     void aCancelledBurpAuditsProbeCallsAreForgotten() {
         AddedArgumentRegistry addedArguments = new AddedArgumentRegistry();
         McpScanLauncher launcher = launcherRecordingIn(addedArguments);

@@ -68,8 +68,12 @@ final class ProfessionalFeatures {
                 connection.burpHttp(), foundation.eventLog());
         connection.resetOnDisconnect(scanning.sessionResets());
         connection.clientManager().probeCapabilitiesWith(new UnadvertisedCapabilityDiscovery(foundation.eventLog()));
+        PassiveScanWiring passiveScan = PassiveScanWiring.create(api, foundation, connection);
+        scanning.launchedSelections().whenLaunched(passiveScan.audit()::scanStarting);
+        scanning.launchedSelections().whenLaunched(connection.sseProxy()::scanStarting);
+        scanning.launchedSelections().whenLaunched(foundation.eventLog()::scanStarting);
         return new ProfessionalFeatures(api, foundation, connection, identityDiscovery, scan, access, scanning,
-                mining, registrationCleanup, signedInConsent, PassiveScanWiring.create(api, foundation, connection));
+                mining, registrationCleanup, signedInConsent, passiveScan);
     }
 
     void resetAccessOnDisconnect() {

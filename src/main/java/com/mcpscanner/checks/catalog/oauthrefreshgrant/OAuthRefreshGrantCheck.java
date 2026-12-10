@@ -78,4 +78,9 @@ public final class OAuthRefreshGrantCheck implements HostCheck, NeedsHeldCredent
         return new RefreshGrantAudit(http, hostBaseRequestResponse, authStrategy, metadata.get(), log)
                 .run(store.get());
     }
+
+    @Override
+    public int seedCallsPerRun() {
+        return 0;
+    }
 }

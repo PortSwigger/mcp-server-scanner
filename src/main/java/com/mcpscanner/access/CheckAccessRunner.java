@@ -1,5 +1,6 @@
 package com.mcpscanner.access;
 
+import com.mcpscanner.logging.Counted;
 import burp.api.montoya.http.Http;
 import burp.api.montoya.http.message.HttpRequestResponse;
 import burp.api.montoya.scanner.audit.issues.AuditIssue;
@@ -110,7 +111,7 @@ public final class CheckAccessRunner {
 
     private void runAll(List<AccessRow> queued, Predicate<AccessItem> ticked, AccessRun run,
                         AccessRunListener listener) {
-        eventLog.info("Check access started for " + queued.size() + " items");
+        eventLog.info("Check access started for " + Counted.of(queued.size(), "item"));
         List<AccessRow> knownBeforeDiscovery = results.get().rows();
         discovery.discoverMissing();
         List<AccessRow> rows = currentRows(queued, knownBeforeDiscovery, ticked);
@@ -202,11 +203,11 @@ public final class CheckAccessRunner {
     }
 
     private void logEnd(AccessRunSummary summary, Optional<String> stopReason) {
-        String progress = summary.checked() + " of " + summary.total() + " items";
+        String progress = summary.checked() + " of " + Counted.of(summary.total(), "item");
         stopReason.ifPresentOrElse(
                 reason -> eventLog.warn("Check access stopped: " + reason + " (" + progress + " checked)"),
                 () -> eventLog.info("Check access " + (summary.cancelled() ? "cancelled" : "finished") + ": "
-                        + progress + ", " + summary.issues() + " issues"));
+                        + progress + ", " + Counted.of(summary.issues(), "issue")));
     }
 
     private void logUnconfirmedSameResults(List<AccessRow> checked) {

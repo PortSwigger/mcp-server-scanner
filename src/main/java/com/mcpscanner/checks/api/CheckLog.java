@@ -54,6 +54,14 @@ public final class CheckLog {
         }
     }
 
+    public void firstAtWarn(Predicate<String> firstNotice, String notice, String line) {
+        if (firstNotice.test(prefix + notice)) {
+            warn(line);
+        } else {
+            debug(line);
+        }
+    }
+
     public void notRunOncePerLoad(String subject, SkipReason reason) {
         if (loggedThisLoad.add(reason)) {
             info(reason.line(subject));

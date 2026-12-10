@@ -92,15 +92,44 @@ class StreamingRefusalDeliveryTest {
     }
 
     @Test
-    void aRefusalWarnsOncePerScanThatProbesWereSentAgainOutsideBurp() {
-        McpCheckAdapter<?> adapter = adapter(Kind.REQUEST, Probe.ON_CHECK_THREAD, List.of());
+    void aRefusalWithoutAResendDoesNotSayAProbeReachedTheServerTwice() {
+        adapter(Kind.REQUEST, Probe.ON_CHECK_THREAD, List.of()).doCheck(base, null, failingWith(messagelessRefusal()));
 
-        adapter.doCheck(base, null, failingWith(messagelessRefusal()));
-        adapter.doCheck(base, null, failingWith(messagelessRefusal()));
+        assertThat(eventLog.snapshot()).noneMatch(entry -> entry.message().contains("twice"));
+    }
+
+    @Test
+    void readOnlyResendsWarnOncePerScanAndKeepEachChecksDetailAtDebug() {
+        McpCheckAdapter<?> adapter = resendingAdapter(Probe.RESENDING_A_READ);
+
+        adapter.doCheck(base, null, mock(Http.class));
+        adapter.doCheck(base, null, mock(Http.class));
 
         assertThat(eventLog.snapshot()).filteredOn(entry -> entry.level() == McpEventLog.Level.WARN)
                 .singleElement().satisfies(entry -> assertThat(entry.message())
-                        .contains("streaming-probe", "sent again outside Burp", "twice"));
+                        .contains("sent again outside Burp", "twice", "read-only")
+                        .doesNotContain("may write"));
+        assertThat(eventLog.snapshot()).filteredOn(entry -> entry.level() == McpEventLog.Level.DEBUG)
+                .filteredOn(entry -> entry.message().contains("streaming-probe"))
+                .filteredOn(entry -> entry.message().contains("1 read-only probe Burp had already sent was sent again"))
+                .hasSize(2);
+    }
+
+    @Test
+    void aProbeThatMayWriteWithheldAfterARefusalIsLoggedAsNotRunWithTheReasonAndNoResendWarning() {
+        resendingAdapter(Probe.WITHHOLDING_A_WRITE).doCheck(base, null, mock(Http.class));
+
+        assertThat(messages()).anySatisfy(message -> assertThat(message)
+                .contains("streaming-probe", "Burp refused the streamed reply after the server had received the probe",
+                        "a probe that may write is never sent again", "later probes on this route go outside Burp"));
+        assertThat(eventLog.snapshot()).noneMatch(entry -> entry.level() == McpEventLog.Level.WARN);
+    }
+
+    @Test
+    void aReadOnlyResendLogsNoWithheldProbe() {
+        resendingAdapter(Probe.RESENDING_A_READ).doCheck(base, null, mock(Http.class));
+
+        assertThat(messages()).noneMatch(message -> message.contains("never sent again"));
     }
 
     @Test
@@ -238,6 +267,14 @@ class StreamingRefusalDeliveryTest {
         assertThat(destination.issues()).containsExactly(issue);
     }
 
+    private McpCheckAdapter<?> resendingAdapter(Probe probe) {
+        ConnectionReuse readsOnlyListings = new ConnectionReuse(request -> false,
+                request -> request.bodyToString().contains("tools/list"));
+        return new RequestCheckAdapter(AdapterFixtures.settingsAllowing(true), eventLog,
+                new ProbingRequestCheck(probe, List.of()), CheckInstrumentation.NONE, UpstreamExchanges.NONE,
+                readsOnlyListings, destination, new ScanNotices());
+    }
+
     private McpCheckAdapter<?> adapter(Kind kind, Probe probe, List<AuditIssue> issues) {
         return kind.adapt(this, kind.check(probe, issues));
     }
@@ -315,6 +352,20 @@ class StreamingRefusalDeliveryTest {
                 OutsideBurpSends.report(http, exchange(URL));
             }
         },
+        RESENDING_A_READ(Runnable::run) {
+            @Override
+            void sendRecoveringFromFailure(Http http) {
+                resend(http, "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}");
+            }
+        },
+        WITHHOLDING_A_WRITE(Runnable::run) {
+            @Override
+            void sendRecoveringFromFailure(Http http) {
+                OutsideBurpSends.reportRefusal(http);
+                OutsideBurpSends.reportWithheld(http, ImmutableHttpRequest.post(URL, Map.of(),
+                        "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\"}"));
+            }
+        },
         OPENING_ITS_OWN_STREAM_OUTSIDE_BURP(Runnable::run) {
             @Override
             void sendRecoveringFromFailure(Http http) {
@@ -326,6 +377,12 @@ class StreamingRefusalDeliveryTest {
 
         Probe(Consumer<Runnable> runner) {
             this.runner = runner;
+        }
+
+        private static void resend(Http http, String body) {
+            OutsideBurpSends.reportResent(http, ImmutableHttpRequest.post(URL, Map.of(), body));
+            OutsideBurpSends.reportRefusal(http);
+            OutsideBurpSends.report(http, exchange(URL));
         }
 
         void sendRecoveringFromFailure(Http http) {

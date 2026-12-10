@@ -25,6 +25,13 @@ public interface ReceivedExchanges {
         return true;
     }
 
+    default long exchangeLimit() {
+        return Long.MAX_VALUE;
+    }
+
+    default void oversized() {
+    }
+
     default void unbuilt(RuntimeException failure) {
     }
 

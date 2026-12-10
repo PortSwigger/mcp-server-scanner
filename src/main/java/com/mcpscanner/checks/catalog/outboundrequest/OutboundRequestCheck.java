@@ -136,4 +136,9 @@ public final class OutboundRequestCheck implements InsertionPointCheck, Connecti
         log.info("reported " + finding.issue().name() + " for " + field.location());
         lateIssues.report(this, List.of(finding.issue()));
     }
+
+    @Override
+    public int seedCallsPerRun() {
+        return 4;
+    }
 }

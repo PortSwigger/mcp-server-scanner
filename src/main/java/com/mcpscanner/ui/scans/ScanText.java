@@ -1,11 +1,13 @@
 package com.mcpscanner.ui.scans;
 
 import burp.api.montoya.scanner.audit.issues.AuditIssueSeverity;
+import com.mcpscanner.engine.AfterFinish;
 import com.mcpscanner.engine.RunningInvocation;
 import com.mcpscanner.engine.ScanFindings;
 import com.mcpscanner.engine.ScanLabel;
 import com.mcpscanner.engine.ScanProgress;
 import com.mcpscanner.engine.ScanSnapshot;
+import com.mcpscanner.logging.NewIssues;
 
 import com.mcpscanner.ui.widgets.SeverityLabels;
 import com.mcpscanner.ui.widgets.SeverityOrder;
@@ -15,6 +17,7 @@ import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.Locale;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 final class ScanText {
 
@@ -26,8 +29,15 @@ final class ScanText {
     }
 
     String summary(ScanSnapshot snapshot) {
-        return String.join(SEPARATOR, percent(snapshot.progress()) + "%", requests(snapshot.requests()),
-                errors(snapshot.errors().total()), issues(snapshot.issues()));
+        return String.join(SEPARATOR, Stream.of(Stream.of(percent(snapshot.progress()) + "%",
+                        requests(snapshot.requests()), errors(snapshot.errors().total())),
+                withoutReply(snapshot.progress().unanswered()), Stream.of(issues(snapshot)))
+                .flatMap(part -> part).toList());
+    }
+
+    private static Stream<String> withoutReply(int invocations) {
+        return invocations == 0 ? Stream.empty()
+                : Stream.of(counted(invocations, "invocation") + " without a reply from the server");
     }
 
     String status(ScanSnapshot snapshot) {
@@ -52,13 +62,31 @@ final class ScanText {
         return counted(count, "error");
     }
 
+    String issues(ScanSnapshot snapshot) {
+        return issues(snapshot.issues(), issueTotal(snapshot));
+    }
+
     String issues(ScanFindings findings) {
+        return issues(findings, issueTotal(findings));
+    }
+
+    private String issues(ScanFindings findings, String total) {
         String bySeverity = SeverityOrder.RATED.stream()
                 .filter(severity -> findings.count(severity) > 0)
                 .map(severity -> severityCount(findings.count(severity), severity))
                 .collect(Collectors.joining(", "));
-        String total = issueTotal(findings);
         return bySeverity.isEmpty() ? total : total + " (" + bySeverity + ")";
+    }
+
+    String issueTotal(ScanSnapshot snapshot) {
+        ScanProgress progress = snapshot.progress();
+        AfterFinish late = progress.afterFinish();
+        int alreadyReported = progress.issuesAlreadyReported();
+        String noun = alreadyReported + late.alreadyReported() == 0 ? "issue" : "new issue";
+        String atFinish = counted(snapshot.issues().total() - late.issues(), noun)
+                + NewIssues.alreadyReported(alreadyReported);
+        return late.any() ? atFinish + SEPARATOR + "after it finished: "
+                + counted(late.issues(), noun) + NewIssues.alreadyReported(late.alreadyReported()) : atFinish;
     }
 
     String issueTotal(ScanFindings findings) {

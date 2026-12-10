@@ -74,6 +74,99 @@ class WireRecordTest {
     }
 
     @Test
+    void aJdkRecordOfAGzipChunkedReplyIsShapedAsBurpStoresIt() throws Exception {
+        String event = "event: message\ndata: {}\n\n";
+
+        HttpResponse response = jdkEvidence("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n"
+                + "Content-Encoding: gzip\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\n", gzipped(event), false);
+
+        assertThat(text(response.toByteArray())).isEqualTo("HTTP/1.1 200 OK\r\ncontent-length: " + event.length()
+                + "\r\ncontent-type: text/event-stream\r\n\r\n" + event);
+    }
+
+    @Test
+    void aJdkRecordOfADeflatedReplyIsDecodedWithTheDecodedLength() throws Exception {
+        byte[] deflated = deflated(JSON);
+
+        HttpResponse response = jdkEvidence("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n"
+                + "Content-Encoding: deflate\r\nContent-Length: " + deflated.length + "\r\n\r\n"
+                + new String(deflated, StandardCharsets.ISO_8859_1), deflated, false);
+
+        assertThat(text(response.toByteArray())).isEqualTo("HTTP/1.1 200 OK\r\ncontent-length: " + JSON.length()
+                + "\r\ncontent-type: application/json\r\n\r\n" + JSON);
+    }
+
+    @Test
+    void aJdkRecordOfAPlainChunkedReplyCarriesTheBodyAsReadWithItsLength() throws Exception {
+        HttpResponse response = jdkEvidence("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n"
+                + "Transfer-Encoding: chunked\r\n\r\n0\r\n\r\n", bytes(JSON), false);
+
+        assertThat(text(response.toByteArray())).isEqualTo("HTTP/1.1 200 OK\r\ncontent-length: " + JSON.length()
+                + "\r\ncontent-type: application/json\r\n\r\n" + JSON);
+    }
+
+    @Test
+    void aJdkRecordOfAnEmptyChunkedReplyHasAZeroLength() throws Exception {
+        HttpResponse response = jdkEvidence("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\n",
+                new byte[0], false);
+
+        assertThat(text(response.toByteArray())).isEqualTo("HTTP/1.1 200 OK\r\ncontent-length: 0\r\n\r\n");
+    }
+
+    @Test
+    void aJdkRecordOfABodyThatFailsToDecodeKeepsTheBodyAsReadAndItsCoding() throws Exception {
+        byte[] broken = bytes("\u001f\u008bnot gzip");
+
+        HttpResponse response = jdkEvidence("HTTP/1.1 200 OK\r\nContent-Encoding: gzip\r\n"
+                + "Transfer-Encoding: chunked\r\n\r\n0\r\n\r\n", broken, false);
+
+        assertThat(response.toByteArray().getBytes()).isEqualTo(WireBytes.joined(bytes("HTTP/1.1 200 OK\r\n"
+                + "content-encoding: gzip\r\ncontent-length: " + broken.length + "\r\n\r\n"), broken));
+    }
+
+    @Test
+    void aJdkRecordOfACodingTheScannerCannotDecodeKeepsTheBodyAsRead() throws Exception {
+        byte[] brotli = {0x0b, 0x02, (byte) 0x80, 0x7b, 0x7d, 0x03};
+
+        HttpResponse response = jdkEvidence("HTTP/1.1 200 OK\r\nContent-Encoding: br\r\n"
+                + "Content-Length: 6\r\n\r\n" + new String(brotli, StandardCharsets.ISO_8859_1), brotli, false);
+
+        assertThat(response.toByteArray().getBytes()).isEqualTo(WireBytes.joined(bytes("HTTP/1.1 200 OK\r\n"
+                + "content-encoding: br\r\ncontent-length: 6\r\n\r\n"), brotli));
+    }
+
+    @Test
+    void aJdkRecordCutByTheCapKeepsItsHeadAndBodyExactlyAsRead() throws Exception {
+        byte[] cut = java.util.Arrays.copyOf(gzipped(JSON), 10);
+
+        HttpResponse response = jdkEvidence("HTTP/1.1 200 OK\r\nContent-Encoding: gzip\r\n"
+                + "Transfer-Encoding: chunked\r\n\r\n0\r\n\r\n", cut, true);
+
+        assertThat(response.toByteArray().getBytes()).isEqualTo(WireBytes.joined(bytes("HTTP/1.1 200 OK\r\n"
+                + "content-encoding: gzip\r\ntransfer-encoding: chunked\r\n\r\n"), cut));
+    }
+
+    @Test
+    void aJdkRecordWhoseBodyDecodesBeyondTheCapKeepsTheBodyAsRead() throws Exception {
+        byte[] bomb = gzipped("a".repeat(UnpackedBody.MAX_DECODED_BYTES + 1));
+
+        HttpResponse response = jdkEvidence("HTTP/1.1 200 OK\r\nContent-Encoding: gzip\r\n"
+                + "Transfer-Encoding: chunked\r\n\r\n0\r\n\r\n", bomb, false);
+
+        assertThat(response.toByteArray().getBytes()).isEqualTo(WireBytes.joined(bytes("HTTP/1.1 200 OK\r\n"
+                + "content-encoding: gzip\r\ncontent-length: " + bomb.length + "\r\n\r\n"), bomb));
+    }
+
+    private HttpResponse jdkEvidence(String reply, byte[] bodyAsRead, boolean truncatedByCap) throws Exception {
+        java.net.http.HttpRequest post = java.net.http.HttpRequest.newBuilder(wire.uri("/mcp"))
+                .timeout(Duration.ofSeconds(10))
+                .method("POST", java.net.http.HttpRequest.BodyPublishers.ofString(JSON)).build();
+        LoopbackWireCapture.Captured captured = wire.send(post, reply);
+        return WireRecord.ofJdk(post, bytes(JSON), captured.response())
+                .withBodyAsRead(bodyAsRead, truncatedByCap).evidence().response();
+    }
+
+    @Test
     void aLegacySseExchangeIsThePostWithItsOwnReplyThenTheStreamsGetWithTheRawEventThatAnswered() throws Exception {
         java.net.http.HttpRequest post = java.net.http.HttpRequest.newBuilder(wire.uri("/messages"))
                 .timeout(Duration.ofSeconds(10))
@@ -108,6 +201,19 @@ class WireRecordTest {
 
         assertThat(evidence.request().toByteArray().getBytes()).isEqualTo(stream.received());
         assertThat(evidence.response().bodyToString()).isEqualTo(event);
+    }
+
+    @Test
+    void aStreamEventFromAChunkedStreamIsShapedAsBurpStoresAReplyWithTheEventsLength() throws Exception {
+        LoopbackWireCapture.Captured stream = wire.send(java.net.http.HttpRequest.newBuilder(wire.uri("/sse"))
+                .timeout(Duration.ofSeconds(10)).GET().build(),
+                "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\n");
+        String event = "event: message\r\ndata: {}\r\n\r\n";
+
+        HttpResponse response = WireRecord.streamEvent(stream.response(), bytes(event)).evidence().response();
+
+        assertThat(text(response.toByteArray())).isEqualTo("HTTP/1.1 200 OK\r\ncontent-length: " + event.length()
+                + "\r\ncontent-type: text/event-stream\r\n\r\n" + event);
     }
 
     @Test
@@ -212,6 +318,22 @@ class WireRecordTest {
         return HttpRequestResponse.httpRequestResponse(
                 HttpRequest.httpRequest(service, ByteArray.byteArray(bytes(BURP_REQUEST))),
                 HttpResponse.httpResponse(ByteArray.byteArray(bytes(CHUNKED_REPLY))));
+    }
+
+    private static byte[] gzipped(String text) throws Exception {
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        try (java.util.zip.GZIPOutputStream gzip = new java.util.zip.GZIPOutputStream(out)) {
+            gzip.write(bytes(text));
+        }
+        return out.toByteArray();
+    }
+
+    private static byte[] deflated(String text) throws Exception {
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        try (java.util.zip.DeflaterOutputStream deflate = new java.util.zip.DeflaterOutputStream(out)) {
+            deflate.write(bytes(text));
+        }
+        return out.toByteArray();
     }
 
     private static byte[] bytes(String text) {

@@ -24,6 +24,7 @@ import burp.api.montoya.scanner.audit.issues.AuditIssueSeverity;
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.function.Supplier;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
@@ -524,17 +525,17 @@ public final class MontoyaTestFactory {
     private static void installByteArrayStub(MontoyaObjectFactory factory) {
         lenient().when(factory.byteArray(anyString())).thenAnswer(invocation -> {
             String value = invocation.getArgument(0);
-            return byteArrayMock(value, value.length(), value.getBytes());
+            return byteArrayMock(() -> value, value.length(), value.getBytes());
         });
 
         lenient().when(factory.byteArray(any(byte[].class))).thenAnswer(invocation -> {
             byte[] data = (byte[]) invocation.getRawArguments()[0];
             byte[] safe = data != null ? data : new byte[0];
-            return byteArrayMock(new String(safe), safe.length, safe);
+            return byteArrayMock(() -> new String(safe), safe.length, safe);
         });
     }
 
-    private static ByteArray byteArrayMock(String text, int length, byte[] bytes) {
+    private static ByteArray byteArrayMock(Supplier<String> text, int length, byte[] bytes) {
         ByteArray byteArray = textRenderingMock(ByteArray.class, text);
         lenient().when(byteArray.length()).thenReturn(length);
         lenient().when(byteArray.getBytes()).thenReturn(bytes);
@@ -542,16 +543,17 @@ public final class MontoyaTestFactory {
     }
 
     private static HttpHeader buildHeaderMock(String name, String value) {
-        HttpHeader header = textRenderingMock(HttpHeader.class, name + ": " + value);
+        String text = name + ": " + value;
+        HttpHeader header = textRenderingMock(HttpHeader.class, () -> text);
         lenient().when(header.name()).thenReturn(name);
         lenient().when(header.value()).thenReturn(value);
         return header;
     }
 
-    private static <T> T textRenderingMock(Class<T> type, String text) {
+    private static <T> T textRenderingMock(Class<T> type, Supplier<String> text) {
         return mock(type, withSettings().stubOnly().defaultAnswer(invocation ->
                 invocation.getMethod().getName().equals("toString") && invocation.getArguments().length == 0
-                        ? text
+                        ? text.get()
                         : RETURNS_DEFAULTS.answer(invocation)));
     }
 

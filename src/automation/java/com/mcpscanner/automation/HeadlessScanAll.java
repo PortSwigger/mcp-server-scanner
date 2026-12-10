@@ -48,6 +48,7 @@ public final class HeadlessScanAll {
         LimitedInventory scanned = command.catalogLimit().applyTo(everything(inventory));
         GeneratedScan scan = seeds.appendTo(planner(inventory, session).planSelection(scanned.inventory()),
                 command.seeds());
+        launcher.beginScan();
         launched.start(launcher.captureScan(ScanMode.MCP_AND_BURP, session.resolvedEndpoint(), scan,
                 CredentialedHeaders.of(session::scannerHeaders, connected.strategy()), launcher.captureConnection()));
         return new LaunchedScan(scan.messages().size(), scanned.notice().orElse(null));

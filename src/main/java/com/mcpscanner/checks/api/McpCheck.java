@@ -13,6 +13,10 @@ public sealed interface McpCheck permits InsertionPointCheck, RequestCheck, Host
         return false;
     }
 
+    default int seedCallsPerRun() {
+        return 1;
+    }
+
     default ConsolidationAction consolidate(AuditIssue existingIssue, AuditIssue newIssue) {
         return existingIssue.name().equals(newIssue.name())
                 ? ConsolidationAction.KEEP_EXISTING

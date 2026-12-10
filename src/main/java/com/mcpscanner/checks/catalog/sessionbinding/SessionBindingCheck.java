@@ -158,4 +158,9 @@ public final class SessionBindingCheck implements RequestCheck, ConnectionScoped
                 .map(issue -> SessionBindingIssues.render(seed, replayed, issue))
                 .toList();
     }
+
+    @Override
+    public int seedCallsPerRun() {
+        return 0;
+    }
 }

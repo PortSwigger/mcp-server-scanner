@@ -60,7 +60,7 @@ class LateCollaboratorIssueTest {
 
     private static final CheckDescriptor DESCRIPTOR = RecordingChecks.descriptorFor("late-oob", CheckKind.REQUEST);
     private static final String TARGET = "https://mcp.example.test/mcp";
-    private static final ScanInstrumentation ATTRIBUTING = (http, scanId, requestSent, cancelled) -> new InstrumentedScan() {
+    private static final ScanInstrumentation ATTRIBUTING = (http, scanId, requestSent, invocationUnanswered, cancelled) -> new InstrumentedScan() {
         @Override
         public Http http() {
             return http;
@@ -185,6 +185,31 @@ class LateCollaboratorIssueTest {
         ticker.tick();
 
         assertThat(siteMap.added()).hasSize(1);
+    }
+
+    @Test
+    void issuesArrivingAfterAScanFinishedAreCountedApartFromItsFinishLine() {
+        List<CollaboratorPayload> sent = new ArrayList<>();
+        EngineScan first = startScan(sent);
+        EngineScan second = startScan(sent);
+        ScanProgress firstAtFinish = first.completion().join();
+        ScanProgress secondAtFinish = second.completion().join();
+
+        sent.forEach(payload -> collaborator.interact(payload, InteractionType.HTTP));
+        ticker.tick();
+
+        assertThat(List.of(first, second)).allSatisfy(scan -> {
+            ScanProgress atFinish = scan.completion().join();
+            ScanProgress now = scan.snapshot().progress();
+            assertThat(now.issuesReported()).isEqualTo(atFinish.issuesReported());
+            assertThat(now.issuesAlreadyReported()).isEqualTo(atFinish.issuesAlreadyReported());
+        });
+        List<AfterFinish> late = List.of(first.snapshot().progress().afterFinish(),
+                second.snapshot().progress().afterFinish());
+        assertThat(late).extracting(AfterFinish::issues).containsExactlyInAnyOrder(1, 0);
+        assertThat(late).extracting(AfterFinish::alreadyReported).anyMatch(count -> count > 0);
+        assertThat(firstAtFinish.afterFinish()).isEqualTo(AfterFinish.NONE);
+        assertThat(secondAtFinish.afterFinish()).isEqualTo(AfterFinish.NONE);
     }
 
     @Test

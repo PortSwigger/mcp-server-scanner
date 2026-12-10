@@ -260,7 +260,7 @@ class SseScanSession implements Closeable {
         }
         requireCurrentRedirectMode();
         markConnected();
-        eventLog.info("SSE scan session connected: endpoint=" + LogRedaction.redactQuery(String.valueOf(messageEndpoint)));
+        eventLog.debug("SSE scan session connected: endpoint=" + LogRedaction.redactQuery(String.valueOf(messageEndpoint)));
         return null;
     }
 
@@ -331,7 +331,7 @@ class SseScanSession implements Closeable {
             messageEndpoint = null;
         }
         awaitExit(reader);
-        eventLog.info("SSE scan session disconnected" + inFlightSummary(failed));
+        eventLog.debug("SSE scan session disconnected" + inFlightSummary(failed));
     }
 
     private void interruptOtherThreads() {

@@ -33,10 +33,10 @@ class ScanLabelsTest {
     }
 
     @Test
-    void namesAScanOfSeveralRequestsByCount() {
+    void namesAScanOfSeveralRequestsByHowManyMcpRequestsItStartsFrom() {
         HttpRequest request = HttpRequest.httpRequestFromUrl("https://mcp.example/mcp");
 
-        assertThat(labels.of(List.of(unsent(request), unsent(request))).name()).isEqualTo("Scan 2 requests");
+        assertThat(labels.of(List.of(unsent(request), unsent(request))).name()).isEqualTo("Scan of 2 MCP requests");
     }
 
     @Test

@@ -1,6 +1,7 @@
 package com.mcpscanner.logging;
 
 import org.junit.jupiter.api.Test;
+import static com.mcpscanner.logging.RetainedLogEntries.LINES;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.awaitility.Awaitility.await;
@@ -21,6 +22,20 @@ import java.util.concurrent.CopyOnWriteArrayList;
 
 class McpEventLogTest {
     @Test
+    void aNoticeIsLoggedAtItsLevelOncePerScanAndThenAtDebug() {
+        McpEventLog log = new McpEventLog(null);
+
+        log.warnOncePerScan("hop", "Cross-origin redirect followed: a -> b");
+        log.warnOncePerScan("hop", "Cross-origin redirect followed: a -> b");
+        log.infoOncePerScan("refresh", "Auth refresh attempted after 401");
+        log.scanStarting();
+        log.warnOncePerScan("hop", "Cross-origin redirect followed: a -> b");
+
+        assertThat(log.snapshot()).extracting(McpEventLog.LogEntry::level).containsExactly(
+                McpEventLog.Level.WARN, McpEventLog.Level.DEBUG, McpEventLog.Level.INFO, McpEventLog.Level.WARN);
+    }
+
+    @Test
     void debugEntriesAreKeptButNeverMirroredToBurp() {
         Logging burp = mock(Logging.class);
         McpEventLog log = new McpEventLog(burp);
@@ -37,58 +52,60 @@ class McpEventLogTest {
     void debugEntriesAreEvictedBeforeAnyOtherEntry() {
         McpEventLog log = new McpEventLog(null);
         log.info("connected");
-        for (int index = 0; index < 1500; index++) {
+        for (int index = 0; index < LINES + 500; index++) {
             log.debug("decision " + index);
         }
-        assertThat(log.snapshot()).hasSize(1000).first().extracting(McpEventLog.LogEntry::message).isEqualTo("connected");
-        assertThat(log.snapshot()).last().extracting(McpEventLog.LogEntry::message).isEqualTo("decision 1499");
+        assertThat(log.snapshot()).hasSize(LINES).first().extracting(McpEventLog.LogEntry::message).isEqualTo("connected");
+        assertThat(log.snapshot()).last().extracting(McpEventLog.LogEntry::message)
+                .isEqualTo("decision " + (LINES + 499));
     }
 
     @Test
     void theOldestEntryIsEvictedOnceNoDebugEntryRemains() {
         McpEventLog log = new McpEventLog(null);
-        for (int index = 0; index < 999; index++) {
+        for (int index = 0; index < LINES - 1; index++) {
             log.info("line " + index);
         }
         log.debug("decision");
-        log.info("line 999");
-        log.info("line 1000");
+        log.info("line " + (LINES - 1));
+        log.info("line " + LINES);
 
         assertThat(log.snapshot()).extracting(McpEventLog.LogEntry::message)
-                .hasSize(1000)
+                .hasSize(LINES)
                 .doesNotContain("decision")
                 .startsWith("line 1", "line 2")
-                .endsWith("line 999", "line 1000");
+                .endsWith("line " + (LINES - 1), "line " + LINES);
     }
 
     @Test
     void keptEntriesSurviveAnOverflowOfRoutineEntries() {
         McpEventLog log = new McpEventLog(null);
         log.kept("Scan started");
-        for (int index = 0; index < 1500; index++) {
+        for (int index = 0; index < LINES + 500; index++) {
             log.info("line " + index);
         }
 
-        assertThat(log.snapshot()).hasSize(1000).first().satisfies(entry -> {
+        assertThat(log.snapshot()).hasSize(LINES).first().satisfies(entry -> {
             assertThat(entry.message()).isEqualTo("Scan started");
             assertThat(entry.level()).isEqualTo(McpEventLog.Level.INFO);
             assertThat(entry.kept()).isTrue();
         });
-        assertThat(log.snapshot()).last().extracting(McpEventLog.LogEntry::message).isEqualTo("line 1499");
+        assertThat(log.snapshot()).last().extracting(McpEventLog.LogEntry::message).isEqualTo("line " + (LINES + 499));
     }
 
     @Test
     void theOldestKeptEntryIsEvictedOnceKeptEntriesFillHalfTheBuffer() {
         McpEventLog log = new McpEventLog(null);
-        for (int index = 0; index < 501; index++) {
+        for (int index = 0; index <= LINES / 2; index++) {
             log.kept("kept " + index);
         }
-        for (int index = 0; index < 600; index++) {
+        for (int index = 0; index < LINES / 2 + 100; index++) {
             log.info("line " + index);
         }
 
         List<String> messages = log.snapshot().stream().map(McpEventLog.LogEntry::message).toList();
-        assertThat(messages).hasSize(1000).doesNotContain("kept 0").contains("kept 1", "kept 500", "line 599");
+        assertThat(messages).hasSize(LINES).doesNotContain("kept 0")
+                .contains("kept 1", "kept " + LINES / 2, "line " + (LINES / 2 + 99));
     }
 
     @Test
@@ -138,10 +155,10 @@ class McpEventLogTest {
     @Test
     void cappedAtMaxLines() {
         McpEventLog log = new McpEventLog(null);
-        for (int i = 0; i < 1100; i++) log.info("line " + i);
-        assertThat(log.snapshot()).hasSize(1000);
+        for (int i = 0; i < LINES + 100; i++) log.info("line " + i);
+        assertThat(log.snapshot()).hasSize(LINES);
         assertThat(log.snapshot().get(0).message()).isEqualTo("line 100");
-        assertThat(log.snapshot().get(999).message()).isEqualTo("line 1099");
+        assertThat(log.snapshot().get(LINES - 1).message()).isEqualTo("line " + (LINES + 99));
     }
 
     @Test

@@ -1,5 +1,6 @@
 package com.mcpscanner.checks.catalog.crossclientresponseleak;
 
+import com.mcpscanner.checks.shared.session.StreamingFallbacks;
 import burp.api.montoya.http.Http;
 import burp.api.montoya.http.message.HttpRequestResponse;
 import burp.api.montoya.http.message.requests.HttpRequest;
@@ -49,7 +50,8 @@ class ConcurrentRoundTest {
     }
 
     private static List<ProbeClient> openClients(Http http) {
-        ProbeClients clients = new ProbeClients(new ProbeSessions(NoAuthStrategy::new, Duration.ofSeconds(2)),
+        ProbeClients clients = new ProbeClients(new ProbeSessions(NoAuthStrategy::new, Duration.ofSeconds(2),
+                StreamingFallbacks.standalone()),
                 CheckLog.labelled(McpEventLog.noop(), "test"));
         return clients.openAll(LeakServers.echoableToolCall(), http, CLIENTS).opened().orElseThrow();
     }

@@ -158,7 +158,7 @@ class McpScannerSessionTransportTest {
 
         assertThatThrownBy(() -> session.connect(config(ENDPOINT, TransportType.MODERN_HTTP)))
                 .isInstanceOf(IllegalStateException.class)
-                .hasStackTraceContaining("exceeded " + BoundedBodyReader.MAX_RESPONSE_BYTES);
+                .hasStackTraceContaining("Reply is larger than the 8388608-byte reply limit");
     }
 
     @Test

@@ -183,6 +183,19 @@ class RedirectPolicyTest {
     }
 
     @Test
+    void aRepeatedCrossOriginHopWarnsOncePerScanAndThenLogsAtDebug() {
+        RedirectPolicy policy = policy(RedirectMode.ALWAYS);
+
+        policy.nextHop(302, "GET", SOURCE, Optional.of("http://other.example:8080/x"));
+        policy.nextHop(302, "GET", SOURCE, Optional.of("http://other.example:8080/y"));
+
+        assertThat(warnings()).hasSize(1);
+        assertThat(eventLog.snapshot()).filteredOn(entry -> entry.level() == McpEventLog.Level.DEBUG)
+                .extracting(McpEventLog.LogEntry::message)
+                .containsExactly("Cross-origin redirect allowed: https://origin.example -> http://other.example:8080");
+    }
+
+    @Test
     void doesNotWarnForSameOriginOrRefusedHops() {
         policy(RedirectMode.ALWAYS).nextHop(302, "GET", SOURCE, Optional.of(SAME_ORIGIN_LOCATION));
         policy(RedirectMode.SAME_ORIGIN).nextHop(302, "GET", SOURCE, Optional.of(CROSS_ORIGIN_LOCATION));

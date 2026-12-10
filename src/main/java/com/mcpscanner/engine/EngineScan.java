@@ -123,8 +123,27 @@ public final class EngineScan {
         changed.run();
     }
 
+    void invocationUnanswered() {
+        counters.unanswered();
+        changed.run();
+    }
+
+    void alreadyReported(int issues) {
+        if (issues > 0) {
+            if (lifecycle.ended()) {
+                counters.alreadyReportedAfterFinish(issues);
+            } else {
+                counters.alreadyReported(issues);
+            }
+            changed.run();
+        }
+    }
+
     void credit(List<AuditIssue> added, Optional<String> testedRequest) {
         if (!added.isEmpty()) {
+            if (lifecycle.ended()) {
+                counters.issuesAfterFinish(added.size());
+            }
             issues.add(added, testedRequest);
             changed.run();
         }

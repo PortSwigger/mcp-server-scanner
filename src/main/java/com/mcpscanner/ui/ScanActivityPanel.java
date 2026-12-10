@@ -90,7 +90,9 @@ final class ScanActivityPanel extends JPanel {
                         + Plurals.count(activity.probesRun(), "probe") + " run",
                 Plurals.count(activity.burpAudits(), "Burp audit") + SEPARATOR
                         + Plurals.count(activity.auditRequests(), "request"));
-        parts.add(Plurals.count(activity.issues(), "issue"));
+        if (activity.issuesCounted()) {
+            parts.add(Plurals.count(activity.issues(), "issue"));
+        }
         return String.join(SEPARATOR, parts);
     }
 

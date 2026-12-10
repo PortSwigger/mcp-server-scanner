@@ -10,6 +10,11 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
+import com.mcpscanner.ui.identities.CredentialPrompt;
+import com.mcpscanner.ui.widgets.SecretField;
+import com.mcpscanner.testutil.SwingTree;
+
+import javax.swing.JButton;
 import java.awt.event.FocusEvent;
 
 import static com.mcpscanner.ui.McpScannerTabFixture.ENDPOINT;
@@ -18,6 +23,8 @@ import static com.mcpscanner.ui.McpScannerTabFixture.awaitDisconnected;
 import static com.mcpscanner.ui.McpScannerTabFixture.click;
 import static com.mcpscanner.ui.McpScannerTabFixture.connectButton;
 import static com.mcpscanner.ui.McpScannerTabFixture.emptyInventory;
+import static com.mcpscanner.ui.McpScannerTabFixture.find;
+import static com.mcpscanner.ui.McpScannerTabFixture.flushEdt;
 import static com.mcpscanner.ui.McpScannerTabFixture.endpointField;
 import static com.mcpscanner.ui.McpScannerTabFixture.fromEdt;
 import static com.mcpscanner.ui.McpScannerTabFixture.onEdt;
@@ -25,6 +32,7 @@ import static com.mcpscanner.ui.McpScannerTabFixture.statusText;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -84,6 +92,23 @@ class EndpointOriginCredentialsTest {
     }
 
     @Test
+    void pressingEnterWithAnotherOriginClearsCredentialsAndAsksForTheTokenLikeConnect() throws Exception {
+        onEdt(() -> {
+            endpointField(tab).setText(OTHER_ORIGIN_ENDPOINT);
+            endpointField(tab).postActionEvent();
+        });
+        flushEdt();
+
+        assertThat(fixture.identities.hasAnyCredential()).isFalse();
+        verify(fixture.clientManager, times(1)).connect(any());
+        onEdt(() -> {
+            assertThat(statusText(tab)).startsWith("Endpoint origin changed from https://mcp.example.com to "
+                    + "https://other.example.test: cleared the credentials of");
+            assertThat(find(tab, CredentialPrompt.class).isVisible()).isTrue();
+        });
+    }
+
+    @Test
     void connectingStraightToAnotherOriginNeverSendsTheOldCredentials() throws Exception {
         onEdt(() -> {
             endpointField(tab).setText(OTHER_ORIGIN_ENDPOINT);
@@ -113,6 +138,50 @@ class EndpointOriginCredentialsTest {
         assertThat(configs.getValue().endpoint()).startsWith(OTHER_ORIGIN_ENDPOINT);
         assertThat(configs.getValue().auth().headers()).containsEntry("Authorization", "Bearer alice-for-other");
         assertTokensHeld();
+    }
+
+    @Test
+    void oneConnectClickOnANewOriginSaysTheCredentialsWereClearedAndAsksForTheTokenWithoutSending()
+            throws Exception {
+        onEdt(() -> {
+            endpointField(tab).setText(OTHER_ORIGIN_ENDPOINT);
+            click(connectButton(tab));
+        });
+        flushEdt();
+
+        verify(fixture.clientManager, times(1)).connect(any());
+        onEdt(() -> {
+            assertThat(statusText(tab)).startsWith("Endpoint origin changed from https://mcp.example.com to "
+                    + "https://other.example.test: cleared the credentials of");
+            assertThat(find(tab, CredentialPrompt.class).isVisible()).isTrue();
+            assertThat(promptSaveButton().isVisible()).isTrue();
+        });
+    }
+
+    @Test
+    void theTokenEnteredInThePromptAfterTheOriginChangeConnectsInTheSamePass() throws Exception {
+        onEdt(() -> {
+            endpointField(tab).setText(OTHER_ORIGIN_ENDPOINT);
+            click(connectButton(tab));
+        });
+        flushEdt();
+
+        onEdt(() -> {
+            find(find(tab, CredentialPrompt.class), SecretField.class).setValue("alice-for-other");
+            click(promptSaveButton());
+        });
+        awaitConnectLabel(tab, "Disconnect");
+
+        ArgumentCaptor<McpServerConfig> configs = ArgumentCaptor.forClass(McpServerConfig.class);
+        verify(fixture.clientManager, times(2)).connect(configs.capture());
+        assertThat(configs.getValue().endpoint()).startsWith(OTHER_ORIGIN_ENDPOINT);
+        assertThat(configs.getValue().auth().headers()).containsEntry("Authorization", "Bearer alice-for-other");
+    }
+
+    private JButton promptSaveButton() {
+        return SwingTree.descendants(find(tab, CredentialPrompt.class)).stream()
+                .filter(JButton.class::isInstance).map(JButton.class::cast)
+                .filter(button -> "Save and connect".equals(button.getText())).findFirst().orElseThrow();
     }
 
     private void holdTokens() {

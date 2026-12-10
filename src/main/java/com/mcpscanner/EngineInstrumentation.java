@@ -14,8 +14,10 @@ import java.util.function.Supplier;
 final class EngineInstrumentation implements ScanInstrumentation {
 
     @Override
-    public InstrumentedScan instrument(Http http, long scanId, Runnable requestSent, BooleanSupplier cancelled) {
-        return new ContextualScan(new RequestCountingHttp(http, requestSent), new ScanContext(scanId, cancelled));
+    public InstrumentedScan instrument(Http http, long scanId, Runnable requestSent, Runnable invocationUnanswered,
+                                       BooleanSupplier cancelled) {
+        return new ContextualScan(new RequestCountingHttp(http, requestSent),
+                new ScanContext(scanId, cancelled, invocationUnanswered));
     }
 
     private record ContextualScan(Http http, ScanContext context) implements InstrumentedScan {

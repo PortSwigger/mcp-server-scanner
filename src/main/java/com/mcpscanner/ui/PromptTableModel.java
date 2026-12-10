@@ -41,4 +41,9 @@ class PromptTableModel extends SelectableInventoryTableModel<McpPromptDefinition
     protected String filterText(McpPromptDefinition prompt) {
         return prompt.name();
     }
+
+    @Override
+    protected Object tickKey(McpPromptDefinition prompt) {
+        return prompt.name();
+    }
 }

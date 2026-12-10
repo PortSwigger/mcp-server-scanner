@@ -31,7 +31,7 @@ public final class ScanLabels {
         if (requests.size() == 1) {
             return "Scan " + requestNames.nameOf(requests.get(0));
         }
-        return "Scan " + requests.size() + " requests";
+        return "Scan of " + requests.size() + " MCP requests";
     }
 
     private static String hostOf(List<HttpRequest> requests) {

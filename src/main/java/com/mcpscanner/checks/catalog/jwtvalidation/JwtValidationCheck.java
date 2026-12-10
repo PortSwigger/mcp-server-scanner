@@ -57,4 +57,9 @@ public final class JwtValidationCheck implements HostCheck {
         return new RateLimitedProbing(log).run(subject, http, sends ->
                 audit.run(seed, captured.get(), bearer.get(), sends).map(issues::create).stream().toList());
     }
+
+    @Override
+    public int seedCallsPerRun() {
+        return 0;
+    }
 }

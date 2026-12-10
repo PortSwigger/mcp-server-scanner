@@ -2,25 +2,22 @@ package com.mcpscanner.ui;
 
 import com.mcpscanner.logging.McpEventLog.Level;
 
-import java.util.Optional;
-
 enum LogLevelFilter {
-    ALL("All", null),
+    ALL("All", Level.DEBUG),
     INFO("Info", Level.INFO),
     WARNINGS("Warnings", Level.WARN),
-    ERRORS("Errors", Level.ERROR),
-    DEBUG("Debug", Level.DEBUG);
+    ERRORS("Errors", Level.ERROR);
 
     private final String label;
-    private final Level level;
+    private final Level lowest;
 
-    LogLevelFilter(String label, Level level) {
+    LogLevelFilter(String label, Level lowest) {
         this.label = label;
-        this.level = level;
+        this.lowest = lowest;
     }
 
     boolean accepts(Level candidate) {
-        return Optional.ofNullable(level).map(candidate::equals).orElse(true);
+        return candidate.compareTo(lowest) >= 0;
     }
 
     @Override

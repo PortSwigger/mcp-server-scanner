@@ -20,6 +20,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 class DirectStreamGetChallengeSenderTest {
@@ -60,8 +61,11 @@ class DirectStreamGetChallengeSenderTest {
     }
 
     @Test
-    void anUnreachableServerIsUnanswered() throws IOException {
-        assertThat(sender.send(URI.create("http://127.0.0.1:" + ClosedPort.onLoopback() + "/mcp"))).isEmpty();
+    void anUnreachableServerFailsAsAnUnreachableHost() throws IOException {
+        URI closed = URI.create("http://127.0.0.1:" + ClosedPort.onLoopback() + "/mcp");
+
+        assertThatThrownBy(() -> sender.send(closed))
+                .satisfies(failure -> assertThat(com.mcpscanner.http.UnreachableHost.is(failure)).isTrue());
     }
 
     private URI endpoint(String path) {

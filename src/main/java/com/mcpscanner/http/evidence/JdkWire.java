@@ -27,10 +27,14 @@ final class JdkWire {
     }
 
     static byte[] responseHead(HttpResponse<?> response) {
+        return responseHead(response, headersOf(response));
+    }
+
+    static byte[] responseHead(HttpResponse<?> response, Map<String, List<String>> headers) {
         StringBuilder head = new StringBuilder(versionOf(response.version())).append(' ')
                 .append(response.statusCode()).append(' ').append(StatusReasons.of(response.statusCode()))
                 .append("\r\n");
-        headersOf(response).forEach((name, values) -> {
+        headers.forEach((name, values) -> {
             if (!name.startsWith(":")) {
                 appendLines(head, name, values);
             }

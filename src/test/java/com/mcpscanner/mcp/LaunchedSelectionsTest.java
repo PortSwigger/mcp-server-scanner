@@ -16,6 +16,19 @@ class LaunchedSelectionsTest {
     private final LaunchedSelections selections = new LaunchedSelections();
 
     @Test
+    void everyBegunScanTellsWhoeverWatchesLaunchesAndRememberingASelectionDoesNot() {
+        java.util.concurrent.atomic.AtomicInteger launches = new java.util.concurrent.atomic.AtomicInteger();
+        selections.whenLaunched(launches::incrementAndGet);
+
+        selections.beginScan();
+        selections.remember(List.of(LIST));
+        selections.beginScan();
+        selections.remember(List.of(READ));
+
+        assertThat(launches).hasValue(2);
+    }
+
+    @Test
     void aSeedSeesTheFirstCallOfEveryToolItsScanLaunched() {
         selections.remember(List.of(LIST, READ, READ_WITH_ADDED_FIELD, WRITE));
 

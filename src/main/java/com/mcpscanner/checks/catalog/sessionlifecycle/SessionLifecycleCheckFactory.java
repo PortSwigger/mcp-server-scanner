@@ -18,7 +18,7 @@ public final class SessionLifecycleCheckFactory implements CheckFactory {
 
     McpCheck create(CheckServices services, StreamOpener streams) {
         CheckLog log = new CheckLog(services.eventLog(), SessionLifecycleDescriptor.DESCRIPTOR.id());
-        ProbeSessions probeSessions = new ProbeSessions(services.authStrategy());
+        ProbeSessions probeSessions = new ProbeSessions(services.authStrategy(), services.streamingFallbacks());
         GuessabilityArm guessability = new GuessabilityArm(SessionIdGuessability.standard(), log);
         SessionLifecycleIssues issues = new SessionLifecycleIssues();
         return new SessionLifecycleCheck(new SessionLifecycleAudit(probeSessions, streams, guessability,

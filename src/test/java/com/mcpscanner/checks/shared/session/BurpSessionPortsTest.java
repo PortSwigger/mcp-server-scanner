@@ -63,6 +63,6 @@ class BurpSessionPortsTest {
 
     private BurpSessionPorts ports() {
         return new BurpSessionPorts(burp, ENDPOINT, recorded::add, RequestOptions.requestOptions(),
-                new StreamingFallback(request -> Optional.empty(), request -> Optional.empty()));
+                StreamingFallbacks.standalone().fallback(request -> Optional.empty(), request -> Optional.empty()));
     }
 }

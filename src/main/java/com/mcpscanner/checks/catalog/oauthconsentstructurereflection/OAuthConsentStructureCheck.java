@@ -47,4 +47,9 @@ public final class OAuthConsentStructureCheck implements HostCheck {
                 .map(issues::issuesFor)
                 .orElseGet(List::of);
     }
+
+    @Override
+    public int seedCallsPerRun() {
+        return 0;
+    }
 }

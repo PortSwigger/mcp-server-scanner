@@ -212,7 +212,7 @@ class BurpProtocolHttpTransportTest {
 
         assertThatThrownBy(() -> transport().send(post("{}"), TIMEOUT))
                 .isInstanceOf(IOException.class)
-                .hasMessage("Upstream response exceeded " + BoundedBodyReader.MAX_RESPONSE_BYTES + " bytes");
+                .hasMessage("Reply is larger than the 8388608-byte reply limit");
     }
 
     @Test

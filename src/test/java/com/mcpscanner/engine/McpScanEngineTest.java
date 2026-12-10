@@ -1,5 +1,9 @@
 package com.mcpscanner.engine;
 
+import burp.api.montoya.http.message.requests.HttpRequest;
+
+import java.time.Clock;
+
 import burp.api.montoya.http.Http;
 import burp.api.montoya.http.message.HttpRequestResponse;
 import burp.api.montoya.scanner.ConsolidationAction;
@@ -32,6 +36,7 @@ import static com.mcpscanner.engine.EngineFixtures.issue;
 import static com.mcpscanner.engine.EngineFixtures.unansweredBase;
 import static com.mcpscanner.testutil.AwaitedFutures.valueWithin;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.entry;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
@@ -132,6 +137,32 @@ class McpScanEngineTest {
 
         assertThat(check.invocations()).extracting(FakeCheck.Invocation::base, FakeCheck.Invocation::insertionPoint)
                 .containsExactly(tuple(base, points.get(0)), tuple(base, points.get(1)));
+    }
+
+    @Test
+    void plansAsManyInvocationsForARequestBeforeItIsSentAsTheScanRunsOnIt() {
+        McpScanEngine engine = sameThreadEngine();
+        HttpRequestResponse base = answeredBase(URL);
+        givenInsertionPoints(3);
+        registered(engine, ScanCheckType.PER_INSERTION_POINT);
+        registered(engine, ScanCheckType.PER_REQUEST);
+
+        int planned = engine.plannedInvocations(base);
+
+        assertThat(planned).isEqualTo(4);
+        assertThat(finish(engine.scan(List.of(base), LABEL)).planned()).isEqualTo(planned);
+    }
+
+    @Test
+    void plansTheRunsOfEachCheckForARequestByCheckName() {
+        McpScanEngine engine = sameThreadEngine();
+        HttpRequestResponse base = answeredBase(URL);
+        givenInsertionPoints(3);
+        registered(engine, ScanCheckType.PER_INSERTION_POINT);
+        registered(engine, ScanCheckType.PER_REQUEST);
+
+        assertThat(engine.plannedInvocationsByCheck(base))
+                .containsOnly(entry("PER_INSERTION_POINT", 3), entry("PER_REQUEST", 1));
     }
 
     @Test
@@ -278,6 +309,49 @@ class McpScanEngineTest {
     }
 
     @Test
+    void aRescanCountsTheIssuesItFoundThatWereAlreadyReported() {
+        McpScanEngine engine = sameThreadEngine();
+        AuditIssue found = issue(NAME, URL);
+        registered(engine, ScanCheckType.PER_REQUEST).reporting(found)
+                .consolidating(ConsolidationAction.KEEP_EXISTING);
+
+        ScanProgress first = finish(engine.scan(List.of(answeredBase(URL)), LABEL));
+        ScanProgress rescan = finish(engine.scan(List.of(answeredBase(URL)), LABEL));
+
+        assertThat(siteMap.added()).containsExactly(found);
+        assertThat(first.issuesAlreadyReported()).isZero();
+        assertThat(rescan.issuesReported()).isZero();
+        assertThat(rescan.issuesAlreadyReported()).isEqualTo(1);
+        assertLogged(McpEventLog.Level.INFO, "Extension scan finished — 1 of 1 invocation run, 0 skipped, "
+                + "0 new issues reported (1 already reported)");
+    }
+
+    @Test
+    void countsTheInvocationsWhoseProbesGotNoReplyFromTheServerInItsFinishLine() {
+        McpScanEngine engine = new McpScanEngine(http, insertionPointProvider, siteMap,
+                new FixedWorkers(new SameThreadExecutorService()), new EngineEnvironment(eventLog, Clock.systemUTC(),
+                (scanHttp, scanId, requestSent, unanswered, cancelled) -> new UnansweredScan(scanHttp, unanswered),
+                HttpRequest::url, scanId -> 0));
+        givenInsertionPoints(2);
+        registered(engine, ScanCheckType.PER_INSERTION_POINT);
+
+        ScanProgress progress = finish(engine.scan(List.of(answeredBase(URL)), LABEL));
+
+        assertThat(progress.unanswered()).isEqualTo(2);
+        assertLogged(McpEventLog.Level.INFO, "Extension scan finished — 2 of 2 invocations run, 0 skipped, "
+                + "2 without a reply from the server, 0 issues reported");
+    }
+
+    private record UnansweredScan(Http http, Runnable unanswered) implements InstrumentedScan {
+
+        @Override
+        public <T> T run(String testedRequest, java.util.function.Supplier<T> invocation) {
+            unanswered.run();
+            return invocation.get();
+        }
+    }
+
+    @Test
     void completesWithTheCountsOfTheScan() {
         McpScanEngine engine = sameThreadEngine();
         givenInsertionPoints(2);
@@ -420,7 +494,7 @@ class McpScanEngineTest {
 
         ScanProgress progress = finish(engine.scan(bases, LABEL));
 
-        assertThat(progress).isEqualTo(new ScanProgress(240, 240, 0, 1, false));
+        assertThat(progress).isEqualTo(new ScanProgress(240, 240, 0, 1, false, 0, 199));
         assertThat(siteMap.added()).hasSize(1);
     }
 

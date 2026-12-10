@@ -91,7 +91,7 @@ class SseResponseParserTest {
                 new BufferedReader(new StringReader(sse)),
                 SseResponseParser.expectedReplyId("{\"method\":\"tools/list\",\"id\":7}")))
                 .isInstanceOf(IOException.class)
-                .hasMessage("SSE response exceeded character limit");
+                .hasMessage("Reply is larger than the 8388608-byte reply limit");
     }
 
     @Test
@@ -356,14 +356,26 @@ class SseResponseParserTest {
     }
 
     @Test
-    void extractJsonRpcResponseThrowsWhenEventDataExceedsCap() {
+    void extractJsonRpcResponseReadsALargeResultInOneDataLine() throws IOException {
+        String reply = "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"text\":\"" + "a".repeat(2 * 1024 * 1024) + "\"}}";
+
+        assertThat(SseResponseParser.extractJsonRpcResponse(
+                new BufferedReader(new StringReader("event: message\ndata: " + reply + "\n\n")))).isEqualTo(reply);
+        assertThat(SseResponseParser.nextDataFrame(SseResponseParser.eventFrames(new java.io.ByteArrayInputStream(
+                ("data: " + reply + "\n\n").getBytes(StandardCharsets.UTF_8)))).text()).isEqualTo("data: " + reply + "\n\n");
+        assertThat(SseResponseParser.eventData("data: " + reply + "\n\n")).containsExactly(reply);
+    }
+
+    @Test
+    void extractJsonRpcResponseThrowsWhenAnEventExceedsTheBodyCap() {
         StringBuilder huge = new StringBuilder("event: message\ndata: {\"jsonrpc\":\"2.0\",\"id\":1,\"big\":\"");
-        huge.append("a".repeat(2 * 1024 * 1024));
+        huge.append("a".repeat(BoundedBodyReader.MAX_RESPONSE_BYTES));
         huge.append("\"}\n\n");
         BufferedReader reader = new BufferedReader(new StringReader(huge.toString()));
 
         assertThatThrownBy(() -> SseResponseParser.extractJsonRpcResponse(reader))
-                .isInstanceOf(IOException.class);
+                .isInstanceOf(IOException.class)
+                .hasMessage("Reply is larger than the 8388608-byte reply limit");
     }
 
     @Test

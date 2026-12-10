@@ -18,11 +18,16 @@ public final class MontoyaSendToDestinations {
                 handOff("Intruder", (request, title) -> api.intruder().sendToIntruder(request, title)),
                 handOff("Organizer", (request, title) -> api.organizer().sendToOrganizer(request)),
                 handOff("Comparer", (request, title) -> api.comparer().sendToComparer(request.toByteArray())),
-                handOff("Decoder", (request, title) -> api.decoder().sendToDecoder(request.toByteArray())));
+                SendToDestination.singleSlot("Decoder",
+                        unframed((request, title) -> api.decoder().sendToDecoder(request.toByteArray()))));
     }
 
     private static SendToDestination handOff(String name, BiConsumer<HttpRequest, String> sender) {
-        return SendToDestination.of(name, (request, title) -> sender.accept(withoutScannerFraming(request), title));
+        return SendToDestination.of(name, unframed(sender));
+    }
+
+    private static BiConsumer<HttpRequest, String> unframed(BiConsumer<HttpRequest, String> sender) {
+        return (request, title) -> sender.accept(withoutScannerFraming(request), title);
     }
 
     private static HttpRequest withoutScannerFraming(HttpRequest request) {
